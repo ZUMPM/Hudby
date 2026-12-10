@@ -311,7 +311,9 @@ Current date and time: ${new Date().toISOString()} (UTC).
       const calls = choice?.message?.tool_calls || [];
       console.info('[deepseekChat] model turn completed:', {
         depth,
-        model: String(r.data.model || apiModel).slice(0, 120),
+        requestedModel: String(apiModel).slice(0, 120),
+        actualModel: String(r.data.model || apiModel).slice(0, 120),
+        costTier: ["openrouter/auto", "openrouter/auto-beta"].includes(String(apiModel)) ? (body.cost_tier || "low") : null,
         finishReason: choice?.finish_reason || null,
         toolNames: calls.map((call) => String(call?.function?.name || 'unknown').slice(0, 80)).slice(0, 8),
       });

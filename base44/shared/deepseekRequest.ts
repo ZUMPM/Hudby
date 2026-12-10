@@ -903,6 +903,21 @@ export async function chatCompletion(
   }
   const emptyResponseNeedsAuto = !r.ok &&
     (["empty_completion", "empty_reasoning_completion"].includes(String(r.code || "")) || r.retryableAutoFallback === true);
+  if (emptyResponseNeedsAuto && !allowCrossModelFallback && !requestSignal?.aborted) {
+    return {
+      ...r,
+      status: 503,
+      code: "model_empty_response",
+      error: "The selected model did not return a usable answer after a same-model recovery attempt. HUDBY kept your model selection. Please retry or choose HUDBY Auto.",
+    };
+  }
+  if (!r.ok && r.code === "unsupported_pdf_input" && !allowCrossModelFallback) {
+    return {
+      ...r,
+      status: 422,
+      error: "The selected model or provider cannot process this PDF. Choose a model with PDF/file support or HUDBY Auto; your model selection will not be changed.",
+    };
+  }
   if (emptyResponseNeedsAuto &&
       allowCrossModelFallback &&
       String(opts.model || "") !== autoFallbackModel &&
