@@ -1144,6 +1144,53 @@ function getOpenRouterOutputBudget(payload, modelInfo) {
     contextLength
   };
 }
+function fitOpenRouterMessagesToContext(payload, modelInfo) {
+  let messages = Array.isArray(payload?.messages) ? [...payload.messages] : [];
+  const originalMessages = [...messages];
+  let droppedTurns = 0;
+  let budget = getOpenRouterOutputBudget({ ...payload, messages }, modelInfo);
+  const originalBudget = budget;
+  if (budget.ok) return { messages, droppedTurns, budget };
+  while (!budget.ok) {
+    const groups = [];
+    let current = null;
+    for (let index = 0; index < messages.length; index += 1) {
+      const message = messages[index];
+      if (message?.role === "system") continue;
+      if (message?.role === "user") {
+        if (current) groups.push(current);
+        current = { start: index, end: index + 1 };
+      } else if (current) {
+        current.end = index + 1;
+      }
+    }
+    if (current) groups.push(current);
+    if (groups.length <= 1) break;
+    const oldest = groups[0];
+    messages = messages.filter(
+      (message, index) => index < oldest.start || index >= oldest.end || message?.role === "system"
+    );
+    droppedTurns += 1;
+    const notice = `CONTEXT WINDOW NOTE: ${droppedTurns} earlier conversation turn(s) were omitted to fit the selected model's context window. Use the remaining conversation and the current request; do not imply you can see omitted messages.`;
+    const systemIndex = messages.findIndex((message) => message?.role === "system");
+    if (systemIndex >= 0) {
+      const systemMessage = messages[systemIndex];
+      messages[systemIndex] = {
+        ...systemMessage,
+        content: typeof systemMessage.content === "string" ? `${systemMessage.content}
+
+${notice}` : notice
+      };
+    } else {
+      messages.unshift({ role: "system", content: notice });
+    }
+    budget = getOpenRouterOutputBudget({ ...payload, messages }, modelInfo);
+  }
+  if (!budget.ok && droppedTurns > 0) {
+    return { messages: originalMessages, droppedTurns: 0, budget: originalBudget };
+  }
+  return { messages, droppedTurns, budget };
+}
 
 // base44/shared/modelMapping.ts
 var DEFAULT_PUBLIC_MODEL = "hudby-flash";
@@ -1653,12 +1700,22 @@ async function deepseekRequest(payload, opts = {}) {
         if (requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
           return { ok: false, status: 422, code: "unsupported_tools", error: "This model does not support tool calling. Turn off Web search/connected services or choose HUDBY Auto." };
         }
-        const budget = getOpenRouterOutputBudget(payload, modelInfo);
+        const contextFit = source === "code" ? { messages: Array.isArray(payload?.messages) ? payload.messages : [], droppedTurns: 0, budget: getOpenRouterOutputBudget(payload, modelInfo) } : fitOpenRouterMessagesToContext(payload, modelInfo);
+        if (contextFit.droppedTurns > 0) {
+          console.info("[aiProvider] conversation context trimmed to fit model", {
+            requestId: settlementRequestId || null,
+            model: resolvedModel,
+            droppedTurns: contextFit.droppedTurns,
+            estimatedInputTokens: contextFit.budget.estimatedInputTokens
+          });
+        }
+        payload = { ...payload, messages: contextFit.messages };
+        const budget = contextFit.budget;
         if (!budget.ok) {
           return {
             ok: false,
             status: 413,
-            error: `${budget.reason || "This prompt exceeds the selected model's safe context window."} Reduce the source material or choose a model with a larger context window. No AI request was sent.`
+            error: `${budget.reason || "This prompt exceeds the selected model's safe context window."} The latest request and system instructions could not fit safely. Reduce the attached source material or choose a model with a larger context window. No AI request was sent.`
           };
         }
         payload = { ...payload, max_tokens: budget.maxTokens };
