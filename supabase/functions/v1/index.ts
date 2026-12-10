@@ -930,23 +930,33 @@ function combineAbortSignals(signals) {
   return controller.signal;
 }
 var providerSettingsCache = null;
+var providerSettingsInFlight = null;
 async function getAIProviderSettings(base44) {
   if (providerSettingsCache && Date.now() - providerSettingsCache.at < 15e3) return providerSettingsCache.value;
-  let value = { provider: "openrouter", openrouterDefaultModel: "openrouter/auto" };
-  if (base44) {
-    try {
-      const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
-      const settings = page.items?.[0] || {};
-      value = {
-        provider: "openrouter",
-        openrouterDefaultModel: typeof settings.openrouter_default_model === "string" && settings.openrouter_default_model.trim() ? settings.openrouter_default_model.trim() : "openrouter/auto"
-      };
-    } catch (error) {
-      console.warn("[aiProvider] settings read failed; retaining OpenRouter as the only configured provider:", error?.message || error);
+  if (providerSettingsInFlight) return await providerSettingsInFlight;
+  const request = (async () => {
+    let value = { provider: "openrouter", openrouterDefaultModel: "openrouter/auto" };
+    if (base44) {
+      try {
+        const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
+        const settings = page.items?.[0] || {};
+        value = {
+          provider: "openrouter",
+          openrouterDefaultModel: typeof settings.openrouter_default_model === "string" && settings.openrouter_default_model.trim() ? settings.openrouter_default_model.trim() : "openrouter/auto"
+        };
+      } catch (error) {
+        console.warn("[aiProvider] settings read failed; retaining OpenRouter as the only configured provider:", error?.message || error);
+      }
     }
+    providerSettingsCache = { value, at: Date.now() };
+    return value;
+  })();
+  providerSettingsInFlight = request;
+  try {
+    return await request;
+  } finally {
+    if (providerSettingsInFlight === request) providerSettingsInFlight = null;
   }
-  providerSettingsCache = { value, at: Date.now() };
-  return value;
 }
 function isLegacyDeepSeekModel(model) {
   return ["hudby-flash", "hudby-pro", "deepseek-flash", "deepseek-v4-pro"].includes(model);
