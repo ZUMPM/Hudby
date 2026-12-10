@@ -6555,21 +6555,30 @@ function backoffDelay(attempt, retryAfterMs) {
   return Math.floor(base * (0.5 + Math.random() * 0.5));
 }
 var openRouterModelInfoCache = /* @__PURE__ */ new Map();
+var openRouterModelInfoInFlight = /* @__PURE__ */ new Map();
 async function getOpenRouterModelInfo(apiKey, modelId) {
   if (!modelId) return null;
   const cached = openRouterModelInfoCache.get(modelId);
   if (cached && Date.now() - cached.at < 6e5) return cached.value;
+  const pending = openRouterModelInfoInFlight.get(modelId);
+  if (pending) return await pending;
   const url = buildOpenRouterModelInfoUrl(modelId);
   if (!url) return null;
-  try {
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, signal: AbortSignal.timeout(6e3) });
-    if (!response.ok) return null;
-    const payload = await response.json(), value = payload?.data || null;
-    if (value) openRouterModelInfoCache.set(modelId, { value, at: Date.now() });
-    return value;
-  } catch {
-    return null;
-  }
+  const request = (async () => {
+    try {
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, signal: AbortSignal.timeout(6e3) });
+      if (!response.ok) return null;
+      const payload = await response.json(), value = payload?.data || null;
+      if (value) openRouterModelInfoCache.set(modelId, { value, at: Date.now() });
+      return value;
+    } catch {
+      return null;
+    } finally {
+      openRouterModelInfoInFlight.delete(modelId);
+    }
+  })();
+  openRouterModelInfoInFlight.set(modelId, request);
+  return await request;
 }
 async function getOpenRouterGeneration(apiKey, generationId) {
   if (!generationId) return null;
