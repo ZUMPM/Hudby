@@ -1611,9 +1611,15 @@ async function deepseekRequest(payload, opts = {}) {
     const settlementRequestId = base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
     if (base44 && userId) {
       try {
-        wallet = await getWallet(base44, userId);
+        const [walletResult, modelInfoResult, multiplierResult] = await Promise.all([
+          getWallet(base44, userId),
+          getOpenRouterModelInfo(apiKey, resolvedModel),
+          getMultiplier(base44)
+        ]);
+        wallet = walletResult;
+        modelInfo = modelInfoResult;
+        const multiplier = multiplierResult;
         if (!wallet || safeAvailableBalanceCents(wallet.balance) <= 0) return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to reserve this OpenRouter request. Add credits and try again; no provider request was sent." };
-        modelInfo = await getOpenRouterModelInfo(apiKey, resolvedModel);
         const modelPromptPrice = Number(modelInfo?.pricing?.prompt);
         const modelCompletionPrice = Number(modelInfo?.pricing?.completion);
         const modelRequestPrice = Number(modelInfo?.pricing?.request ?? 0);
@@ -1649,7 +1655,6 @@ async function deepseekRequest(payload, opts = {}) {
         const searchTool = (Array.isArray(payload?.tools) ? payload.tools : []).find((tool) => tool?.type === "openrouter:web_search");
         const configuredSearchUses = Number(searchTool?.parameters?.max_uses);
         const serverToolReserveUsd = hasWebSearch ? Math.max(1, Math.min(10, Number.isFinite(configuredSearchUses) ? configuredSearchUses : 3)) * 1e-3 : 0;
-        const multiplier = await getMultiplier(base44);
         const spendableBalanceCents = safeAvailableBalanceCents(wallet.balance);
         const boundedSafetyHoldCents = Math.min(
           spendableBalanceCents,
