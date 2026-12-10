@@ -370,7 +370,9 @@ export async function deepseekRequest(payload, opts = {}) {
         // Router models do not expose a single underlying model context window.
         // Use the shared conservative unknown-model budget rather than inventing
         // a 2M-token context that an Auto-selected candidate may not actually have.
-        const contextFit = fitOpenRouterMessagesToContext(payload, modelInfo);
+        const contextFit = source === "code"
+          ? { messages: Array.isArray(payload?.messages) ? payload.messages : [], droppedTurns: 0, budget: getOpenRouterOutputBudget(payload, modelInfo) }
+          : fitOpenRouterMessagesToContext(payload, modelInfo);
         if (contextFit.droppedTurns > 0) {
           console.info("[aiProvider] conversation context trimmed to fit model", {
             requestId: settlementRequestId || null,
