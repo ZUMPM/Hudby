@@ -230,7 +230,7 @@ export function fitOpenRouterMessagesToContext(
       messages[systemIndex] = {
         ...systemMessage,
         content: typeof systemMessage.content === "string"
-          ? `${systemMessage.content}\\n\\n${notice}`
+          ? `${systemMessage.content}\n\n${notice}`
           : notice,
       };
     } else {
