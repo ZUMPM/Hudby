@@ -80,7 +80,12 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     }
     const effectiveBot = botRecord || botConfig;
     const modelKey = toInternalModel(effectiveBot?.model_id || body.model || DEFAULT_PUBLIC_MODEL);
-    const providerSettings = await getAIProviderSettings(base44);
+    // Provider configuration and the initial wallet guard are independent reads.
+    // Fetch them together to reduce cold-start latency before prompt preparation.
+    const [providerSettings, wallet] = await Promise.all([
+      getAIProviderSettings(base44),
+      getWallet(base44, user.id),
+    ]);
     const isOpenRouter = providerSettings.provider === 'openrouter';
 
     const requestText = latestUserText(messages);
@@ -93,7 +98,7 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     let apiModel = MODEL_API_MAP[modelKey] || modelKey;
 
     // --- Get user's wallet ---
-    const wallet = await getWallet(base44, user.id);
+
     if (!wallet || wallet.balance <= 0) {
       return Response.json({
         error: 'insufficient_credits',
