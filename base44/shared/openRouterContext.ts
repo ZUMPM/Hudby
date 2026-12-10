@@ -184,3 +184,57 @@ export function getOpenRouterOutputBudget(
     contextLength,
   };
 }
+
+
+export function fitOpenRouterMessagesToContext(
+  payload: OpenRouterPayload,
+  modelInfo: OpenRouterModelInfo | null,
+): { messages: unknown[]; droppedTurns: number; budget: ReturnType<typeof getOpenRouterOutputBudget> } {
+  let messages = Array.isArray(payload?.messages) ? [...payload.messages] : [];
+  let droppedTurns = 0;
+  let budget = getOpenRouterOutputBudget({ ...payload, messages }, modelInfo);
+  if (budget.ok) return { messages, droppedTurns, budget };
+
+  // Only remove complete, oldest user turns. Keep every system instruction and
+  // the newest user turn (including its assistant/tool-call/tool-result exchange).
+  // This is a last-resort context fit, not a summary: no surviving message is
+  // rewritten and the model is explicitly told that older turns were omitted.
+  while (!budget.ok) {
+    const groups: Array<{ start: number; end: number }> = [];
+    let current: { start: number; end: number } | null = null;
+    for (let index = 0; index < messages.length; index += 1) {
+      const message = messages[index] as { role?: string } | null;
+      if (message?.role === "system") continue;
+      if (message?.role === "user") {
+        if (current) groups.push(current);
+        current = { start: index, end: index + 1 };
+      } else if (current) {
+        current.end = index + 1;
+      }
+    }
+    if (current) groups.push(current);
+    // Never discard the latest user turn or non-user preamble.
+    if (groups.length <= 1) break;
+
+    const oldest = groups[0];
+    messages = messages.filter((_message, index) => index < oldest.start || index >= oldest.end);
+    droppedTurns += 1;
+
+    const notice = `CONTEXT WINDOW NOTE: ${droppedTurns} earlier conversation turn(s) were omitted to fit the selected model's context window. Use the remaining conversation and the current request; do not imply you can see omitted messages.`;
+    const systemIndex = messages.findIndex((message) => (message as { role?: string } | null)?.role === "system");
+    if (systemIndex >= 0) {
+      const systemMessage = messages[systemIndex] as { [key: string]: unknown; content?: unknown };
+      messages[systemIndex] = {
+        ...systemMessage,
+        content: typeof systemMessage.content === "string"
+          ? `${systemMessage.content}\\n\\n${notice}`
+          : notice,
+      };
+    } else {
+      messages.unshift({ role: "system", content: notice });
+    }
+    budget = getOpenRouterOutputBudget({ ...payload, messages }, modelInfo);
+  }
+
+  return { messages, droppedTurns, budget };
+}
