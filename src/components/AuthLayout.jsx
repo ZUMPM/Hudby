@@ -36,6 +36,7 @@ function ProductPreview({feature}){
 
 export default function AuthLayout({ icon: _Icon, title, subtitle, footer, children, showcaseGif = false }) {
   const [active, setActive] = useState(0);
+  const [showcaseVideoIndex, setShowcaseVideoIndex] = useState(0);
   const reduceMotion = useReducedMotion();
   useEffect(() => {
     if (reduceMotion) return undefined;
@@ -52,19 +53,21 @@ export default function AuthLayout({ icon: _Icon, title, subtitle, footer, child
           {showcaseGif && (
             <div className="auth-showcase-gif" aria-hidden="true">
               <video
+                key={showcaseVideoIndex}
                 className="auth-showcase-video"
+                src={showcaseVideoIndex === 0
+                  ? "https://videotourl.com/videos/1796703414607-d2e3d68c-4572-480f-a16d-078dd74f1413.mp4"
+                  : "https://files.catbox.moe/l0370r.mp4"}
                 autoPlay
                 muted
-                loop
                 playsInline
                 preload="auto"
                 disablePictureInPicture
                 controls={false}
                 tabIndex={-1}
                 aria-hidden="true"
-              >
-                <source src="https://videotourl.com/videos/1796703414607-d2e3d68c-4572-480f-a16d-078dd74f1413.mp4" type="video/mp4" />
-              </video>
+                onEnded={() => setShowcaseVideoIndex((current) => (current === 0 ? 1 : 0))}
+              />
             </div>
           )}
           {showcaseGif && <div className="auth-showcase-lightfall" aria-hidden="true" />}
