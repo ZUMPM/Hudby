@@ -1,3 +1,13 @@
+export function shouldAllowCrossModelFallback(source, selectedModel) {
+  return source === "code" || String(selectedModel || "") === "openrouter/auto-beta";
+}
+
+export function selectedModelMatchesResponse(selectedModel, actualModel) {
+  if (!actualModel) return false;
+  const normalize = (value) => String(value || "").toLowerCase().split(":")[0];
+  return normalize(selectedModel) === normalize(actualModel);
+}
+
 export function getChatModelCapabilities(model) {
   const supportedParameters = Array.isArray(model?.supported_parameters)
     ? model.supported_parameters

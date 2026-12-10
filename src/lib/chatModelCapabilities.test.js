@@ -27,3 +27,18 @@ test("supports synthetic Auto model metadata", () => {
     architecture: {},
   }), { supportsTools: true, supportsImages: true });
 });
+
+test("only code routing and explicit Auto beta may cross model routes", async () => {
+  const { shouldAllowCrossModelFallback } = await import("./chatModelCapabilities.js");
+  assert.equal(shouldAllowCrossModelFallback("chat", "anthropic/claude-sonnet"), false);
+  assert.equal(shouldAllowCrossModelFallback("chat", "openrouter/auto"), false);
+  assert.equal(shouldAllowCrossModelFallback("chat", "openrouter/auto-beta"), true);
+  assert.equal(shouldAllowCrossModelFallback("code", "anthropic/claude-sonnet"), true);
+});
+
+test("verifies the actual model returned by OpenRouter", async () => {
+  const { selectedModelMatchesResponse } = await import("./chatModelCapabilities.js");
+  assert.equal(selectedModelMatchesResponse("anthropic/claude-sonnet:thinking", "anthropic/claude-sonnet"), true);
+  assert.equal(selectedModelMatchesResponse("anthropic/claude-sonnet", "openai/gpt-5"), false);
+  assert.equal(selectedModelMatchesResponse("anthropic/claude-sonnet", ""), false);
+});

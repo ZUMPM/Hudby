@@ -12,6 +12,7 @@ import { getOpenRouterOutputBudget, getReasoningRetryMaxTokens } from "./openRou
 import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } from "./modelMapping.ts";
 import { buildOpenRouterModelInfoUrl } from "./openRouterModelInfo.ts";
 import { readOpenRouterStream } from "../../src/lib/openRouterStream.js";
+import { shouldAllowCrossModelFallback, selectedModelMatchesResponse } from "../../src/lib/chatModelCapabilities.js";
 
 export const AI_BUSY_MESSAGE = 'The AI service is busy right now. Please try again in a moment.';
 
@@ -612,8 +613,33 @@ export async function deepseekRequest(payload, opts = {}) {
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: requestSignal });
         observedGenerationId = res.headers.get("x-generation-id") || observedGenerationId;
         if (res.ok) {
+          let streamModelMismatch = false;
+          let streamModelUnverified = streamResponse && source !== "code" && !isRouterModel;
+          let bufferedStreamDeltas: string[] = [];
+          const onStreamModel = (actualModel: string) => {
+            if (source === "code" || isRouterModel) {
+              streamModelUnverified = false;
+              return;
+            }
+            if (!selectedModelMatchesResponse(resolvedModel, actualModel)) {
+              streamModelMismatch = true;
+              bufferedStreamDeltas = [];
+              return;
+            }
+            streamModelUnverified = false;
+            for (const delta of bufferedStreamDeltas) opts.onDelta?.(delta);
+            bufferedStreamDeltas = [];
+          };
+          const onStreamDelta = (delta: string) => {
+            if (streamModelMismatch) return;
+            if (streamModelUnverified) {
+              bufferedStreamDeltas.push(delta);
+              return;
+            }
+            opts.onDelta?.(delta);
+          };
           const data = streamResponse && (res.headers.get("content-type") || "").includes("text/event-stream")
-            ? await readOpenRouterStream(res, opts.onDelta)
+            ? await readOpenRouterStream(res, onStreamDelta, onStreamModel)
             : await res.json().catch(() => null);
           {
             const choice = data?.choices?.[0];
@@ -632,6 +658,21 @@ export async function deepseekRequest(payload, opts = {}) {
             } catch (error) {
               console.error("[aiProvider] OpenRouter usage reconciliation failed:", { model: data?.model || resolvedModel, generationId: res.headers.get("x-generation-id") || data?.id || null, error: error?.message || error });
               return { ok: false, status: 502, error: "OpenRouter returned a response, but Hudby could not verify its provider usage. The generation was not repeated to avoid duplicate provider charges. Please retry only after checking OpenRouter activity." };
+            }
+            if (streamModelMismatch || streamModelUnverified) {
+              console.error("[aiProvider] OpenRouter stream model could not be verified against the selected model:", {
+                requestedModel: resolvedModel,
+                actualModel: String(data?.model || ""),
+                mismatch: streamModelMismatch,
+              });
+              return {
+                ok: false,
+                status: 409,
+                code: streamModelMismatch ? "model_mismatch" : "model_unverified",
+                error: streamModelMismatch
+                  ? "OpenRouter returned a response from a different model than the one selected. HUDBY withheld the response to respect your model selection."
+                  : "OpenRouter did not identify the model used for this response. HUDBY withheld the response because it could not verify your model selection.",
+              };
             }
             if (streamIncomplete) {
               const detail = safeProviderError(responseError?.message || responseError || "The stream ended before a confirmed completion.");
@@ -796,7 +837,7 @@ export async function chatCompletion(
   const selectedModelIsRouter = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(selectedModel);
   // Only Code Builder and an explicitly selected Auto beta router may cross model routes.
   // Ordinary manually selected Chat models remain locked to their exact OpenRouter model ID.
-  const allowCrossModelFallback = reqOpts.source === "code" || selectedModel === "openrouter/auto-beta";
+  const allowCrossModelFallback = shouldAllowCrossModelFallback(reqOpts.source, selectedModel);
   const clarificationOnly = withTools && opts.tools.every((tool) => tool?.function?.name === "hudby_ask_clarification");
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
@@ -888,9 +929,8 @@ export async function chatCompletion(
   }
   if (r.ok) {
     if (reqOpts.source !== "code" && !selectedModelIsRouter) {
-      const normalizeModelId = (value) => String(value || "").toLowerCase().split(":")[0];
       const actualModel = String(r.data?.model || "");
-      if (actualModel && normalizeModelId(actualModel) !== normalizeModelId(selectedModel)) {
+      if (!selectedModelMatchesResponse(selectedModel, actualModel)) {
         console.error("[aiProvider] selected model routing mismatch; withholding response:", {
           requestedModel: selectedModel,
           actualModel,
@@ -899,8 +939,10 @@ export async function chatCompletion(
           ...r,
           ok: false,
           status: 409,
-          code: "model_mismatch",
-          error: "OpenRouter returned a response from a different model than the one selected. HUDBY withheld the response to respect your model selection.",
+          code: actualModel ? "model_mismatch" : "model_unverified",
+          error: actualModel
+            ? "OpenRouter returned a response from a different model than the one selected. HUDBY withheld the response to respect your selection."
+            : "OpenRouter did not identify the model used for this response. HUDBY withheld it because it could not verify your selection.",
         };
       }
     }
