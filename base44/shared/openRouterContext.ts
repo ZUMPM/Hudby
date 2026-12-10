@@ -217,7 +217,10 @@ export function fitOpenRouterMessagesToContext(
     if (groups.length <= 1) break;
 
     const oldest = groups[0];
-    messages = messages.filter((_message, index) => index < oldest.start || index >= oldest.end);
+    messages = messages.filter((message, index) =>
+      index < oldest.start || index >= oldest.end ||
+      (message as { role?: string } | null)?.role === "system"
+    );
     droppedTurns += 1;
 
     const notice = `CONTEXT WINDOW NOTE: ${droppedTurns} earlier conversation turn(s) were omitted to fit the selected model's context window. Use the remaining conversation and the current request; do not imply you can see omitted messages.`;
