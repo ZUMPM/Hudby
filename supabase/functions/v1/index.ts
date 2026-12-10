@@ -1285,6 +1285,7 @@ async function deepseekRequest(payload, opts = {}) {
           let streamModelMismatch = false;
           let streamModelUnverified = isEventStreamResponse && source !== "code" && !isRouterModel;
           let bufferedStreamDeltas = [];
+          let firstContentTokenAt = null;
           const onStreamModel = (actualModel) => {
             if (source === "code" || isRouterModel) {
               streamModelUnverified = false;
@@ -1301,6 +1302,7 @@ async function deepseekRequest(payload, opts = {}) {
           };
           const onStreamDelta = (delta) => {
             if (streamModelMismatch) return;
+            if (delta && firstContentTokenAt === null) firstContentTokenAt = Date.now();
             if (streamModelUnverified) {
               bufferedStreamDeltas.push(delta);
               return;
@@ -1373,7 +1375,7 @@ async function deepseekRequest(payload, opts = {}) {
                 error: outputBudgetExhausted ? "The model used its full output budget for reasoning and returned no visible answer. Any billable provider usage reported for this attempt has been charged; HUDBY will retry once with lower reasoning effort." : `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any billable provider usage reported for this attempt has been charged.`
               };
             }
-            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, finishReason: choice?.finish_reason || null, requestedMaxTokens: payload?.max_tokens || payload?.max_completion_tokens || null, reasoningConfig: body.reasoning || null, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
+            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, finishReason: choice?.finish_reason || null, requestedMaxTokens: payload?.max_tokens || payload?.max_completion_tokens || null, reasoningConfig: body.reasoning || null, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true, providerLatencyMs: Math.max(0, Date.now() - providerRequestStartedAt), firstContentTokenMs: firstContentTokenAt === null ? null : Math.max(0, firstContentTokenAt - providerRequestStartedAt) });
             return { ok: true, data };
           }
           last = { ok: false, status: 502, error: "Empty response from OpenRouter" };
