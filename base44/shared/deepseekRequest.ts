@@ -8,7 +8,7 @@ import { secrets } from './runtime.ts';
 import { withConcurrency, checkRpm } from './rateLimiter.ts';
 import { extractUsage, hasTokens, hasBillableUsage, getMultiplier, hasVerifiedPaidPricing } from './billing.ts';
 import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
-import { getOpenRouterOutputBudget, getReasoningRetryMaxTokens } from "./openRouterContext.ts";
+import { fitOpenRouterMessagesToContext, getOpenRouterOutputBudget, getReasoningRetryMaxTokens } from "./openRouterContext.ts";
 import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } from "./modelMapping.ts";
 import { buildOpenRouterModelInfoUrl } from "./openRouterModelInfo.ts";
 import { readOpenRouterStream } from "../../src/lib/openRouterStream.js";
@@ -370,12 +370,22 @@ export async function deepseekRequest(payload, opts = {}) {
         // Router models do not expose a single underlying model context window.
         // Use the shared conservative unknown-model budget rather than inventing
         // a 2M-token context that an Auto-selected candidate may not actually have.
-        const budget = getOpenRouterOutputBudget(payload, modelInfo);
+        const contextFit = fitOpenRouterMessagesToContext(payload, modelInfo);
+        if (contextFit.droppedTurns > 0) {
+          console.info("[aiProvider] conversation context trimmed to fit model", {
+            requestId: settlementRequestId || null,
+            model: resolvedModel,
+            droppedTurns: contextFit.droppedTurns,
+            estimatedInputTokens: contextFit.budget.estimatedInputTokens,
+          });
+        }
+        payload = { ...payload, messages: contextFit.messages };
+        const budget = contextFit.budget;
         if (!budget.ok) {
           return {
             ok: false,
             status: 413,
-            error: `${budget.reason || "This prompt exceeds the selected model's safe context window."} Reduce the source material or choose a model with a larger context window. No AI request was sent.`,
+            error: `${budget.reason || "This prompt exceeds the selected model's safe context window."} The latest request and system instructions could not fit safely. Reduce the attached source material or choose a model with a larger context window. No AI request was sent.`,
           };
         }
         payload = { ...payload, max_tokens: budget.maxTokens };
