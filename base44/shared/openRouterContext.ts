@@ -191,8 +191,10 @@ export function fitOpenRouterMessagesToContext(
   modelInfo: OpenRouterModelInfo | null,
 ): { messages: unknown[]; droppedTurns: number; budget: ReturnType<typeof getOpenRouterOutputBudget> } {
   let messages = Array.isArray(payload?.messages) ? [...payload.messages] : [];
+  const originalMessages = [...messages];
   let droppedTurns = 0;
   let budget = getOpenRouterOutputBudget({ ...payload, messages }, modelInfo);
+  const originalBudget = budget;
   if (budget.ok) return { messages, droppedTurns, budget };
 
   // Only remove complete, oldest user turns. Keep every system instruction and
@@ -239,5 +241,11 @@ export function fitOpenRouterMessagesToContext(
     budget = getOpenRouterOutputBudget({ ...payload, messages }, modelInfo);
   }
 
+  // If even the latest turn plus all system instructions cannot fit, restore
+  // the original history. Do not discard context when doing so cannot make the
+  // request safe to send.
+  if (!budget.ok && droppedTurns > 0) {
+    return { messages: originalMessages, droppedTurns: 0, budget: originalBudget };
+  }
   return { messages, droppedTurns, budget };
 }
