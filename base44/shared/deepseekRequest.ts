@@ -648,6 +648,7 @@ export async function deepseekRequest(payload, opts = {}) {
           let streamModelMismatch = false;
           let streamModelUnverified = isEventStreamResponse && source !== "code" && !isRouterModel;
           let bufferedStreamDeltas: string[] = [];
+          let firstContentTokenAt: number | null = null;
           const onStreamModel = (actualModel: string) => {
             if (source === "code" || isRouterModel) {
               streamModelUnverified = false;
@@ -664,6 +665,7 @@ export async function deepseekRequest(payload, opts = {}) {
           };
           const onStreamDelta = (delta: string) => {
             if (streamModelMismatch) return;
+            if (delta && firstContentTokenAt === null) firstContentTokenAt = Date.now();
             if (streamModelUnverified) {
               bufferedStreamDeltas.push(delta);
               return;
@@ -744,7 +746,7 @@ export async function deepseekRequest(payload, opts = {}) {
                   : `OpenRouter returned no usable completion${detail ? `: ${detail}` : ""}. Any billable provider usage reported for this attempt has been charged.`,
               };
             }
-            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, finishReason: choice?.finish_reason || null, requestedMaxTokens: payload?.max_tokens || payload?.max_completion_tokens || null, reasoningConfig: body.reasoning || null, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
+            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, finishReason: choice?.finish_reason || null, requestedMaxTokens: payload?.max_tokens || payload?.max_completion_tokens || null, reasoningConfig: body.reasoning || null, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true, providerLatencyMs: Math.max(0, Date.now() - providerRequestStartedAt), firstContentTokenMs: firstContentTokenAt === null ? null : Math.max(0, firstContentTokenAt - providerRequestStartedAt) });
             return { ok: true, data };
           }
           last = { ok: false, status: 502, error: "Empty response from OpenRouter" }; continue;
