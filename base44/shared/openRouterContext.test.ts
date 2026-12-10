@@ -1,6 +1,7 @@
 import {
   estimateOpenRouterInputTokens,
   getOpenRouterOutputBudget,
+  getReasoningRetryMaxTokens,
 } from "./openRouterContext.ts";
 
 function assert(condition: boolean, message: string): void {
@@ -77,6 +78,22 @@ Deno.test("OpenRouter input estimate budgets image attachments without serializi
   assert(estimate > 2_000, "Image input should receive a conservative vision allowance");
 });
 
+Deno.test("OpenRouter input estimate reserves the configured web search and fetch result budget", () => {
+  const messages = [{ role: "user", content: "Research these sources and build an implementation." }];
+  const plain = estimateOpenRouterInputTokens({ messages, tools: [] });
+  const withWebTools = estimateOpenRouterInputTokens({
+    messages,
+    tools: [
+      { type: "openrouter:web_search", parameters: { max_total_results: 15, max_uses: 3 } },
+      { type: "openrouter:web_fetch", parameters: { max_uses: 4, max_content_tokens: 8_000 } },
+    ],
+  });
+  assert(
+    withWebTools - plain >= 32_000 + 15 * 512,
+    "The context budget must reserve the maximum configured fetched pages and search results",
+  );
+});
+
 Deno.test("OpenRouter known context reserves room for input and provider output cap", () => {
   const result = getOpenRouterOutputBudget(
     { messages: [{ role: "user", content: "hello" }], max_tokens: 32_768 },
@@ -134,4 +151,12 @@ Deno.test("Pareto Code tiers map to OpenRouter coding-score thresholds", () => {
   assertEquals(getParetoCodingScore("low"), 0, "Low tier score");
   assertEquals(getParetoCodingScore("medium"), 0.33, "Medium tier score");
   assertEquals(getParetoCodingScore("high"), 0.66, "High tier score");
+});
+
+
+Deno.test("reasoning retries expand output capacity while preserving larger caller budgets", () => {
+  assertEquals(getReasoningRetryMaxTokens(4_096), 16_384, "A 4096-token exhausted response should retry with 16384 tokens");
+  assertEquals(getReasoningRetryMaxTokens(8_192), 16_384, "An 8192-token exhausted response should retry with 16384 tokens");
+  assertEquals(getReasoningRetryMaxTokens(32_768), 32_768, "A larger caller budget must not be reduced");
+  assertEquals(getReasoningRetryMaxTokens(Number.NaN), 16_384, "Invalid budgets should use the safe retry maximum");
 });

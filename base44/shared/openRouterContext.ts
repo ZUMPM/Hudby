@@ -70,9 +70,38 @@ export function estimateOpenRouterInputTokens(
   // Never count base64 file/image payload bytes as tokens. Add conservative
   // per-attachment allowances for vision patches and parsed PDF text instead.
   const attachmentTokens = imageCount * 2_048 + pdfCount * 24_576;
+  // Reserve context for possible server-tool results before the model starts.
+  // A fetch can return up to max_content_tokens per use; search results receive
+  // a conservative 512-token allowance each. This avoids sending a request that
+  // only fits before OpenRouter adds retrieved pages to the conversation.
+  const serverToolTokens = tools.reduce((total, rawTool) => {
+    const tool = rawTool as { type?: string; parameters?: Record<string, unknown> };
+    const parameters = tool?.parameters || {};
+    if (tool?.type === "openrouter:web_fetch") {
+      const usesValue = Number(parameters.max_uses ?? 1);
+      const contentValue = Number(parameters.max_content_tokens ?? 10_000);
+      const uses = Number.isFinite(usesValue) ? Math.max(1, Math.min(10, Math.floor(usesValue))) : 1;
+      const contentTokens = Number.isFinite(contentValue) ? Math.max(256, Math.min(100_000, Math.floor(contentValue))) : 10_000;
+      return total + uses * contentTokens;
+    }
+    if (tool?.type === "openrouter:web_search") {
+      const resultsValue = Number(parameters.max_total_results ?? parameters.max_results ?? 5);
+      const results = Number.isFinite(resultsValue) ? Math.max(1, Math.min(100, Math.floor(resultsValue))) : 5;
+      return total + results * 512;
+    }
+    return total;
+  }, 0);
   // Code, JSON, and multilingual prompts can tokenize more densely than prose.
   return Math.ceil(serialized.length / 2.2) + messages.length * 8 +
-    tools.length * 24 + attachmentTokens;
+    tools.length * 24 + attachmentTokens + serverToolTokens;
+}
+
+export function getReasoningRetryMaxTokens(value: unknown = 4_096): number {
+  const requested = Number(value);
+  return Math.max(
+    UNKNOWN_CONTEXT_OUTPUT_LIMIT,
+    Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 0,
+  );
 }
 
 export function getOpenRouterOutputBudget(

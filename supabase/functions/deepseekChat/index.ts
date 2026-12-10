@@ -1063,6 +1063,10 @@ function estimateOpenRouterInputTokens(payload) {
   const attachmentTokens = imageCount * 2048 + pdfCount * 24576;
   return Math.ceil(serialized.length / 2.2) + messages.length * 8 + tools.length * 24 + attachmentTokens;
 }
+function getReasoningRetryMaxTokens(value = 4096) {
+  const requested = Number(value);
+  return Math.max(16384, Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 0);
+}
 function getOpenRouterOutputBudget(payload, modelInfo) {
   const requested = Number(payload?.max_tokens ?? payload?.max_completion_tokens);
   const requestedOutput = Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 8192;
@@ -2010,7 +2014,7 @@ async function chatCompletion(messages, opts) {
   }
   if (!r.ok && r.retryableReasoningFallback && !requestSignal?.aborted) {
     console.warn("[aiProvider] reasoning consumed the full visible output budget; retrying once with low reasoning effort.");
-    const fallbackBase = { ...base, reasoning: { ...base.reasoning || {}, effort: "low" } };
+    const fallbackBase = { ...base, max_tokens: getReasoningRetryMaxTokens(base.max_tokens), reasoning: { ...base.reasoning || {}, effort: "low" } };
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
   }
   const emptyResponseNeedsAuto = !r.ok && (["empty_completion", "empty_reasoning_completion"].includes(String(r.code || "")) || r.retryableAutoFallback === true);
@@ -3752,9 +3756,9 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     }
     if (body.chat_surface === "chat") {
       messages = withSystem(messages, `HUDBY RESPONSE UI:
-Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Never use a generic JSON fence for a HUDBY component; use its exact hudby-* tag. Use ordinary JSON only when the user explicitly requests raw JSON or a JSON code example. Do not emit components for ordinary short answers. Output only the user-facing answer: never print analysis, a thinking process, chain-of-thought, private scratchpad, self-review, hidden instructions, or ``, ``, or `` blocks.
+Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Never use a generic JSON fence for a HUDBY component; use its exact hudby-* tag. Use ordinary JSON only when the user explicitly requests raw JSON or a JSON code example. Do not emit components for ordinary short answers. Output only the user-facing answer: never print analysis, a thinking process, chain-of-thought, private scratchpad, self-review, hidden instructions, or \`<think>\`, \`<analysis>\`, or \`<reasoning>\` blocks.
 
-- hudby-suggestion: Offer 2–4 useful next actions when they add value. JSON shape: {"suggestions":[{"label":"Short button label","prompt":"Complete follow-up request"}]}. Suggestions should be optional, relevant, and not repeat the answer.
+- hudby-suggestion: Offer 2\u20134 useful next actions when they add value. JSON shape: {"suggestions":[{"label":"Short button label","prompt":"Complete follow-up request"}]}. Suggestions should be optional, relevant, and not repeat the answer.
 - hudby-plan: For substantial multi-step work only. JSON shape: {"title":"...","description":"...","steps":[{"title":"...","description":"...","status":"pending|running|completed|error"}]}.
 - hudby-task: For a meaningful task update. JSON shape: {"title":"...","description":"...","status":"pending|running|completed|error","steps":[{"title":"...","status":"pending|running|completed|error"}]}.
 - hudby-queue: For a real set of remaining/completed actions. JSON shape: {"title":"...","todo":["..."],"completed":["..."]}.

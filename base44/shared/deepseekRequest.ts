@@ -8,7 +8,7 @@ import { secrets } from './runtime.ts';
 import { withConcurrency, checkRpm } from './rateLimiter.ts';
 import { extractUsage, hasTokens, hasBillableUsage, getMultiplier, hasVerifiedPaidPricing } from './billing.ts';
 import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
-import { getOpenRouterOutputBudget } from "./openRouterContext.ts";
+import { getOpenRouterOutputBudget, getReasoningRetryMaxTokens } from "./openRouterContext.ts";
 import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } from "./modelMapping.ts";
 import { buildOpenRouterModelInfoUrl } from "./openRouterModelInfo.ts";
 import { readOpenRouterStream } from "../../src/lib/openRouterStream.js";
@@ -130,7 +130,7 @@ export type DSResult = {
 
 // Exponential backoff with full jitter, capped at 8s. Honors Retry-After when present.
 function backoffDelay(attempt: number, retryAfterMs?: number): number {
-  if (retryAfterMs && retryAfterMs > 0) return Math.min(retryAfterMs, 8000);
+  if (retryAfterMs && retryAfterMs > 0) return retryAfterMs;
   const base = Math.min(8000, 400 * 2 ** attempt); // 400, 800, 1600 …
   return Math.floor(base * (0.5 + Math.random() * 0.5));
 }
@@ -288,7 +288,7 @@ export async function deepseekRequest(payload, opts = {}) {
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
   // Keep chat's full reasoning retry + compatibility fallback comfortably below
   // Supabase Edge's wall-clock ceiling. Code generation keeps its longer budget.
-  const maxBudgetMs = source === "code" ? 95e3 : 45e3;
+  const maxBudgetMs = source === "code" ? 95e3 : 100e3;
   const requestedBudgetMs = typeof opts === "number" ? opts : opts.budgetMs ?? 17e4;
   const budgetMs = Math.max(0, Math.min(maxBudgetMs, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : maxBudgetMs));
   const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : source === "code" ? "high" : null;
@@ -310,6 +310,7 @@ export async function deepseekRequest(payload, opts = {}) {
     if (!apiKey) return { ok: false, status: 0, error: "OpenRouter API key not configured" };
     const endpoint = "https://openrouter.ai/api/v1/chat/completions", deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
+    let providerRequestStartedAt = Date.now();
     const fallbackModels = isRouterModel ? [] : source === "code" ? (Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"]) : (Array.isArray(payload?.models) ? payload.models : []);
     const settlementRequestId = base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
     if (base44 && userId) {
@@ -481,6 +482,7 @@ export async function deepseekRequest(payload, opts = {}) {
             reservedCents,
             requestId: settlementRequestId,
             generationId,
+            latencyMs: Math.max(0, Date.now() - providerRequestStartedAt),
 
             ...(settlementOptions.outcomeStatus ? { outcomeStatus: settlementOptions.outcomeStatus } : {}),
             ...(settlementOptions.errorType ? { errorType: settlementOptions.errorType } : {}),
@@ -527,7 +529,11 @@ export async function deepseekRequest(payload, opts = {}) {
     let last = { ok: false, status: 0, error: "No response" };
     let observedGenerationId: string | null = null;
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, backoffDelay(attempt - 1, last.retryAfterMs)));
+      if (attempt > 0) {
+        const delayMs = backoffDelay(attempt - 1, last.retryAfterMs);
+        if (delayMs >= deadline - Date.now()) break;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
       if (opts.signal?.aborted) {
         if (reservedCents > 0) {
           try { await refundReservation(base44, userId, reservedCents, settlementRequestId); reservedCents = 0; }
@@ -540,7 +546,7 @@ export async function deepseekRequest(payload, opts = {}) {
         const body = { ...payload, model: resolvedModel, ...userId ? { user_id: safeUserId(userId) } : {} };
         {
           const hasServerTools = (Array.isArray(body.tools) ? body.tools : []).some((tool) => String(tool?.type || '').startsWith('openrouter:'));
-          if (hasServerTools) body.stop_server_tools_when = [{ type: 'step_count_is', step_count: 7 }];
+          if (hasServerTools) body.stop_server_tools_when = [{ type: 'step_count_is', step_count: 10 }];
           // Let OpenRouter select native PDF input when supported, otherwise its
           // default Mistral OCR parser. The page fee is included in usage.cost; PDF
           // requests use the bounded safety hold above and settle against the remaining
@@ -601,6 +607,7 @@ export async function deepseekRequest(payload, opts = {}) {
           AbortSignal.timeout(remaining),
           opts.signal,
         ]) || AbortSignal.timeout(remaining);
+        providerRequestStartedAt = Date.now();
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: requestSignal });
         observedGenerationId = res.headers.get("x-generation-id") || observedGenerationId;
         if (res.ok) {
@@ -823,7 +830,7 @@ export async function chatCompletion(
   }
   if (!r.ok && r.retryableReasoningFallback && !requestSignal?.aborted) {
     console.warn('[aiProvider] reasoning consumed the full visible output budget; retrying once with low reasoning effort.');
-    const fallbackBase = { ...base, reasoning: { ...(base.reasoning || {}), effort: 'low' } };
+    const fallbackBase = { ...base, max_tokens: getReasoningRetryMaxTokens(base.max_tokens), reasoning: { ...(base.reasoning || {}), effort: 'low' } };
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
   }
   const emptyResponseNeedsAuto = !r.ok &&

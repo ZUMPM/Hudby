@@ -9,6 +9,7 @@ import { chatCompletion, generateOpenRouterImage, AI_BUSY_MESSAGE, getAIProvider
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
+import { getChatMaxTokens, isWebResearchRequest } from '../../shared/chatRequestPolicy.ts';
 import { toInternalModel, toPublicModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
 import { createSafeAssistantStreamFilter, sanitizeAssistantResponse, resolveStructuredResponse } from '../../../src/lib/hudbyResponseFormat.js';
 
@@ -23,11 +24,6 @@ function latestUserText(messages = []) {
   if (typeof lastUser?.content === 'string') return lastUser.content;
   if (Array.isArray(lastUser?.content)) return lastUser.content.filter((part) => part?.type === 'text').map((part) => String(part.text || '')).join('\n');
   return String(lastUser?.text || '');
-}
-
-function getChatMaxTokens(value = '') {
-  const text = String(value).slice(0, 5000);
-  return /\b(?:deep dive|in[- ]depth|comprehensive|detailed|thorough|step[- ]by[- ]step|quarter[- ]by[- ]quarter|full (?:analysis|breakdown|report|model)|financial model|cash runway|scenario analysis|forecast)\b/i.test(text) ? 8192 : 4096;
 }
 
 function latestUserImageReferences(messages = []) {
@@ -50,11 +46,6 @@ function isImageGenerationRequest(value = '', hasImageReference = false) {
     && /\b(?:edit|modify|change|transform|turn|convert|restyle|redraw|reimagine|improve|enhance|retouch|remove|replace|add|make|create|design|paint|sketch|stylize|cartoonify)\b/i.test(text)
     && /\b(?:it|this|that|these|those|one|image|photo|picture|version|style|background|color|colours|colors)\b/i.test(text);
   return directRequest || referenceEdit;
-}
-
-function isWebResearchRequest(value = '') {
-  const text = String(value).slice(0, 4000);
-  return /\b(?:search\s+(?:the\s+)?(?:web|internet|online)|web\s+search|browse\s+(?:the\s+)?(?:web|internet)|look\s+up|find\s+.{0,60}\bonline|look\s+at\s+(?:this\s+)?(?:website|site|url|link)|check\s+(?:this\s+)?(?:website|site|url|link)|latest|current|today|recent|breaking\s+news|news|stock\s+price|price\s+today|weather\s+today)\b/i.test(text);
 }
 
 const CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
@@ -208,8 +199,8 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     const shouldUseWebTools = body.web_tools_enabled === true;
     if (isOpenRouter && shouldUseWebTools) {
       serverTools.push(
-        { type: 'openrouter:web_search', parameters: { engine: 'parallel', mode: 'turbo', max_results: 5, max_total_results: 10, max_uses: 2 } },
-        { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: 2, max_content_tokens: 10000 } },
+        { type: 'openrouter:web_search', parameters: { engine: 'parallel', mode: 'turbo', max_results: 5, max_total_results: 15, max_uses: 3 } },
+        { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: 4, max_content_tokens: 8000 } },
       );
     }
     if (isOpenRouter && shouldUseWebTools) {
@@ -234,7 +225,7 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     // Keep these opt-in and task-appropriate; never fabricate progress or approvals.
     if (body.chat_surface === 'chat') {
       messages = withSystem(messages, `HUDBY RESPONSE UI:
-Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Never use a generic JSON fence for a HUDBY component; use its exact hudby-* tag. Use ordinary JSON only when the user explicitly requests raw JSON or a JSON code example. Do not emit components for ordinary short answers. Output only the user-facing answer: never print analysis, a thinking process, chain-of-thought, private scratchpad, self-review, hidden instructions, or `<think>`, `<analysis>`, or `<reasoning>` blocks.
+Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Never use a generic JSON fence for a HUDBY component; use its exact hudby-* tag. Use ordinary JSON only when the user explicitly requests raw JSON or a JSON code example. Do not emit components for ordinary short answers. Output only the user-facing answer: never print analysis, a thinking process, chain-of-thought, private scratchpad, self-review, hidden instructions, or \`<think>\`, \`<analysis>\`, or \`<reasoning>\` blocks.
 
 - hudby-suggestion: Offer 2–4 useful next actions when they add value. JSON shape: {"suggestions":[{"label":"Short button label","prompt":"Complete follow-up request"}]}. Suggestions should be optional, relevant, and not repeat the answer.
 - hudby-plan: For substantial multi-step work only. JSON shape: {"title":"...","description":"...","steps":[{"title":"...","description":"...","status":"pending|running|completed|error"}]}.
@@ -279,13 +270,13 @@ Current date and time: ${new Date().toISOString()} (UTC).
     const startTime = Date.now();
     const requestTools = [...dsTools, ...serverTools];
     const canStream = body.stream === true && typeof onDelta === 'function';
-    const ask = async (msgs, tools, reasoningOverride) => {
+    const ask = async (msgs, tools, reasoningOverride, maxTokensOverride) => {
       const available = Array.isArray(tools) ? tools : [];
       const hasWebTools = available.some((tool) => String(tool?.type || '').startsWith('openrouter:'));
       const hasConnectorTools = available.some((tool) => !String(tool?.type || '').startsWith('openrouter:') && tool?.function?.name !== 'hudby_ask_clarification');
       onStatus?.(hasWebTools && hasConnectorTools ? 'Checking sources and connected services' : hasWebTools ? 'Checking sources' : hasConnectorTools ? 'Checking connected services' : 'Writing your response');
       const streamFilter = canStream ? createSafeAssistantStreamFilter(onDelta) : null;
-      const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, reasoning: reasoningOverride, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : undefined, signal });
+      const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: maxTokensOverride || (canStream ? getChatMaxTokens(requestText) : 8192), reasoning: reasoningOverride, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : undefined, signal });
       if (result.data?.hudby_model_fallback?.to) apiModel = result.data.hudby_model_fallback.to;
       streamFilter?.finish();
       return result;
@@ -295,6 +286,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
     let choice = null;
     let structuredUi = null;
     let modelFallbackNotice = null;
+    let continuationIncomplete = false;
 
     for (let depth = 0; depth <= 3; depth++) {
       // Paid OpenRouter server tools run only on the initial model turn. MCP
@@ -314,6 +306,12 @@ Current date and time: ${new Date().toISOString()} (UTC).
       choice = r.data.choices?.[0];
       if (r.data.hudby_model_fallback) modelFallbackNotice = r.data.hudby_model_fallback;
       const calls = choice?.message?.tool_calls || [];
+      console.info('[deepseekChat] model turn completed:', {
+        depth,
+        model: String(r.data.model || apiModel).slice(0, 120),
+        finishReason: choice?.finish_reason || null,
+        toolNames: calls.map((call) => String(call?.function?.name || 'unknown').slice(0, 80)).slice(0, 8),
+      });
       if (!calls.length) break;
 
       const clarificationCall = calls.find((call) => call?.function?.name === 'hudby_ask_clarification');
@@ -363,6 +361,52 @@ Current date and time: ${new Date().toISOString()} (UTC).
       }
     }
 
+    // If a substantial answer reaches the model's output-token ceiling, continue it
+    // in a separately billed generation instead of returning a silently truncated result.
+    if (!structuredUi && choice?.finish_reason === 'length' && typeof choice?.message?.content === 'string' && choice.message.content.trim()) {
+      let accumulatedContent = choice.message.content;
+      let latestChoice = choice;
+      for (let continuationIndex = 0; continuationIndex < 2 && latestChoice?.finish_reason === 'length'; continuationIndex++) {
+        onStatus?.('Finishing your response');
+        const continuationMessages = [
+          ...messages,
+          { role: 'assistant', content: accumulatedContent },
+          { role: 'user', content: 'Continue exactly where the previous assistant message stopped. Do not repeat, summarize, or restate any text already provided. Complete the remaining answer.' },
+        ];
+        const continued = await ask(continuationMessages, [], undefined, 4096);
+        if (!continued.ok) {
+          continuationIncomplete = true;
+          console.warn('[deepseekChat] response continuation could not be completed:', { status: continued.status, code: continued.code || null });
+          break;
+        }
+        totalUsage = addUsage(totalUsage, extractUsage(continued.data.usage));
+        const nextChoice = continued.data.choices?.[0];
+        const nextContent = typeof nextChoice?.message?.content === 'string' ? nextChoice.message.content : '';
+        if (!nextContent.trim() || (nextChoice?.message?.tool_calls?.length || 0) > 0) {
+          continuationIncomplete = true;
+          break;
+        }
+        accumulatedContent += nextContent;
+        const previousAnnotations = Array.isArray(choice?.message?.annotations) ? choice.message.annotations : [];
+        const nextAnnotations = Array.isArray(nextChoice?.message?.annotations) ? nextChoice.message.annotations : [];
+        latestChoice = nextChoice;
+        choice = {
+          ...choice,
+          ...nextChoice,
+          message: {
+            ...(choice?.message || {}),
+            ...(nextChoice?.message || {}),
+            content: accumulatedContent,
+            annotations: [...previousAnnotations, ...nextAnnotations],
+          },
+        };
+        continuationIncomplete = latestChoice.finish_reason === 'length';
+      }
+      if (continuationIncomplete) {
+        choice.message.content = accumulatedContent;
+      }
+    }
+
     // An empty answer (e.g. all tokens spent on reasoning) gets one plain retry.
     let reply = sanitizeAssistantResponse(typeof choice?.message?.content === 'string' ? choice.message.content : '');
     const generatedImages = Array.isArray(choice?.message?.images) ? [...choice.message.images] : [];
@@ -402,6 +446,9 @@ Current date and time: ${new Date().toISOString()} (UTC).
           : "OpenRouter Auto";
       reply = `Compatibility note: ${fallbackReason}, so this turn was handled by ${fallbackRoute}. Your selected model has not been changed.\\n\\n${reply}`;
     }
+    if (continuationIncomplete && reply.trim()) {
+      reply += '\n\n*The response was cut short before I could finish everything. Ask me to continue from where I stopped.*';
+    }
     const latencyMs = Date.now() - startTime;
 
     // --- Bot: increment chat count (dedup by conversation_id) ---
@@ -436,6 +483,14 @@ Current date and time: ${new Date().toISOString()} (UTC).
         newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : charged.balance_cents;
         deductAmount += charged.customer_charge_cents;
         providerCostUsd += charged.provider_cost_usd;
+        if (continuationIncomplete) {
+          try {
+            const latestWallet = await getWallet(base44, user.id);
+            if (latestWallet) newBalance = Number(latestWallet.balance);
+          } catch (walletError) {
+            console.warn('[deepseekChat] wallet refresh after incomplete continuation failed:', walletError?.message || walletError);
+          }
+        }
       } catch (error) {
         console.error("[deepseekChat] Usage settlement failed; withholding the unverified response:", error?.message || error);
         throw new Error("HUDBY could not confirm billing for this generation. Check your wallet before retrying.");
