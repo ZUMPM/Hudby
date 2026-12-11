@@ -252,9 +252,20 @@ async function readTextLimited(response: Response, maxBytes: number) {
   return text.slice(0, maxBytes);
 }
 
+function getBaseDomain(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^www\\./, "");
+  if (host.includes(":") || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)) return host;
+  const parts = host.split(".").filter(Boolean);
+  if (parts.length <= 2) return host;
+  const compoundSuffixes = new Set(["co.uk", "org.uk", "ac.uk", "com.au", "net.au", "org.au", "co.nz", "com.br", "com.mx", "co.jp", "co.in", "com.sg", "com.tr", "com.cn", "com.hk", "com.tw", "com.my", "co.za"]);
+  const suffix = parts.slice(-2).join(".");
+  return parts.slice(compoundSuffixes.has(suffix) ? -3 : -2).join(".");
+}
+
 async function discoverFaviconUrl(serverUrl: string) {
-  const origin = new URL(serverUrl).origin;
-  const fallback = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(new URL(serverUrl).hostname)}&sz=64`;
+  const baseDomain = getBaseDomain(new URL(serverUrl).hostname);
+  const origin = `https://${baseDomain}`;
+  const fallback = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(baseDomain)}&sz=64`;
   const candidates = new Set<string>([
     new URL("/favicon.ico", origin).toString(),
     new URL("/favicon.png", origin).toString(),
