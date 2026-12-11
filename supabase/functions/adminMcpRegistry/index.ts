@@ -3,6 +3,7 @@ const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Cache-Control": "no-store",
 };
 
 function response(body, status = 200) {
@@ -30,7 +31,7 @@ function validateServerUrl(value) {
 
 function optionalHttpsUrl(value, field) {
   if (value == null || value === "") return "";
-  if (typeof value !== "string" || value.length > 2048) throw new Error(`${field} must be a valid HTTPS URL.`);
+  if (typeof value !== "string" || value.length > 2048) throw validationError(`${field} must be a valid HTTPS URL.`);
   let url;
   try { url = new URL(value); } catch { throw validationError(`${field} must be a valid HTTPS URL.`); }
   if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
@@ -40,9 +41,7 @@ function optionalHttpsUrl(value, field) {
 }
 
 function validationError(message) {
-  const error = new Error(message);
-  error.status = 400;
-  return error;
+  return Object.assign(new Error(message), { status: 400 });
 }
 
 function cleanText(value, max, field, required = false) {
@@ -53,9 +52,7 @@ function cleanText(value, max, field, required = false) {
 }
 
 function httpError(message, status) {
-  const error = new Error(message);
-  error.status = status;
-  return error;
+  return Object.assign(new Error(message), { status });
 }
 
 async function verifyActiveSessionAndMfa(authClient, service, userId, token) {
@@ -204,7 +201,7 @@ Deno.serve(async (req) => {
 
     if (action === "delete") {
       const id = typeof body.id === "string" ? body.id : "";
-      if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "A valid MCP server ID is required." }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return response({ error: "A valid MCP server ID is required." }, 400);
       const { data, error } = await table.delete().eq("id", id).select("id,name,server_url").maybeSingle();
       if (error) throw error;
       if (!data) return response({ error: "MCP server not found." }, 404);
@@ -219,8 +216,9 @@ Deno.serve(async (req) => {
 
     return response({ error: "Unknown MCP registry action." }, 400);
   } catch (error) {
-    const status = error && typeof error === "object" && "status" in error &&
-      [400, 401, 403, 503].includes(error.status) ? error.status : 500;
+    const candidateStatus = error && typeof error === "object" && "status" in error
+      ? Number(error.status) : 0;
+    const status = [400, 401, 403, 503].includes(candidateStatus) ? candidateStatus : 500;
     if (status === 500) console.error("[adminMcpRegistry] Request failed:", error);
     return response({ error: error instanceof Error ? error.message : "MCP registry request failed." }, status);
   }

@@ -102,6 +102,7 @@ jobs:
             node --check "/tmp/provider-check/$function/index.mjs"
             (cd "/tmp/provider-check/$function" && deno cache index.ts)
           done
+          (cd /tmp/provider-check/adminMcpRegistry && deno check index.ts)
           deno check supabase/functions/audioStudio/index.ts supabase/functions/audioStudioWorker/index.ts supabase/functions/cleanupAudioFiles/index.ts supabase/functions/_shared/audioMetadata.test.ts supabase/functions/imageStudio/index.ts supabase/functions/videoStudio/index.ts supabase/functions/videoStudio/helpers.ts supabase/functions/videoStudio/helpers.test.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts
           deno test supabase/functions/_shared/audioMetadata.test.ts
 
