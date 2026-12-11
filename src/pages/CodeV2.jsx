@@ -162,28 +162,47 @@ export default function Code() {
     if (autoApproveSetup && !setupConnectionIds.has(pending.connection_id)) {
       throw new Error("Automatic setup is limited to this project’s connected GitHub and hosting accounts.");
     }
+    const setupState = pending.setupState || { steps: 0, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false };
+    if (autoApproveSetup && (setupState.actions || 0) >= 20) {
+      setSetupInProgress(false);
+      setError("Initial setup reached its safe MCP action limit. Your progress is saved; no successful deployment is being claimed.");
+      append("error", "Setup paused at its safe MCP action limit. Review the connected accounts and current project state before retrying.", "setup_incomplete");
+      return;
+    }
+
+    let exec;
     try {
-      const setupState = pending.setupState || { steps: 0, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false };
-      if (autoApproveSetup && (setupState.actions || 0) >= 20) throw new Error("Initial setup reached its safe MCP action limit.");
       setActivityStatus("Executing the approved action…");
-      const exec = await base44.functions.invoke("mcpManage", { action: "execute", connection_id: pending.connection_id, tool_name: pending.tool_call.name, arguments: pending.tool_call.arguments, approved: true });
-      const raw = exec.data || exec; const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result ?? raw) || "The connector returned an empty result.";
-      const foundUrls = resultText.match(/https?:\/\/[^\s<>"]+/g) || []; const foundRepo = foundUrls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url)); const foundLive = foundUrls.find((url) => /pages\.dev|netlify\.app/i.test(url)); const foundName = foundRepo?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
-      if (foundRepo || foundLive) { const patch = { ...(foundRepo ? { repo_url: foundRepo, repo_full_name: foundName } : {}), ...(foundLive ? { deployment_url: foundLive } : {}) }; const saved = await base44.entities.CodeProject.update(targetProject.id, patch); setProject((current) => current?.id === targetProject.id ? { ...current, ...saved, ...patch } : current); if (foundLive) setPreviewUrl(foundLive); }
-      const toolResultMessage = { role: "tool", text: resultText.slice(0, 8000), tool_call_id: pending.tool_call.id, tool_name: pending.tool_call.name, connector_id: pending.connection_id, connector_name: pending.provider_name, approval_status: "auto_approved_setup", timestamp: new Date().toISOString() };
-      const savedHistory = [...messagesRef.current, toolResultMessage]; messagesRef.current = savedHistory; setMessages(savedHistory);
-      await base44.entities.CodeProject.update(targetProject.id, { messages: savedHistory.slice(-80) }).catch(() => {});
-      const verificationTool = /(deployment|deploy).*(get|list|status|fetch|inspect)|(get|list|status|fetch|inspect).*(deployment|deploy)/i.test(pending.tool_call.name || "");
-      const verificationSucceeded = /\b(ready|success|successful|deployed|active)\b/i.test(resultText);
-      const nextSetupState = { ...setupState, actions: (setupState.actions || 0) + 1, verificationToolExecuted: Boolean(setupState.verificationToolExecuted || (setupState.verificationRequested && pending.connection_id === targetProject.hosting_connection_id && verificationTool && verificationSucceeded)) };
-      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], autoApproveSetup ? targetProject : null, nextSetupState);
+      exec = await base44.functions.invoke("mcpManage", { action: "execute", connection_id: pending.connection_id, tool_name: pending.tool_call.name, arguments: pending.tool_call.arguments, approved: true });
     } catch (e) {
       const msg = e?.response?.data?.error || e?.message || "MCP action failed.";
       setActivityStatus("Recovering from a tool error…");
       append("error", pending.provider_name + ": " + msg, "tool_failed");
-      const failedState = pending.setupState || { steps: 0, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false };
-      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Inspect current project state, correct the failed action safely, and continue the initial setup. Do not stop after describing the error." }], autoApproveSetup ? targetProject : null, { ...failedState, actions: (failedState.actions || 0) + 1 });
+      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Inspect current project state, correct the failed action safely, and continue the initial setup. Do not stop after describing the error." }], autoApproveSetup ? targetProject : null, { ...setupState, actions: (setupState.actions || 0) + 1 });
+      return;
     }
+
+    const raw = exec.data || exec;
+    const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result ?? raw) || "The connector returned an empty result.";
+    const foundUrls = resultText.match(/https?:\\/\\/[^\\s<>"]+/g) || [];
+    const foundRepo = foundUrls.find((url) => /github\\.com\\/[^/]+\\/[^/]+/i.test(url));
+    const foundLive = foundUrls.find((url) => /pages\\.dev|netlify\\.app/i.test(url));
+    const foundName = foundRepo?.replace(/^https?:\\/\\/github\\.com\\//i, "").replace(/\\.git$/i, "").split(/[?#]/)[0];
+    if (foundRepo || foundLive) {
+      const patch = { ...(foundRepo ? { repo_url: foundRepo, repo_full_name: foundName } : {}), ...(foundLive ? { deployment_url: foundLive } : {}) };
+      const saved = await base44.entities.CodeProject.update(targetProject.id, patch);
+      setProject((current) => current?.id === targetProject.id ? { ...current, ...saved, ...patch } : current);
+      if (foundLive) setPreviewUrl(foundLive);
+    }
+    const toolResultMessage = { role: "tool", text: resultText.slice(0, 8000), tool_call_id: pending.tool_call.id, tool_name: pending.tool_call.name, connector_id: pending.connection_id, connector_name: pending.provider_name, approval_status: "auto_approved_setup", timestamp: new Date().toISOString() };
+    const savedHistory = [...messagesRef.current, toolResultMessage];
+    messagesRef.current = savedHistory;
+    setMessages(savedHistory);
+    await base44.entities.CodeProject.update(targetProject.id, { messages: savedHistory.slice(-80) }).catch(() => {});
+    const verificationTool = /(deployment|deploy).*(get|list|status|fetch|inspect)|(get|list|status|fetch|inspect).*(deployment|deploy)/i.test(pending.tool_call.name || "");
+    const verificationSucceeded = /\\b(ready|success|successful|deployed|active)\\b/i.test(resultText);
+    const nextSetupState = { ...setupState, actions: (setupState.actions || 0) + 1, verificationToolExecuted: Boolean(setupState.verificationToolExecuted || (setupState.verificationRequested && pending.connection_id === targetProject.hosting_connection_id && verificationTool && verificationSucceeded)) };
+    await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], autoApproveSetup ? targetProject : null, nextSetupState);
   };
   const approveTool = async (always = false) => {
     if (!pendingApproval || !project) return;
