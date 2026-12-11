@@ -3,7 +3,7 @@ import { accountAccessErrorResponse, requireMfaForRequest } from '../../shared/m
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, getRepo, gh, commitFiles, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
 import { checkCloudflareToken, getAccountId, createPagesProject, createPagesDeployment, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
-import { checkNetlifyToken, createSite, createDeployKey, linkRepo } from './netlify.ts';
+import { checkNetlifyToken, createSite, createDeployKey, linkRepo, listDeploys } from './netlify.ts';
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile, implementAllFiles, implementLocalAllFiles } from './orchestrator.ts';
 import { getFileTree, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
@@ -1229,7 +1229,29 @@ export default async function(req) {
           return Response.json({ status: 'building', state: stage });
         }
 
-        return fail('This project is marked as legacy Netlify hosting. Switch it to Cloudflare Pages before checking deployments.', 409, 'hosting_provider_retired');
+        if (project.hosting_provider === 'netlify') {
+          if (!project.site_id) return fail('Netlify project not linked yet.');
+          const nfAuth = await netlifyAuth(base44, user.id);
+          if (!nfAuth.token) return fail('Netlify needs to be reconnected.', 400, 'netlify_reconnect');
+          const deploys = await listDeploys(nfAuth.token, project.site_id);
+          const matched = (deploys || []).find((d: any) => String(d.commit_ref || d.commit_id || '').toLowerCase() === String(sha).toLowerCase());
+          if (!matched) return Response.json({ status: 'waiting', reason: 'waiting_for_matching_commit' });
+          const state = String(matched.state || '').toLowerCase();
+          const url = matched.ssl_url || matched.deploy_ssl_url || matched.deploy_url || matched.url || project.deployment_url;
+          if (state === 'ready' && url) {
+            await updateProject(project.id, { status: 'deployed', deploy_status: 'published', deploy_id: matched.id, deployment_url: url, error_message: '' });
+            if (project.current_task_id) await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: 'completed', deploy_status: 'published', deploy_url: url });
+            return Response.json({ status: 'published', url });
+          }
+          if (state === 'error' || state === 'failed') {
+            const msg = 'The Netlify deployment failed. Check your Netlify dashboard build output, then ask HUDBY to repair the issue.';
+            await updateProject(project.id, { status: 'error', deploy_status: 'failed', deploy_id: matched.id, error_message: msg });
+            if (project.current_task_id) await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: 'error', deploy_status: 'failed', error: msg });
+            return Response.json({ status: 'failed', error: msg });
+          }
+          return Response.json({ status: 'building', state });
+        }
+        return fail('Unsupported hosting provider.', 409, 'hosting_provider_unsupported');
       }
 
       // ─── Code mode (pure code, no deploy) ───
