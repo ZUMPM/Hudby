@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Plug } from "lucide-react";
 import Favicon from "./Favicon";
@@ -29,9 +29,17 @@ export default function ConnectorCard(props) {
   const statusKey = connection ? STATUS_KEYS[connection.status] || STATUS_KEYS.pending : STATUS_KEYS.none;
   const statusTone = STATUS_TONES[connection?.status] || STATUS_TONES.none;
   const scopes = audit?.scopes || [];
-  const [managedFaviconFailed, setManagedFaviconFailed] = useState(false);
-  const managedFavicon = provider?.favicon_url || (provider?.domain ? `https://${provider.domain}/favicon.ico` : "");
+  const [managedFaviconIndex, setManagedFaviconIndex] = useState(0);
   const managedGoogleFavicon = provider?.domain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(provider.domain)}&sz=64` : "";
+  const managedFaviconSources = [...new Set([
+    provider?.favicon_url,
+    managedGoogleFavicon,
+    provider?.domain ? `https://${provider.domain}/favicon.ico` : "",
+  ].filter(Boolean))];
+
+  useEffect(() => {
+    setManagedFaviconIndex(0);
+  }, [provider?.favicon_url, provider?.domain]);
 
   return (
     <motion.div
@@ -41,11 +49,16 @@ export default function ConnectorCard(props) {
     >
       <div className="flex items-start justify-between">
         {provider?.managed ? (
-          managedFavicon && !managedFaviconFailed ? (
-            <img src={managedFavicon} alt="" width={36} height={36} className="rounded-lg object-contain" onError={(event) => {
-              if (managedGoogleFavicon && event.currentTarget.src !== managedGoogleFavicon) event.currentTarget.src = managedGoogleFavicon;
-              else setManagedFaviconFailed(true);
-            }} />
+          managedFaviconSources[managedFaviconIndex] ? (
+            <img
+              src={managedFaviconSources[managedFaviconIndex]}
+              alt=""
+              width={36}
+              height={36}
+              className="h-9 w-9 rounded-lg object-contain"
+              loading="lazy"
+              onError={() => setManagedFaviconIndex((index) => index + 1)}
+            />
           ) : (
             <div className="flex h-9 w-9 items-center justify-center rounded-lg hudby-surface-3"><Plug size={18} className="hudby-muted"/></div>
           )
