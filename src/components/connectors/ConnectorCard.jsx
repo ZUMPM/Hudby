@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { Plug } from "lucide-react";
 import Favicon from "./Favicon";
@@ -28,6 +29,9 @@ export default function ConnectorCard(props) {
   const statusKey = connection ? STATUS_KEYS[connection.status] || STATUS_KEYS.pending : STATUS_KEYS.none;
   const statusTone = STATUS_TONES[connection?.status] || STATUS_TONES.none;
   const scopes = audit?.scopes || [];
+  const [managedFaviconFailed, setManagedFaviconFailed] = useState(false);
+  const managedFavicon = provider?.favicon_url || (provider?.domain ? `https://${provider.domain}/favicon.ico` : "");
+  const managedGoogleFavicon = provider?.domain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(provider.domain)}&sz=64` : "";
 
   return (
     <motion.div
@@ -36,7 +40,16 @@ export default function ConnectorCard(props) {
       className="hudby-data-card relative flex flex-col rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] p-4 transition-colors duration-300 hover:border-[rgb(var(--hudby-border-rgb))] hover:bg-[rgb(var(--hudby-surface-2-rgb))]"
     >
       <div className="flex items-start justify-between">
-        <Favicon domain={provider?.domain} url={provider?.favicon_url || connection?.favicon_url} size={36} />
+        {provider?.managed ? (
+          managedFavicon && !managedFaviconFailed ? (
+            <img src={managedFavicon} alt="" width={36} height={36} className="rounded-lg object-contain" onError={(event) => {
+              if (managedGoogleFavicon && event.currentTarget.src !== managedGoogleFavicon) event.currentTarget.src = managedGoogleFavicon;
+              else setManagedFaviconFailed(true);
+            }} />
+          ) : (
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg hudby-surface-3"><Plug size={18} className="hudby-muted"/></div>
+          )
+        ) : <Favicon domain={provider?.domain} url={provider?.favicon_url || connection?.favicon_url} size={36} />}
         <span className="rounded-full px-2 py-0.5 text-[10.5px] font-medium"
           style={{ background: `rgb(var(${statusTone}) / 0.1)`, color: `rgb(var(${statusTone}))` }}>
           {t(statusKey)}
