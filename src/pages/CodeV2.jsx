@@ -114,7 +114,7 @@ export default function Code() {
     const patch = { messages: messagesRef.current.slice(-80), status: "active", ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) }; const saved = await base44.entities.CodeProject.update(activeProject.id, patch);
     setProject((current) => current?.id === activeProject.id ? { ...current, ...saved, ...patch } : current); if (liveUrl) setPreviewUrl(liveUrl); setPreviewKey((v) => v + 1);
   };
-  const executeSetupTool = async (pending, targetProject) => {
+  const executeSetupTool = async (pending, targetProject, autoApproveSetup = true) => {
     if (!pending || !targetProject?.id) return;
     try {
       const exec = await base44.functions.invoke("mcpManage", { action: "execute", connection_id: pending.connection_id, tool_name: pending.tool_call.name, arguments: pending.tool_call.arguments, approved: true });
@@ -124,11 +124,11 @@ export default function Code() {
       const toolResultMessage = { role: "tool", text: resultText.slice(0, 8000), tool_call_id: pending.tool_call.id, tool_name: pending.tool_call.name, connector_id: pending.connection_id, connector_name: pending.provider_name, approval_status: "auto_approved_setup", timestamp: new Date().toISOString() };
       const savedHistory = [...messagesRef.current, toolResultMessage]; messagesRef.current = savedHistory; setMessages(savedHistory);
       await base44.entities.CodeProject.update(targetProject.id, { messages: savedHistory.slice(-80) }).catch(() => {});
-      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], targetProject);
+      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], autoApproveSetup ? targetProject : null);
     } catch (e) {
       const msg = e?.response?.data?.error || e?.message || "MCP action failed.";
       append("error", pending.provider_name + ": " + msg, "tool_failed");
-      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Explain what failed and how to fix it." }], targetProject);
+      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Explain what failed and how to fix it." }], autoApproveSetup ? targetProject : null);
     }
   };
   const approveTool = async (always = false) => {
@@ -136,7 +136,7 @@ export default function Code() {
     const pending = pendingApproval; setPendingApproval(null); busyRef.current = true; setBusy(true); setPreviewLoading(true);
     try {
       if (always) await base44.functions.invoke("mcpManage", { action: "update_permission", connection_id: pending.connection_id, permission_mode: "approve_all" });
-      await executeSetupTool(pending, project);
+      await executeSetupTool(pending, project, false);
     } finally { busyRef.current = false; setBusy(false); setPreviewLoading(false); }
   };
   const denyTool = async () => { if (!pendingApproval) return; const pending = pendingApproval; setPendingApproval(null); append("progress", "Tool action denied. The AI will continue without it.", "permission"); await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "The user denied this tool call. Continue without executing it." }]); };
