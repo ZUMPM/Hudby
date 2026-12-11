@@ -65,7 +65,7 @@ export default function Code() {
       const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body, setActivityStatus);
       if (data?.requires_approval) {
-        const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message] };
+        const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { turns: 0, verificationRequested: false } };
         if (isNew) {
           // Start Project explicitly authorizes the initial GitHub/hosting setup actions.
           // This is a one-time execution approval; saved connector permissions are untouched.
@@ -92,14 +92,14 @@ export default function Code() {
     } catch (e) { if (isNew) setSetupInProgress(false); const msg = e?.response?.data?.error || e?.message || "The chat request failed. Your project remains saved."; setError(msg); append("error", msg, e?.code); }
     finally { busyRef.current = false; setBusy(false); setPreviewLoading(false); setActivityStatus(""); }
   };
-  const continueChat = async (apiMessages, setupProject = null) => {
+  const continueChat = async (apiMessages, setupProject = null, setupState = { turns: 0, verificationRequested: false }) => {
     const activeProject = setupProject || project;
     if (!activeProject) return;
     const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
     const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
     const { data } = await invokeCodeChat(body, setActivityStatus);
     if (data?.requires_approval) {
-      const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message] };
+      const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState };
       if (setupProject) {
         await executeSetupTool(pending, setupProject);
         return;
@@ -109,11 +109,38 @@ export default function Code() {
       setPendingApproval(pending);
       await base44.entities.CodeProject.update(activeProject.id, { messages: next.slice(-80) }).catch(() => {}); return;
     }
-    const reply = String(data?.reply || "Done."); append("assistant", reply);
-    const urls = reply.match(/https?:\/\/[^\s<>]+/g) || []; const repoUrl = urls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url)); const liveUrl = urls.find((url) => /pages\.dev|netlify\.app/i.test(url)); const repoFullName = repoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
-    if (setupProject) setSetupInProgress(false);
-    const patch = { messages: messagesRef.current.slice(-80), status: "active", ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) }; const saved = await base44.entities.CodeProject.update(activeProject.id, patch);
-    setProject((current) => current?.id === activeProject.id ? { ...current, ...saved, ...patch } : current); if (liveUrl) setPreviewUrl(liveUrl); setPreviewKey((v) => v + 1);
+    const reply = String(data?.reply || "");
+    const setupText = [...apiMessages.map((message) => typeof message?.content === "string" ? message.content : ""), reply].join("\n");
+    const urls = setupText.match(/https?:\/\/[^\s<>"]+/g) || [];
+    const repoUrl = urls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
+    const liveUrl = urls.find((url) => /pages\.dev|netlify\.app/i.test(url));
+    const repoFullName = repoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
+    if (setupProject) {
+      const hasRepo = Boolean(repoUrl || activeProject.repo_url || activeProject.repo_full_name);
+      const hasLive = Boolean(liveUrl || activeProject.deployment_url);
+      if ((!hasRepo || !hasLive || !setupState.verificationRequested) && setupState.turns < 10) {
+        if (reply) append("progress", reply, "setup");
+        const nextState = { turns: setupState.turns + 1, verificationRequested: setupState.verificationRequested || (hasRepo && hasLive) };
+        const instruction = !hasRepo || !hasLive
+          ? "Continue the initial project setup now. Your previous message was only a progress update, not task completion. Execute the next required GitHub or selected-host MCP action immediately. Do not stop to narrate what you plan to do. Continue until the repository exists, starter files are committed to main, the selected hosting provider is connected, a deployment is live, and you have its public URL. Do not repeat completed or non-idempotent actions; inspect the current state first."
+          : "The repository and live deployment URLs are now known. Before finishing, use the selected hosting MCP to verify the latest deployment is successful and inspect the live site URL. Do not merely claim it is verified; perform the available verification action. Then provide the confirmed repository and live URLs.";
+        await continueChat([...apiMessages, ...(reply ? [{ role: "assistant", content: reply }] : []), { role: "user", content: instruction }], setupProject, nextState);
+        return;
+      }
+      if (!hasRepo || !hasLive) {
+        setSetupInProgress(false);
+        setError("Project setup did not reach a verified live deployment. Your repository and progress have been saved; review the latest setup message before retrying.");
+        append("error", "Setup paused because the repository or live deployment URL could not be confirmed. No completed deployment is being claimed.", "setup_incomplete");
+        return;
+      }
+      setSetupInProgress(false);
+    }
+    if (reply) append("assistant", reply);
+    const patch = { messages: messagesRef.current.slice(-80), status: "active", ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
+    const saved = await base44.entities.CodeProject.update(activeProject.id, patch);
+    setProject((current) => current?.id === activeProject.id ? { ...current, ...saved, ...patch } : current);
+    if (liveUrl || activeProject.deployment_url) setPreviewUrl(liveUrl || activeProject.deployment_url);
+    setPreviewKey((v) => v + 1);
   };
   const executeSetupTool = async (pending, targetProject, autoApproveSetup = true) => {
     if (!pending || !targetProject?.id) return;
@@ -130,12 +157,12 @@ export default function Code() {
       const toolResultMessage = { role: "tool", text: resultText.slice(0, 8000), tool_call_id: pending.tool_call.id, tool_name: pending.tool_call.name, connector_id: pending.connection_id, connector_name: pending.provider_name, approval_status: "auto_approved_setup", timestamp: new Date().toISOString() };
       const savedHistory = [...messagesRef.current, toolResultMessage]; messagesRef.current = savedHistory; setMessages(savedHistory);
       await base44.entities.CodeProject.update(targetProject.id, { messages: savedHistory.slice(-80) }).catch(() => {});
-      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], autoApproveSetup ? targetProject : null);
+      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], autoApproveSetup ? targetProject : null, pending.setupState || { turns: 0, verificationRequested: false });
     } catch (e) {
       const msg = e?.response?.data?.error || e?.message || "MCP action failed.";
       setActivityStatus("Recovering from a tool error…");
       append("error", pending.provider_name + ": " + msg, "tool_failed");
-      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Explain what failed and how to fix it." }], autoApproveSetup ? targetProject : null);
+      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Inspect current project state, correct the failed action safely, and continue the initial setup. Do not stop after describing the error." }], autoApproveSetup ? targetProject : null, pending.setupState || { turns: 0, verificationRequested: false });
     }
   };
   const approveTool = async (always = false) => {
