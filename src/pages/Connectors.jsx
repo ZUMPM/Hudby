@@ -428,7 +428,7 @@ export default function Connectors() {
     };
   });
 
-  const filteredCatalog = [...ONE_CLICK, ...managedCatalog].filter((p) => {
+  const filteredCatalog = [...ONE_CLICK.map((provider) => ({ ...provider, managed: false })), ...managedCatalog].filter((p) => {
     if (category !== "All categories" && getBroadConnectorCategory(p.category) !== category) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
