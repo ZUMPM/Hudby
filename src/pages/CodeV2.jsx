@@ -23,7 +23,8 @@ async function invokeCodeChat(body) {
   if (!response.ok) { const data = await response.json().catch(() => ({})); const error = new Error(data.error || data.message || "Chat request failed."); error.response = { status: response.status, data }; throw error; }
   return { data: type.includes("text/event-stream") ? await readHudbyChatStream(response, () => {}, () => {}) : await response.json() };
 }
-\nconst slug = (s) => String(s || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+
+const slug = (s) => String(s || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 const setupPrompt = (name, provider) => "Your GitHub repository named \"" + name + "\" has already been created in my connected account and linked to my connected " + (provider === "cloudflare" ? "Cloudflare Pages" : "Netlify") + " hosting provider for automatic deployment from the main branch. Now initialize the project with a clean, simple deployable website containing a centered box that reads \"Completed in the project\". Use the repository and hosting connection already created for this HUDBY project; do not create a duplicate repository or hosting site. Verify the initial commit and deployment, then report the exact GitHub repository URL and live website URL. This is environment setup only; I will direct all future development in this chat.";
 
 export default function Code() {
