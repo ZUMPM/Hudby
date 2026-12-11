@@ -1,8 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
-import { Plus, RefreshCw, Pencil, Trash2, Plug, Loader2, AlertCircle, Check, ScanSearch } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus, RefreshCw, Pencil, Trash2, Plug, Loader2, AlertCircle, Check, ScanSearch, Search, ChevronLeft, ChevronRight, Lock, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import { CATALOG, CATEGORIES } from "@/lib/connectorCatalog";
 
 const EMPTY = { name: "", server_url: "", description: "", category: "Other", docs_url: "", setup_instructions: "", is_active: true };
+const SERVER_PAGE_SIZE = 15;
+const CATALOG_PAGE_SIZE = 24;
+
+function Pager({ page, pages, onChange }) {
+  if (pages <= 1) return null;
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 border-t hudby-border pt-3">
+      <span className="hudby-muted text-xs">Page {page} of {pages}</span>
+      <div className="flex gap-2">
+        <button type="button" onClick={() => onChange(page - 1)} disabled={page <= 1} className="hudby-glass-btn flex items-center gap-1 rounded-lg px-3 py-2 text-xs disabled:opacity-40"><ChevronLeft size={13}/>Previous</button>
+        <button type="button" onClick={() => onChange(page + 1)} disabled={page >= pages} className="hudby-glass-btn flex items-center gap-1 rounded-lg px-3 py-2 text-xs disabled:opacity-40">Next<ChevronRight size={13}/></button>
+      </div>
+    </div>
+  );
+}
 
 export default function AdminMcpServers() {
   const [servers, setServers] = useState([]);
@@ -14,6 +30,12 @@ export default function AdminMcpServers() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [inspectingId, setInspectingId] = useState(null);
+  const [serverSearch, setServerSearch] = useState("");
+  const [serverVisibility, setServerVisibility] = useState("all");
+  const [serverPage, setServerPage] = useState(1);
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const [catalogCategory, setCatalogCategory] = useState("all");
+  const [catalogPage, setCatalogPage] = useState(1);
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -29,6 +51,29 @@ export default function AdminMcpServers() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const filteredServers = useMemo(() => {
+    const q = serverSearch.trim().toLowerCase();
+    return servers.filter((server) => {
+      const matchesSearch = !q || [server.name, server.server_url, server.description, server.category, server.server_info?.name]
+        .some((value) => String(value || "").toLowerCase().includes(q));
+      const matchesVisibility = serverVisibility === "all" || (serverVisibility === "visible" ? server.is_active : !server.is_active);
+      return matchesSearch && matchesVisibility;
+    });
+  }, [servers, serverSearch, serverVisibility]);
+  const serverPages = Math.max(1, Math.ceil(filteredServers.length / SERVER_PAGE_SIZE));
+  const visibleServers = filteredServers.slice((serverPage - 1) * SERVER_PAGE_SIZE, serverPage * SERVER_PAGE_SIZE);
+
+  const filteredCatalog = useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase();
+    return CATALOG.filter((provider) => {
+      const matchesSearch = !q || [provider.name, provider.id, provider.domain, provider.description, provider.category]
+        .some((value) => String(value || "").toLowerCase().includes(q));
+      return matchesSearch && (catalogCategory === "all" || provider.category === catalogCategory);
+    }).sort((a, b) => a.name.localeCompare(b.name));
+  }, [catalogSearch, catalogCategory]);
+  const catalogPages = Math.max(1, Math.ceil(filteredCatalog.length / CATALOG_PAGE_SIZE));
+  const visibleCatalog = filteredCatalog.slice((catalogPage - 1) * CATALOG_PAGE_SIZE, catalogPage * CATALOG_PAGE_SIZE);
 
   const updateField = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const reset = () => { setForm(EMPTY); setEditingId(null); setError(""); setNotice(""); };
@@ -100,6 +145,7 @@ export default function AdminMcpServers() {
   };
 
   const inputClass = "hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-3 py-2.5 text-[13px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb)/0.5)]";
+  const searchClass = "hudby-border hudby-surface-2 hudby-text min-w-0 flex-1 rounded-lg border py-2.5 pl-9 pr-3 text-xs focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb)/0.5)]";
 
   return (
     <div className="space-y-5">
@@ -147,14 +193,20 @@ export default function AdminMcpServers() {
       </section>
 
       <section className="hudby-surface hudby-border rounded-xl border p-4 md:p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <div><h2 className="hudby-text-bright font-semibold">Registered MCP servers</h2><p className="hudby-muted mt-1 text-xs">{servers.length} server{servers.length === 1 ? "" : "s"} registered</p></div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="hudby-text-bright font-semibold">Registered MCP servers</h2><p className="hudby-muted mt-1 text-xs">{servers.length.toLocaleString()} registered · {servers.filter((s) => s.is_active).length.toLocaleString()} visible</p></div>
           <Plug size={18} className="hudby-muted"/>
         </div>
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex min-w-0 flex-1 items-center"><Search size={14} className="hudby-muted absolute left-3"/><input aria-label="Search registered MCP servers" value={serverSearch} onChange={(e) => { setServerSearch(e.target.value); setServerPage(1); }} placeholder="Search name, URL, category…" className={searchClass}/></div>
+          <select aria-label="Filter MCP visibility" value={serverVisibility} onChange={(e) => { setServerVisibility(e.target.value); setServerPage(1); }} className={inputClass + " sm:w-40"}>
+            <option value="all">All statuses</option><option value="visible">Visible</option><option value="hidden">Hidden</option>
+          </select>
+        </div>
         {loading ? <div className="hudby-muted flex items-center justify-center gap-2 py-8 text-sm"><Loader2 size={16} className="animate-spin"/>Loading MCP servers…</div>
-          : servers.length === 0 ? <p className="hudby-muted py-8 text-center text-sm">No administrator-managed MCP servers yet.</p>
+          : filteredServers.length === 0 ? <p className="hudby-muted py-8 text-center text-sm">{servers.length ? "No servers match these filters." : "No administrator-managed MCP servers yet."}</p>
           : <div className="divide-y divide-[rgba(var(--hudby-border-rgb),.6)]">
-            {servers.map((server) => <div key={server.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center">
+            {visibleServers.map((server) => <div key={server.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2"><span className="hudby-text-bright text-sm font-semibold">{server.name}</span><span className="hudby-muted rounded-md hudby-surface-3 px-2 py-0.5 text-[10px]">{server.category}</span><span className={server.is_active ? "text-[10px] text-emerald-400" : "text-[10px] text-amber-400"}>{server.is_active ? "Visible" : "Hidden"}</span></div>
                 <p className="hudby-muted mt-1 truncate text-xs">{server.server_url}</p>
@@ -170,6 +222,32 @@ export default function AdminMcpServers() {
               </div>
             </div>)}
           </div>}
+        <Pager page={serverPage} pages={serverPages} onChange={setServerPage}/>
+        {error && <div className="mt-3 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-400"><AlertCircle size={14}/>{error}</div>}
+        {notice && <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-emerald-400"><Check size={14}/>{notice}</div>}
+      </section>
+
+      <section className="hudby-surface hudby-border rounded-xl border p-4 md:p-5">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div><h2 className="hudby-text-bright font-semibold">Built-in connector catalog</h2><p className="hudby-muted mt-1 text-xs">Platform-managed integrations are listed here for oversight. Connection URLs, authentication and setup remain code-managed.</p></div>
+          <span className="hudby-muted rounded-md hudby-surface-3 px-2.5 py-1 text-[11px]">{CATALOG.length.toLocaleString()} integrations</span>
+        </div>
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex min-w-0 flex-1 items-center"><Search size={14} className="hudby-muted absolute left-3"/><input aria-label="Search built-in connectors" value={catalogSearch} onChange={(e) => { setCatalogSearch(e.target.value); setCatalogPage(1); }} placeholder="Search integrations…" className={searchClass}/></div>
+          <select aria-label="Filter connector category" value={catalogCategory} onChange={(e) => { setCatalogCategory(e.target.value); setCatalogPage(1); }} className={inputClass + " sm:w-52"}>
+            <option value="all">All categories</option>{CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+          </select>
+        </div>
+        <div className="divide-y divide-[rgba(var(--hudby-border-rgb),.6)]">
+          {visibleCatalog.map((provider) => <div key={provider.id} className="flex items-center gap-3 py-3">
+            <div className="hudby-surface-3 flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[11px] font-semibold hudby-muted">{provider.domain ? <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(provider.domain)}&sz=64`} alt="" width="36" height="36" className="h-9 w-9 object-contain" loading="lazy"/> : <Plug size={16}/>}</div>
+            <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="hudby-text-bright text-sm font-medium">{provider.name}</span><span className="hudby-muted rounded-md hudby-surface-3 px-2 py-0.5 text-[10px]">{provider.category}</span>{provider.id === "github" && <span className="rounded-md border border-amber-500/25 bg-amber-500/5 px-2 py-0.5 text-[10px] text-amber-400">Protected integration</span>}</div><p className="hudby-muted mt-0.5 truncate text-[11px]">{provider.domain || provider.id}{provider.auth_type ? ` · ${provider.auth_type === "oauth" ? "OAuth" : "API key"}` : ""}</p></div>
+            {provider.docs_url && <a href={provider.docs_url} target="_blank" rel="noreferrer" aria-label={`Open ${provider.name} documentation`} className="hudby-muted rounded-md p-2 hover:hudby-text"><ExternalLink size={14}/></a>}
+            <span className="hudby-muted flex shrink-0 items-center gap-1 text-[10px]"><Lock size={11}/>{provider.id === "github" ? "Locked" : "Platform-managed"}</span>
+          </div>)}
+        </div>
+        {filteredCatalog.length === 0 && <p className="hudby-muted py-8 text-center text-sm">No built-in integrations match this search.</p>}
+        <Pager page={catalogPage} pages={catalogPages} onChange={setCatalogPage}/>
       </section>
     </div>
   );
