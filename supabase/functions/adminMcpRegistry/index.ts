@@ -31,17 +31,24 @@ function validateServerUrl(value: unknown) {
 function optionalHttpsUrl(value: unknown, field: string) {
   if (value == null || value === "") return "";
   if (typeof value !== "string" || value.length > 2048) throw new Error(`${field} must be a valid HTTPS URL.`);
-  const url = new URL(value);
+  let url: URL;
+  try { url = new URL(value); } catch { throw validationError(`${field} must be a valid HTTPS URL.`); }
   if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
-    throw new Error(`${field} must be a valid HTTPS URL.`);
+    throw validationError(`${field} must be a valid HTTPS URL.`);
   }
   return url.toString();
 }
 
+function validationError(message: string) {
+  const error = new Error(message) as Error & { status?: number };
+  error.status = 400;
+  return error;
+}
+
 function cleanText(value: unknown, max: number, field: string, required = false) {
   const text = typeof value === "string" ? value.trim() : "";
-  if (required && !text) throw new Error(`${field} is required.`);
-  if (text.length > max) throw new Error(`${field} must be ${max} characters or fewer.`);
+  if (required && !text) throw validationError(`${field} is required.`);
+  if (text.length > max) throw validationError(`${field} must be ${max} characters or fewer.`);
   return text;
 }
 
@@ -116,7 +123,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const id = typeof body.id === "string" ? body.id : "";
-      if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "A valid MCP server ID is required." }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return response({ error: "A valid MCP server ID is required." }, 400);
       const { data, error } = await table.update(values).eq("id", id).select("id,name,description,category,server_url,docs_url,setup_instructions,is_active,created_at,updated_at").maybeSingle();
       if (error) throw error;
       if (!data) return response({ error: "MCP server not found." }, 404);
@@ -147,8 +154,13 @@ Deno.serve(async (req: Request) => {
     return response({ error: "Unknown MCP registry action." }, 400);
   } catch (error) {
     const accountError = accountAccessErrorResponse(error);
-    if (accountError) return new Response(accountError.body, { status: accountError.status, headers: CORS });
-    console.error("[adminMcpRegistry] Request failed:", error);
-    return response({ error: error instanceof Error ? error.message : "MCP registry request failed." }, 500);
+    if (accountError) {
+      const headers = new Headers(accountError.headers);
+      for (const [key, value] of Object.entries(CORS)) headers.set(key, value);
+      return new Response(accountError.body, { status: accountError.status, headers });
+    }
+    const status = error && typeof error === "object" && "status" in error && error.status === 400 ? 400 : 500;
+    if (status === 500) console.error("[adminMcpRegistry] Request failed:", error);
+    return response({ error: error instanceof Error ? error.message : "MCP registry request failed." }, status);
   }
 });

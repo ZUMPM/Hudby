@@ -33,15 +33,16 @@ export default function AdminMcpServers() {
   const submit = async (event) => {
     event.preventDefault(); setSaving(true); setError(""); setNotice("");
     try {
+      const wasEditing = !!editingId;
       const result = await base44.functions.invoke("adminMcpRegistry", {
-        action: editingId ? "update" : "create",
-        ...(editingId ? { id: editingId } : {}),
+        action: wasEditing ? "update" : "create",
+        ...(wasEditing ? { id: editingId } : {}),
         ...form,
       });
       const data = result.data || result;
       if (!data.success) throw new Error(data.error || "Unable to save MCP server.");
       reset();
-      setNotice(editingId ? "MCP server updated." : "MCP server added.");
+      setNotice(wasEditing ? "MCP server updated." : "MCP server added.");
       await load();
     } catch (e) {
       setError(e?.response?.data?.error || e?.message || "Unable to save MCP server.");
