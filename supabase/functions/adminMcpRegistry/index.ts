@@ -270,11 +270,11 @@ async function discoverFaviconUrl(serverUrl: string) {
     const type = page.headers.get("content-type") || "";
     if (page.ok && type.includes("text/html")) {
       const html = await readTextLimited(page, 256 * 1024);
-      const tags = html.match(/<link\\b[^>]*>/gi) || [];
+      const tags = html.match(/<link\b[^>]*>/gi) || [];
       for (const tag of tags) {
-        const rel = /\\brel\\s*=\\s*["']([^"']+)["']/i.exec(tag)?.[1] || "";
-        if (!/(^|\\s)(icon|shortcut icon|apple-touch-icon|mask-icon)(\\s|$)/i.test(rel)) continue;
-        const href = /\\bhref\\s*=\\s*["']([^"']+)["']/i.exec(tag)?.[1];
+        const rel = /\brel\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1] || "";
+        if (!/(^|\s)(icon|shortcut icon|apple-touch-icon|mask-icon)(\s|$)/i.test(rel)) continue;
+        const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
         if (!href) continue;
         try {
           const candidate = new URL(href, origin).toString();
