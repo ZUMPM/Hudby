@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, RefreshCw, Pencil, Trash2, Plug, Loader2, AlertCircle, Check, ScanSearch, Search, ChevronLeft, ChevronRight, Lock, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { CATALOG, CATEGORIES } from "@/lib/connectorCatalog";
+import { CATALOG } from "@/lib/connectorCatalog";
 
 const EMPTY = { name: "", server_url: "", description: "", category: "Other", docs_url: "", setup_instructions: "", is_active: true };
-const SERVER_PAGE_SIZE = 15;
 const CONNECTOR_PAGE_SIZE = 25;
 
 function getBaseDomain(hostname = "") {
-  const host = String(hostname).toLowerCase().replace(/^www\\./, "");
+  const host = String(hostname).toLowerCase().replace(/^www\./, "");
   const parts = host.split(".").filter(Boolean);
   if (parts.length <= 2) return host;
   const compoundSuffixes = new Set(["co.uk", "org.uk", "ac.uk", "com.au", "net.au", "org.au", "co.nz", "com.br", "com.mx", "co.jp", "co.in", "com.sg", "com.tr", "com.cn", "com.hk", "com.tw", "com.my", "co.za"]);
