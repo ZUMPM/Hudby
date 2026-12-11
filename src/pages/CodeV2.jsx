@@ -10,7 +10,7 @@ import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
 import { Github, Cloud, Loader2, RefreshCw, ExternalLink } from "lucide-react";
 import "./Code.css";
 
-async function invokeCodeChat(body) {
+async function invokeCodeChat(body, onStatus) {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   const token = sessionData?.session?.access_token;
@@ -21,7 +21,7 @@ async function invokeCodeChat(body) {
   });
   const type = response.headers.get("content-type") || "";
   if (!response.ok) { const data = await response.json().catch(() => ({})); const error = new Error(data.error || data.message || "Chat request failed."); error.response = { status: response.status, data }; throw error; }
-  return { data: type.includes("text/event-stream") ? await readHudbyChatStream(response, () => {}, () => {}) : await response.json() };
+  return { data: type.includes("text/event-stream") ? await readHudbyChatStream(response, () => {}, onStatus) : await response.json() };
 }
 
 const slug = (s) => String(s || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
@@ -32,6 +32,7 @@ export default function Code() {
   const [project, setProject] = useState(null), [name, setName] = useState(""), [hosting, setHosting] = useState("cloudflare");
   const [messages, setMessages] = useState([]), [input, setInput] = useState(""), [busy, setBusy] = useState(false), [setupInProgress, setSetupInProgress] = useState(false);
   const [tier, setTier] = useState("low"), [previewUrl, setPreviewUrl] = useState(""), [previewLoading, setPreviewLoading] = useState(false), [error, setError] = useState("");
+  const [activityStatus, setActivityStatus] = useState("");
   const [activeConnectors, setActiveConnectors] = useState(new Set()); const [pendingApproval, setPendingApproval] = useState(null); const [webEnabled, setWebEnabled] = useState(true); const [previewKey, setPreviewKey] = useState(0); const busyRef = useRef(false); const messagesRef = useRef([]);
   const requiredReady = Boolean(connections?.github && connections?.[hosting]);
   const refreshConnections = useCallback(async () => {
@@ -50,11 +51,11 @@ export default function Code() {
   const selectProject = async (p) => { if (busyRef.current || !p?.id) return; try { const full = await base44.entities.CodeProject.get(p.id); setProject(full); const saved = full.messages || []; messagesRef.current = saved; setMessages(saved); setPreviewUrl(full.deployment_url || ""); setHosting(full.hosting_provider || "cloudflare"); setActiveConnectors((current) => new Set([...current, connections?.github?.id, connections?.[full.hosting_provider || "cloudflare"]?.id].filter(Boolean))); setError(""); } catch (e) { setError(e?.message || "Could not load this project."); } };
   const newProject = () => { if (busyRef.current) return; setPendingApproval(null); setProject(null); setMessages([]); messagesRef.current = []; setPreviewUrl(""); setInput(""); setName(""); setError(""); };
   const apiHistory = (p) => [
-    { role: "system", content: "You are HUDBY Code, an AI software development chat operating directly in the user's connected GitHub repository and hosting account. Use the connected MCP tools to inspect and edit repository files, create commits, configure hosting, and verify deployments. Never claim an action succeeded unless a tool confirms it. Use the normal MCP approval popup and honor the user's decision; Always Approve is the user's choice. Preserve working functionality and make complete, production-quality changes. Project: " + p.title + ". Hosting: " + (p.hosting_provider || hosting) + ". GitHub repository: " + (p.repo_full_name || "not yet created") + ". Repository URL: " + (p.repo_url || "not yet known") + ". Live website: " + (p.deployment_url || previewUrl || "not yet deployed") + ". Use this project's repo and hosting only. If an integration is disconnected, ask the user to reconnect. After code changes, confirm the commit and deployment and return the live URL." },
+    { role: "system", content: "You are HUDBY Code, an autonomous software engineer working in the user's connected GitHub repository and selected hosting account. Treat each user request as an end-to-end objective, not a request for a plan or a single isolated action. Make reasonable technical and design decisions yourself when the request is clear. Inspect the existing repository and relevant files before editing; preserve working behavior and make the smallest complete change. Break substantial work into internal steps, then execute those steps in sequence without asking the user to say continue, retry, or proceed after each phase. Use the connected MCP tools to inspect, create or update files, commit changes, configure hosting when needed, and verify the result. After every tool result, evaluate what remains and immediately take the next required step. If a tool fails, read the exact error, inspect current state before retrying, correct the arguments or approach, and make a bounded safe retry; never repeat a potentially non-idempotent create or publish action without checking whether it already succeeded. Do not abandon the task after one failed call when a safe recovery path exists. Ask the user only when an important requirement is ambiguous, an action is destructive or outside the connected project, or the real connector approval flow requires a decision. Honor MCP approval and denial; never bypass or silently broaden permissions. Do not ask for permission to continue routine work after an approved action. Keep progress updates concise and factual. Before finishing, verify changed files/commit state and, when a deployment is requested or expected, verify the actual deployment status and open the live URL or use the provider's available verification tools. Distinguish confirmed results from anything that could not be verified; never claim success based on your own narrative. Project: " + p.title + ". Hosting: " + (p.hosting_provider || hosting) + ". GitHub repository: " + (p.repo_full_name || "not yet created") + ". Repository URL: " + (p.repo_url || "not yet known") + ". Live website: " + (p.deployment_url || previewUrl || "not yet deployed") + ". Use this project's repo and selected hosting only. If an integration is disconnected, ask the user to reconnect." },
     ...messagesRef.current.slice(-30).filter((m) => ["user", "assistant", "tool"].includes(m.role)).map((m) => m.role === "tool" ? { role: "tool", tool_call_id: m.tool_call_id, content: String(m.text || "") } : m.tool_calls?.length ? { role: "assistant", content: m.text || null, tool_calls: m.tool_calls.map((tc) => ({ id: tc.id, type: "function", function: { name: tc.name, arguments: JSON.stringify(tc.arguments) } })) } : { role: m.role, content: String(m.text || "") })
   ];
   const run = async (p, prompt, isNew) => {
-    if (busyRef.current) return; busyRef.current = true; setBusy(true); setPreviewLoading(true); setError("");
+    if (busyRef.current) return; busyRef.current = true; setBusy(true); setPreviewLoading(true); setError(""); setActivityStatus("Planning the next steps…");
     try {
       const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
       const liveConnections = await refreshConnections();
@@ -62,7 +63,7 @@ export default function Code() {
       const connectorIds = [...new Set([...(isNew ? [] : Array.from(activeConnectors).filter((id) => validIds.has(id))), liveConnections?.github?.id, liveConnections?.[p.hosting_provider || hosting]?.id].filter(Boolean))];
       const apiMessages = apiHistory(p);
       const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
-      const { data } = await invokeCodeChat(body);
+      const { data } = await invokeCodeChat(body, setActivityStatus);
       if (data?.requires_approval) {
         const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message] };
         if (isNew) {
@@ -89,14 +90,14 @@ export default function Code() {
       if (liveUrl) setPreviewUrl(liveUrl);
       setPreviewKey((v) => v + 1); await refreshProjects();
     } catch (e) { if (isNew) setSetupInProgress(false); const msg = e?.response?.data?.error || e?.message || "The chat request failed. Your project remains saved."; setError(msg); append("error", msg, e?.code); }
-    finally { busyRef.current = false; setBusy(false); setPreviewLoading(false); }
+    finally { busyRef.current = false; setBusy(false); setPreviewLoading(false); setActivityStatus(""); }
   };
   const continueChat = async (apiMessages, setupProject = null) => {
     const activeProject = setupProject || project;
     if (!activeProject) return;
     const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
     const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
-    const { data } = await invokeCodeChat(body);
+    const { data } = await invokeCodeChat(body, setActivityStatus);
     if (data?.requires_approval) {
       const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message] };
       if (setupProject) {
@@ -122,7 +123,7 @@ export default function Code() {
     }
     try {
       const exec = await base44.functions.invoke("mcpManage", { action: "execute", connection_id: pending.connection_id, tool_name: pending.tool_call.name, arguments: pending.tool_call.arguments, approved: true });
-      const raw = exec.data || exec; const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result);
+      const raw = exec.data || exec; const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result ?? raw) || "The connector returned an empty result.";
       const foundUrls = resultText.match(/https?:\/\/[^\s<>"]+/g) || []; const foundRepo = foundUrls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url)); const foundLive = foundUrls.find((url) => /pages\.dev|netlify\.app/i.test(url)); const foundName = foundRepo?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
       if (foundRepo || foundLive) { const patch = { ...(foundRepo ? { repo_url: foundRepo, repo_full_name: foundName } : {}), ...(foundLive ? { deployment_url: foundLive } : {}) }; const saved = await base44.entities.CodeProject.update(targetProject.id, patch); setProject((current) => current?.id === targetProject.id ? { ...current, ...saved, ...patch } : current); if (foundLive) setPreviewUrl(foundLive); }
       const toolResultMessage = { role: "tool", text: resultText.slice(0, 8000), tool_call_id: pending.tool_call.id, tool_name: pending.tool_call.name, connector_id: pending.connection_id, connector_name: pending.provider_name, approval_status: "auto_approved_setup", timestamp: new Date().toISOString() };
@@ -131,6 +132,7 @@ export default function Code() {
       await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], autoApproveSetup ? targetProject : null);
     } catch (e) {
       const msg = e?.response?.data?.error || e?.message || "MCP action failed.";
+      setActivityStatus("Recovering from a tool error…");
       append("error", pending.provider_name + ": " + msg, "tool_failed");
       await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Explain what failed and how to fix it." }], autoApproveSetup ? targetProject : null);
     }
@@ -167,7 +169,7 @@ export default function Code() {
       <div className="hudby-border rounded-xl border p-4"><div className="flex items-center gap-2 text-sm font-medium"><Cloud size={16}/> Hosting <span className="hudby-muted ml-auto text-xs">Required</span></div><div className="mt-3 flex gap-2"><button onClick={() => setHosting("cloudflare")} className={`rounded-lg px-3 py-1.5 text-xs ${hosting === "cloudflare" ? "hudby-accent-bg text-white" : "hudby-surface-3 hudby-text"}`}>Cloudflare</button><button onClick={() => setHosting("netlify")} className={`rounded-lg px-3 py-1.5 text-xs ${hosting === "netlify" ? "hudby-accent-bg text-white" : "hudby-surface-3 hudby-text"}`}>Netlify</button></div><div className="mt-3">{connections?.[hosting] ? <span className="text-xs text-emerald-400">Connected</span> : <CodeConnectButton providerId={hosting} connected={false} onConnected={refreshConnections} label={`Connect ${hosting === "cloudflare" ? "Cloudflare" : "Netlify"}`}/>}</div></div></div>
       <label className="hudby-muted mt-6 block text-xs">Project name</label><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="My website" className="hudby-input mt-2 w-full rounded-xl px-4 py-3 text-sm"/>{error && <p className="mt-3 text-sm text-red-400">{error}</p>}
       <button disabled={!requiredReady || !name.trim() || busy} onClick={start} className="hudby-accent-bg mt-5 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy && <Loader2 size={16} className="animate-spin"/>}{busy ? "Setting up environment…" : "Start Project"}</button>
-    </div></div> : <div className="flex min-h-0 flex-1"><div className="hudby-code-chat-column relative min-w-0 w-full shrink-0 md:w-[420px]"><CodeModeChat messages={messages} input={input} setInput={setInput} onSubmit={send} busy={busy || setupInProgress} activeConnectors={activeConnectors} onToggleConnector={toggleConnector} costTier={tier} onCostTierChange={setTier} webEnabled={webEnabled} onToggleWeb={() => setWebEnabled((v) => !v)} onRetry={() => { const last = [...messages].reverse().find((m) => m.role === "user"); if (last) void run(project, last.text, false); }}/>{pendingApproval && <div className="hudby-surface-2 hudby-border absolute bottom-16 left-3 right-3 z-50 rounded-xl border p-3 shadow-xl"><div className="hudby-text-bright mb-2 text-xs font-semibold">Approve MCP action · {pendingApproval.provider_name}</div><ToolApprovalCard toolCall={pendingApproval.tool_call} connection={{ provider_name: pendingApproval.provider_name, favicon_url: pendingApproval.favicon_url }} onApprove={() => approveTool(false)} onDeny={denyTool} onAlwaysAllow={() => approveTool(true)}/></div>}</div>
+    </div></div> : <div className="flex min-h-0 flex-1"><div className="hudby-code-chat-column relative min-w-0 w-full shrink-0 md:w-[420px]"><CodeModeChat messages={messages} input={input} setInput={setInput} onSubmit={send} busy={busy || setupInProgress} activityStatus={activityStatus} activeConnectors={activeConnectors} onToggleConnector={toggleConnector} costTier={tier} onCostTierChange={setTier} webEnabled={webEnabled} onToggleWeb={() => setWebEnabled((v) => !v)} onRetry={() => { const last = [...messages].reverse().find((m) => m.role === "user"); if (last) void run(project, last.text, false); }}/>{pendingApproval && <div className="hudby-surface-2 hudby-border absolute bottom-16 left-3 right-3 z-50 rounded-xl border p-3 shadow-xl"><div className="hudby-text-bright mb-2 text-xs font-semibold">Approve MCP action · {pendingApproval.provider_name}</div><ToolApprovalCard toolCall={pendingApproval.tool_call} connection={{ provider_name: pendingApproval.provider_name, favicon_url: pendingApproval.favicon_url }} onApprove={() => approveTool(false)} onDeny={denyTool} onAlwaysAllow={() => approveTool(true)}/></div>}</div>
       <section className="hudby-code-preview-column min-h-0 min-w-0 flex-1 overflow-hidden"><div className="hudby-border flex h-12 items-center gap-3 border-b px-4"><span className="hudby-text text-xs font-medium">Live preview</span><span className="hudby-muted min-w-0 flex-1 truncate text-xs">{previewUrl || project.deployment_url || "Waiting for deployment URL…"}</span><button onClick={() => { const frame = document.getElementById("hudby-code-live-frame"); if (frame && (previewUrl || project.deployment_url)) frame.src = (previewUrl || project.deployment_url) + (String(previewUrl || project.deployment_url).includes("?") ? "&" : "?") + "hudby_reload=" + Date.now(); }} className="hudby-muted rounded-lg p-2" title="Reload preview"><RefreshCw size={14}/></button>{(previewUrl || project.deployment_url) && <a href={previewUrl || project.deployment_url} target="_blank" rel="noreferrer" className="hudby-muted rounded-lg p-2"><ExternalLink size={14}/></a>}</div>
       <div className="relative h-[calc(100%-3rem)] bg-white">{(previewLoading || busy) && <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/90 text-gray-700"><Loader2 size={18} className="mr-2 animate-spin"/>Updating live preview…</div>}{(previewUrl || project.deployment_url) ? <iframe id="hudby-code-live-frame" key={(previewUrl || project.deployment_url) + ":" + previewKey} title="Live website preview" src={previewUrl || project.deployment_url} className="h-full w-full border-0" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"/> : <div className="flex h-full items-center justify-center text-sm text-gray-500">Preview appears after deployment.</div>}</div>{error && <div className="hudby-border border-t px-4 py-2 text-xs text-red-400">{error}</div>}</section></div>}
   </div>;
