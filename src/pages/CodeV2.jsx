@@ -101,6 +101,50 @@ export default function Code() {
     if (!activeProject) return;
     const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
     const nextSetupState = setupProject ? { ...setupState, steps: (setupState.steps || 0) + 1 } : setupState;
+    // Finish locally before asking the model for another turn. Once the GitHub
+    // repo, live URL, and successful hosting verification are confirmed, another
+    // model call can only repeat setup narration or trigger redundant tool calls.
+    if (setupProject) {
+      const setupHistoryText = [
+        ...(Array.isArray(apiMessages) ? apiMessages : []).map((message) =>
+          typeof message?.content === "string" ? message.content : String(message?.text || "")
+        ),
+        ...messagesRef.current.map((message) => String(message?.text || ""))
+      ].join("\n");
+      const setupUrls = setupHistoryText.match(/https?:\/\/[^\s<>"]+/g) || [];
+      const confirmedRepoUrl = activeProject.repo_url || setupUrls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
+      const confirmedLiveUrl = activeProject.deployment_url || setupUrls.find((url) => /pages\.dev|netlify\.app/i.test(url));
+      const confirmedRepoName = activeProject.repo_full_name || confirmedRepoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
+      const repoReady = Boolean(nextSetupState.repoConfirmed || confirmedRepoUrl || confirmedRepoName);
+      const liveReady = Boolean(nextSetupState.liveConfirmed || nextSetupState.deploymentUrlConfirmed || confirmedLiveUrl);
+      const verificationReady = Boolean(nextSetupState.verificationToolExecuted || nextSetupState.deploymentUrlConfirmed);
+      if (repoReady && liveReady && verificationReady) {
+        const completionText = [
+          "Your project setup is complete. The GitHub repository is created, the starter site is deployed, and the hosting deployment was confirmed successful.",
+          confirmedRepoUrl || (confirmedRepoName ? "GitHub repository: https://github.com/" + confirmedRepoName : ""),
+          confirmedLiveUrl || ""
+        ].filter(Boolean).join("\n\n");
+        const completionMessage = { role: "assistant", text: completionText, timestamp: new Date().toISOString() };
+        const completedMessages = [...messagesRef.current, completionMessage];
+        messagesRef.current = completedMessages;
+        setMessages(completedMessages);
+        setSetupInProgress(false);
+        if (confirmedLiveUrl) {
+          setPreviewUrl(confirmedLiveUrl);
+          setPreviewKey((value) => value + 1);
+        }
+        const completionPatch = {
+          messages: completedMessages.slice(-80),
+          status: "active",
+          ...(confirmedRepoUrl ? { repo_url: confirmedRepoUrl } : {}),
+          ...(confirmedRepoName ? { repo_full_name: confirmedRepoName } : {}),
+          ...(confirmedLiveUrl ? { deployment_url: confirmedLiveUrl } : {})
+        };
+        const saved = await base44.entities.CodeProject.update(activeProject.id, completionPatch);
+        setProject((current) => current?.id === activeProject.id ? { ...current, ...saved, ...completionPatch } : current);
+        return;
+      }
+    }
     if (setupProject && nextSetupState.steps > 40) {
       setSetupInProgress(false);
       setError("Initial setup reached its safe continuation limit before deployment verification. Your repository and progress are saved; no successful deployment is being claimed.");
