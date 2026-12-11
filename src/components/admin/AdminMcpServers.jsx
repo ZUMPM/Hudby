@@ -160,7 +160,8 @@ export default function AdminMcpServers() {
                 <p className="hudby-muted mt-1 truncate text-xs">{server.server_url}</p>
                 {server.description && <p className="hudby-muted mt-1 line-clamp-2 text-xs">{server.description}</p>}
                 {server.server_info?.name && <p className="hudby-muted mt-1 text-[11px]">MCP: {server.server_info.name}{server.server_info.version ? ` · v${server.server_info.version}` : ""}</p>}
-                {Array.isArray(server.discovered_tools) && server.discovered_tools.length > 0 && <p className="hudby-muted mt-1 text-[11px]">{server.discovered_tools.length} tools discovered</p>}
+                {Array.isArray(server.discovered_tools) && server.discovered_tools.length > 0 && <p className="hudby-muted mt-1 line-clamp-2 text-[11px]" title={server.discovered_tools.map((tool) => tool.name).join(", ")}>{server.discovered_tools.length} tools: {server.discovered_tools.slice(0, 5).map((tool) => tool.name).join(", ")}{server.discovered_tools.length > 5 ? ", …" : ""}</p>}
+                {server.server_info?.instructions && <p className="hudby-muted mt-1 line-clamp-2 text-[11px]">{server.server_info.instructions}</p>}
               </div>
               <div className="flex shrink-0 gap-2">
                 <button type="button" onClick={() => inspect(server)} disabled={inspectingId === server.id} className="hudby-glass-btn flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs disabled:opacity-50">{inspectingId === server.id ? <Loader2 size={12} className="animate-spin"/> : <ScanSearch size={12}/>}Inspect</button>
