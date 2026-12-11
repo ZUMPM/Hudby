@@ -65,7 +65,7 @@ export default function Code() {
       const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body, setActivityStatus);
       if (data?.requires_approval) {
-        const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false } };
+        const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false } };
         if (isNew) {
           // Start Project explicitly authorizes the initial GitHub/hosting setup actions.
           // This is a one-time execution approval; saved connector permissions are untouched.
@@ -101,7 +101,7 @@ export default function Code() {
     if (!activeProject) return;
     const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
     const nextSetupState = setupProject ? { ...setupState, steps: (setupState.steps || 0) + 1 } : setupState;
-    if (setupProject && nextSetupState.steps > 24) {
+    if (setupProject && nextSetupState.steps > 40) {
       setSetupInProgress(false);
       setError("Initial setup reached its safe continuation limit before deployment verification. Your repository and progress are saved; no successful deployment is being claimed.");
       append("error", "Setup paused at its safety limit. Review the latest progress and retry after checking the connected GitHub and hosting accounts.", "setup_incomplete");
@@ -127,10 +127,10 @@ export default function Code() {
     const liveUrl = urls.find((url) => /pages\.dev|netlify\.app/i.test(url));
     const repoFullName = repoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
     if (setupProject) {
-      const hasRepo = Boolean(repoUrl || activeProject.repo_url || activeProject.repo_full_name);
-      const hasLive = Boolean(liveUrl || activeProject.deployment_url);
-      const verified = Boolean(nextSetupState.verificationToolExecuted);
-      if (nextSetupState.turns >= 14) {
+      const hasRepo = Boolean(repoUrl || activeProject.repo_url || activeProject.repo_full_name || nextSetupState.repoConfirmed);
+      const hasLive = Boolean(liveUrl || activeProject.deployment_url || nextSetupState.liveConfirmed || nextSetupState.deploymentUrlConfirmed);
+      const verified = Boolean(nextSetupState.verificationToolExecuted || nextSetupState.deploymentUrlConfirmed);
+      if (nextSetupState.turns >= 24) {
         setSetupInProgress(false);
         setError("Initial setup could not complete within its safe continuation limit. Your progress is saved; no successful deployment is being claimed.");
         append("error", "Setup paused before all required milestones were verified. Check the connected accounts and latest setup progress before retrying.", "setup_incomplete");
@@ -199,9 +199,20 @@ export default function Code() {
     messagesRef.current = savedHistory;
     setMessages(savedHistory);
     await base44.entities.CodeProject.update(targetProject.id, { messages: savedHistory.slice(-80) }).catch(() => {});
-    const verificationTool = /(deployment|deploy).*(get|list|status|fetch|inspect)|(get|list|status|fetch|inspect).*(deployment|deploy)/i.test(pending.tool_call.name || "");
-    const verificationSucceeded = /\b(ready|success|successful|deployed|active)\b/i.test(resultText);
-    const nextSetupState = { ...setupState, actions: (setupState.actions || 0) + 1, verificationToolExecuted: Boolean(setupState.verificationToolExecuted || (setupState.verificationRequested && pending.connection_id === targetProject.hosting_connection_id && verificationTool && verificationSucceeded)) };
+    const toolName = String(pending.tool_call.name || "");
+    const isHostingStatusTool = /(deployment|deploy|pages|site|project|build).*(get|list|status|fetch|inspect|describe)|(get|list|status|fetch|inspect|describe).*(deployment|deploy|pages|site|project|build)/i.test(toolName);
+    const reportsFailure = /\b(failed|failure|error|cancelled|canceled)\b/i.test(resultText);
+    const reportsSuccess = /\b(ready|success|successful|deployed|active|healthy)\b/i.test(resultText);
+    const hasDeploymentUrl = foundUrls.some((url) => /pages\.dev|netlify\.app/i.test(url)) || Boolean(targetProject.deployment_url);
+    const hostingStatusVerified = pending.connection_id === targetProject.hosting_connection_id && isHostingStatusTool && reportsSuccess && !reportsFailure;
+    const nextSetupState = {
+      ...setupState,
+      actions: (setupState.actions || 0) + 1,
+      repoConfirmed: Boolean(setupState.repoConfirmed || foundRepo),
+      liveConfirmed: Boolean(setupState.liveConfirmed || foundLive),
+      verificationToolExecuted: Boolean(setupState.verificationToolExecuted || hostingStatusVerified),
+      deploymentUrlConfirmed: Boolean(setupState.deploymentUrlConfirmed || (pending.connection_id === targetProject.hosting_connection_id && reportsSuccess && hasDeploymentUrl && !reportsFailure))
+    };
     await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], autoApproveSetup ? targetProject : null, nextSetupState);
   };
   const approveTool = async (always = false) => {
