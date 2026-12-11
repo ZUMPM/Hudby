@@ -126,6 +126,190 @@ async function verifyActiveSessionAndMfa(authClient: SupabaseClient<any, "public
   return liveUserData.user;
 }
 
+
+function isPrivateIp(value: string) {
+  const ip = value.replace(/^\[|\]$/g, "").toLowerCase();
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) {
+    const p = ip.split(".").map(Number);
+    return p[0] === 0 || p[0] === 10 || p[0] === 127 ||
+      (p[0] === 100 && p[1] >= 64 && p[1] <= 127) ||
+      (p[0] === 169 && p[1] === 254) ||
+      (p[0] === 172 && p[1] >= 16 && p[1] <= 31) ||
+      (p[0] === 192 && p[1] === 168) ||
+      (p[0] === 198 && (p[1] === 18 || p[1] === 19)) ||
+      p[0] >= 224;
+  }
+  return ip === "::" || ip === "::1" || ip.startsWith("fc") ||
+    ip.startsWith("fd") || ip.startsWith("fe8") || ip.startsWith("fe9") ||
+    ip.startsWith("fea") || ip.startsWith("feb") ||
+    ip.startsWith("::ffff:") && isPrivateIp(ip.slice(7));
+}
+
+async function resolvePublicHost(hostname: string) {
+  const clean = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(clean) || clean.includes(":")) {
+    if (isPrivateIp(clean)) throw new Error("Private or local MCP server addresses are not allowed.");
+    return;
+  }
+  let addresses: string[] = [];
+  try {
+    const [a, aaaa] = await Promise.all([
+      Deno.resolveDns(clean, "A").catch(() => []),
+      Deno.resolveDns(clean, "AAAA").catch(() => []),
+    ]);
+    addresses = [...a, ...aaaa];
+  } catch { /* use public DNS fallback below */ }
+  if (!addresses.length) {
+    const [a, aaaa] = await Promise.all([
+      fetch(`https://dns.google/resolve?name=${encodeURIComponent(clean)}&type=A`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).catch(() => null),
+      fetch(`https://dns.google/resolve?name=${encodeURIComponent(clean)}&type=AAAA`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).catch(() => null),
+    ]);
+    addresses = [
+      ...(a?.Answer || []).filter((x: any) => x.type === 1).map((x: any) => x.data),
+      ...(aaaa?.Answer || []).filter((x: any) => x.type === 28).map((x: any) => x.data),
+    ];
+  }
+  if (!addresses.length) throw new Error("MCP server hostname could not be resolved.");
+  if (addresses.some(isPrivateIp)) throw new Error("MCP server resolves to a private or reserved network address.");
+}
+
+async function safeMcpFetch(target: string, init: RequestInit) {
+  let current = target;
+  for (let hop = 0; hop < 4; hop++) {
+    const parsed = new URL(current);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
+        parsed.hostname === "localhost" || parsed.hostname.endsWith(".localhost") ||
+        parsed.hostname.endsWith(".local") || parsed.hostname.endsWith(".internal")) {
+      throw new Error("MCP server URL is not publicly routable HTTPS.");
+    }
+    await resolvePublicHost(parsed.hostname);
+    const response = await fetch(current, { ...init, redirect: "manual" });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      response.body?.cancel().catch(() => {});
+      if (!location) throw new Error("MCP server returned an invalid redirect.");
+      current = new URL(location, current).toString();
+      continue;
+    }
+    return response;
+  }
+  throw new Error("MCP server returned too many redirects.");
+}
+
+async function readMcpJsonRpc(response: Response) {
+  const contentType = response.headers.get("content-type") || "";
+  if (contentType.includes("text/event-stream")) {
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("MCP server returned an empty response.");
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let total = "";
+    try {
+      while (total.length < 1024 * 1024) {
+        const { value, done } = await reader.read();
+        if (value) total += decoder.decode(value, { stream: true });
+        if (done) break;
+        const lines = total.split("\n");
+        for (const line of lines) {
+          if (line.startsWith("data:")) {
+            const payload = line.slice(5).trim();
+            if (payload) {
+              try {
+                const parsed = JSON.parse(payload);
+                if (parsed && (parsed.result || parsed.error)) return parsed;
+              } catch { /* wait for next event */ }
+            }
+          }
+        }
+        if (total.length > 1024 * 1024) break;
+      }
+    } finally { reader.cancel().catch(() => {}); }
+    throw new Error("MCP server did not return a JSON-RPC result.");
+  }
+  const text = await response.text();
+  if (text.length > 1024 * 1024) throw new Error("MCP response exceeded the allowed size.");
+  return JSON.parse(text);
+}
+
+async function inspectMcpServer(serverUrl: string) {
+  const faviconUrl = new URL("/favicon.ico", serverUrl).toString();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "Accept": "application/json, text/event-stream",
+  };
+  const initResponse = await safeMcpFetch(serverUrl, {
+    method: "POST", headers,
+    body: JSON.stringify({
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: {
+        protocolVersion: "2025-03-26",
+        capabilities: {},
+        clientInfo: { name: "HUDBY Admin Registry", version: "1.0.0" },
+      },
+    }),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (initResponse.status === 401 || initResponse.status === 403) {
+    return { favicon_url: faviconUrl, needs_auth: true, server_info: {}, instructions: "", capabilities: {}, tools: [] };
+  }
+  if (!initResponse.ok) {
+    initResponse.body?.cancel().catch(() => {});
+    throw new Error(`MCP initialize failed with HTTP ${initResponse.status}.`);
+  }
+  const init = await readMcpJsonRpc(initResponse);
+  if (init?.error || !init?.result) throw new Error("The endpoint did not return valid MCP server information.");
+  const result = init.result;
+  const sessionId = initResponse.headers.get("mcp-session-id");
+  if (sessionId) headers["Mcp-Session-Id"] = sessionId;
+  if (result.protocolVersion) headers["MCP-Protocol-Version"] = result.protocolVersion;
+
+  if (sessionId) {
+    await safeMcpFetch(serverUrl, {
+      method: "POST", headers,
+      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+      signal: AbortSignal.timeout(8000),
+    }).then((r) => { r.body?.cancel().catch(() => {}); }).catch(() => {});
+  }
+
+  let tools: any[] = [];
+  let toolsError = "";
+  try {
+    const toolResponse = await safeMcpFetch(serverUrl, {
+      method: "POST", headers,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!toolResponse.ok) {
+      toolResponse.body?.cancel().catch(() => {});
+      toolsError = `tools/list returned HTTP ${toolResponse.status}`;
+    } else {
+      const toolResult = await readMcpJsonRpc(toolResponse);
+      if (toolResult?.error) toolsError = String(toolResult.error.message || "Tool discovery failed").slice(0, 300);
+      else if (Array.isArray(toolResult?.result?.tools)) {
+        tools = toolResult.result.tools.slice(0, 100).map((tool: any) => ({
+          name: String(tool?.name || "").slice(0, 120),
+          description: String(tool?.description || "").slice(0, 500),
+        })).filter((tool: any) => tool.name);
+      }
+    }
+  } catch (error) { toolsError = error instanceof Error ? error.message.slice(0, 300) : "Tool discovery failed."; }
+
+  return {
+    favicon_url: faviconUrl,
+    needs_auth: false,
+    server_info: {
+      name: String(result.serverInfo?.name || "").slice(0, 120),
+      version: String(result.serverInfo?.version || "").slice(0, 80),
+      protocol_version: String(result.protocolVersion || "").slice(0, 80),
+      instructions: String(result.instructions || "").slice(0, 1000),
+    },
+    instructions: String(result.instructions || "").slice(0, 1000),
+    capabilities: result.capabilities && typeof result.capabilities === "object" ? result.capabilities : {},
+    tools,
+    tools_error: toolsError,
+  };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return response({ error: "Method not allowed." }, 405);
@@ -151,7 +335,7 @@ Deno.serve(async (req: Request) => {
     const table = service.from("admin_mcp_servers");
 
     if (action === "list") {
-      let query = table.select("id,name,description,category,server_url,docs_url,setup_instructions,is_active,created_at,updated_at").order("name", { ascending: true });
+      let query = table.select("id,name,description,category,server_url,docs_url,setup_instructions,is_active,favicon_url,server_info,discovered_tools,inspected_at,created_at,updated_at").order("name", { ascending: true });
       if (!isAdmin || body.include_inactive !== true) query = query.eq("is_active", true);
       const { data, error } = await query;
       if (error) throw error;
@@ -159,6 +343,28 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!isAdmin) return response({ error: "Administrator access required." }, 403);
+
+    if (action === "inspect") {
+      if (!isAdmin) return response({ error: "Administrator access required." }, 403);
+      const id = typeof body.id === "string" ? body.id : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return response({ error: "A valid MCP server ID is required." }, 400);
+      const { data: existing, error: lookupError } = await table.select("id,server_url").eq("id", id).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (!existing) return response({ error: "MCP server not found." }, 404);
+      const inspected = await inspectMcpServer(existing.server_url);
+      const updated = {
+        favicon_url: inspected.favicon_url,
+        server_info: { ...inspected.server_info, needs_auth: inspected.needs_auth, tools_error: inspected.tools_error || "" },
+        discovered_tools: inspected.tools,
+        inspected_at: new Date().toISOString(),
+        updated_by: authData.user.id,
+        updated_at: new Date().toISOString(),
+      };
+      const { data, error } = await table.update(updated).eq("id", id)
+        .select("id,name,server_url,favicon_url,server_info,discovered_tools,inspected_at").single();
+      if (error) throw error;
+      return response({ success: true, inspection: { ...inspected, ...data } });
+    }
 
     if (action === "create" || action === "update") {
       const name = cleanText(body.name, 100, "Name", true);
@@ -169,13 +375,29 @@ Deno.serve(async (req: Request) => {
       const docs_url = optionalHttpsUrl(body.docs_url, "Documentation URL");
       const setup_instructions = cleanText(body.setup_instructions, 2000, "Setup instructions");
       const is_active = body.is_active !== false;
+      let discovery = {
+        favicon_url: new URL("/favicon.ico", server_url).toString(),
+        server_info: {}, discovered_tools: [], inspected_at: new Date().toISOString(),
+      };
+      try {
+        const inspected = await inspectMcpServer(server_url);
+        discovery = {
+          favicon_url: inspected.favicon_url,
+          server_info: { ...inspected.server_info, needs_auth: inspected.needs_auth, tools_error: inspected.tools_error || "" },
+          discovered_tools: inspected.tools,
+          inspected_at: new Date().toISOString(),
+        };
+      } catch (inspectError) {
+        console.warn("[adminMcpRegistry] MCP metadata inspection failed:", inspectError);
+      }
       const values = {
         name, description, category, server_url, docs_url, setup_instructions,
+        ...discovery,
         is_active, updated_by: authData.user.id, updated_at: new Date().toISOString(),
       };
 
       if (action === "create") {
-        const { data, error } = await table.insert({ ...values, created_by: authData.user.id }).select("id,name,description,category,server_url,docs_url,setup_instructions,is_active,created_at,updated_at").single();
+        const { data, error } = await table.insert({ ...values, created_by: authData.user.id }).select("id,name,description,category,server_url,docs_url,setup_instructions,is_active,favicon_url,server_info,discovered_tools,inspected_at,created_at,updated_at").single();
         if (error) {
           if (error.code === "23505") return response({ error: "That MCP server URL is already registered." }, 409);
           throw error;
