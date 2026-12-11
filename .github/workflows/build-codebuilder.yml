@@ -437,6 +437,15 @@ jobs:
           PGPASSWORD: postgres
         run: python scripts/test-admin-console-migration.py
 
+      - name: Test admin MCP registry migration and access boundaries
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGDATABASE: hudby_test
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: python scripts/test-admin-mcp-registry-migration.py
+
       - name: Test Image Studio temporary-media migration and RLS
         env:
           PGHOST: localhost
