@@ -113,7 +113,7 @@ export default function Code() {
     } catch (e) {
       const msg = e?.response?.data?.error || e?.message || "MCP action failed."; append("error", pending.provider_name + ": " + msg, "tool_failed");
       await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Explain what failed and how to fix it." }]);
-    } finally { setBusy(false); setPreviewLoading(false); }
+    } finally { busyRef.current = false; setBusy(false); setPreviewLoading(false); }
   };
   const denyTool = async () => { if (!pendingApproval) return; const pending = pendingApproval; setPendingApproval(null); append("progress", "Tool action denied. The AI will continue without it.", "permission"); await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "The user denied this tool call. Continue without executing it." }]); };
   const start = async () => {
