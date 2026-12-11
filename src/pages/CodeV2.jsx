@@ -65,7 +65,7 @@ export default function Code() {
       const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body, setActivityStatus);
       if (data?.requires_approval) {
-        const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { turns: 0, verificationRequested: false } };
+        const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false } };
         if (isNew) {
           // Start Project explicitly authorizes the initial GitHub/hosting setup actions.
           // This is a one-time execution approval; saved connector permissions are untouched.
@@ -78,7 +78,11 @@ export default function Code() {
         await base44.entities.CodeProject.update(p.id, { messages: next.slice(-80) }).catch(() => {}); return;
       }
       const reply = String(data?.reply || "I couldn't produce a response. Please try again.");
-      if (isNew) setSetupInProgress(false);
+      if (isNew) {
+        append("progress", reply, "setup");
+        await continueChat([...apiMessages, { role: "assistant", content: reply }, { role: "user", content: "That was a progress update, not completion. Continue the initial setup immediately. Execute the next required GitHub or selected hosting MCP action now. Do not stop to describe the next step. Continue until the starter files are committed, hosting is configured, the site is deployed, and the deployment is verified." }], p, { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false });
+        return;
+      }
       append("assistant", reply);
       const urls = reply.match(/https?:\/\/[^\s<>]+/g) || [];
       const repoUrl = urls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
@@ -96,10 +100,17 @@ export default function Code() {
     const activeProject = setupProject || project;
     if (!activeProject) return;
     const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
+    const nextSetupState = setupProject ? { ...setupState, steps: (setupState.steps || 0) + 1 } : setupState;
+    if (setupProject && nextSetupState.steps > 24) {
+      setSetupInProgress(false);
+      setError("Initial setup reached its safe continuation limit before deployment verification. Your repository and progress are saved; no successful deployment is being claimed.");
+      append("error", "Setup paused at its safety limit. Review the latest progress and retry after checking the connected GitHub and hosting accounts.", "setup_incomplete");
+      return;
+    }
     const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
     const { data } = await invokeCodeChat(body, setActivityStatus);
     if (data?.requires_approval) {
-      const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState };
+      const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: nextSetupState };
       if (setupProject) {
         await executeSetupTool(pending, setupProject);
         return;
@@ -118,19 +129,22 @@ export default function Code() {
     if (setupProject) {
       const hasRepo = Boolean(repoUrl || activeProject.repo_url || activeProject.repo_full_name);
       const hasLive = Boolean(liveUrl || activeProject.deployment_url);
-      if ((!hasRepo || !hasLive || !setupState.verificationRequested) && setupState.turns < 10) {
-        if (reply) append("progress", reply, "setup");
-        const nextState = { turns: setupState.turns + 1, verificationRequested: setupState.verificationRequested || (hasRepo && hasLive) };
-        const instruction = !hasRepo || !hasLive
-          ? "Continue the initial project setup now. Your previous message was only a progress update, not task completion. Execute the next required GitHub or selected-host MCP action immediately. Do not stop to narrate what you plan to do. Continue until the repository exists, starter files are committed to main, the selected hosting provider is connected, a deployment is live, and you have its public URL. Do not repeat completed or non-idempotent actions; inspect the current state first."
-          : "The repository and live deployment URLs are now known. Before finishing, use the selected hosting MCP to verify the latest deployment is successful and inspect the live site URL. Do not merely claim it is verified; perform the available verification action. Then provide the confirmed repository and live URLs.";
-        await continueChat([...apiMessages, ...(reply ? [{ role: "assistant", content: reply }] : []), { role: "user", content: instruction }], setupProject, nextState);
+      const verified = Boolean(nextSetupState.verificationToolExecuted);
+      if (nextSetupState.turns >= 14) {
+        setSetupInProgress(false);
+        setError("Initial setup could not complete within its safe continuation limit. Your progress is saved; no successful deployment is being claimed.");
+        append("error", "Setup paused before all required milestones were verified. Check the connected accounts and latest setup progress before retrying.", "setup_incomplete");
         return;
       }
-      if (!hasRepo || !hasLive) {
-        setSetupInProgress(false);
-        setError("Project setup did not reach a verified live deployment. Your repository and progress have been saved; review the latest setup message before retrying.");
-        append("error", "Setup paused because the repository or live deployment URL could not be confirmed. No completed deployment is being claimed.", "setup_incomplete");
+      if (!hasRepo || !hasLive || !verified) {
+        if (reply) append("progress", reply, "setup");
+        const nextState = { ...nextSetupState, turns: (nextSetupState.turns || 0) + 1, verificationRequested: nextSetupState.verificationRequested || (hasRepo && hasLive) };
+        const instruction = !hasRepo || !hasLive
+          ? "Continue the initial project setup now. Your previous message was only a progress update, not task completion. Execute the next required GitHub or selected-host MCP action immediately. Do not stop to narrate what you plan to do. Create and commit the starter website files on main, configure the selected hosting provider to deploy from this exact repository, trigger deployment, and obtain the public URL. Do not repeat completed or non-idempotent actions; inspect current state first."
+          : !verified
+            ? "The repository and deployment URL are known, but setup is NOT complete. Use the selected hosting provider MCP now to inspect the deployment associated with this exact GitHub repository and main branch. Verify that its latest deployment has succeeded and retrieve the live URL. Execute a real hosting verification/status tool call; do not simply state that it is verified."
+            : "Return the confirmed repository URL and verified live deployment URL, and state that automatic main-branch deployments are configured.";
+        await continueChat([...apiMessages, ...(reply ? [{ role: "assistant", content: reply }] : []), { role: "user", content: instruction }], setupProject, nextState);
         return;
       }
       setSetupInProgress(false);
@@ -149,6 +163,8 @@ export default function Code() {
       throw new Error("Automatic setup is limited to this project’s connected GitHub and hosting accounts.");
     }
     try {
+      const setupState = pending.setupState || { steps: 0, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false };
+      if (autoApproveSetup && (setupState.actions || 0) >= 20) throw new Error("Initial setup reached its safe MCP action limit.");
       setActivityStatus("Executing the approved action…");
       const exec = await base44.functions.invoke("mcpManage", { action: "execute", connection_id: pending.connection_id, tool_name: pending.tool_call.name, arguments: pending.tool_call.arguments, approved: true });
       const raw = exec.data || exec; const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result ?? raw) || "The connector returned an empty result.";
@@ -157,12 +173,14 @@ export default function Code() {
       const toolResultMessage = { role: "tool", text: resultText.slice(0, 8000), tool_call_id: pending.tool_call.id, tool_name: pending.tool_call.name, connector_id: pending.connection_id, connector_name: pending.provider_name, approval_status: "auto_approved_setup", timestamp: new Date().toISOString() };
       const savedHistory = [...messagesRef.current, toolResultMessage]; messagesRef.current = savedHistory; setMessages(savedHistory);
       await base44.entities.CodeProject.update(targetProject.id, { messages: savedHistory.slice(-80) }).catch(() => {});
-      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], autoApproveSetup ? targetProject : null, pending.setupState || { turns: 0, verificationRequested: false });
+      const nextSetupState = { ...setupState, actions: (setupState.actions || 0) + 1, verificationToolExecuted: Boolean(setupState.verificationToolExecuted || (setupState.verificationRequested && pending.connection_id === targetProject.hosting_connection_id)) };
+      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], autoApproveSetup ? targetProject : null, nextSetupState);
     } catch (e) {
       const msg = e?.response?.data?.error || e?.message || "MCP action failed.";
       setActivityStatus("Recovering from a tool error…");
       append("error", pending.provider_name + ": " + msg, "tool_failed");
-      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Inspect current project state, correct the failed action safely, and continue the initial setup. Do not stop after describing the error." }], autoApproveSetup ? targetProject : null, pending.setupState || { turns: 0, verificationRequested: false });
+      const failedState = pending.setupState || { steps: 0, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false };
+      await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Inspect current project state, correct the failed action safely, and continue the initial setup. Do not stop after describing the error." }], autoApproveSetup ? targetProject : null, { ...failedState, actions: (failedState.actions || 0) + 1 });
     }
   };
   const approveTool = async (always = false) => {
