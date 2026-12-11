@@ -95,13 +95,14 @@ jobs:
             echo "Legacy Staticbot AI/image relay references remain in frontend source."
             exit 1
           fi
-          for function in adjustCredits affiliatePortal botVote createCheckout deepseekChat adminAction apiChat messages v1 botDirectory mcpConnect mcpCallback mcpAdmin mcpManage translateUi whopWebhook staticbot-llm-relay staticbot-image-relay; do
+          for function in adjustCredits affiliatePortal botVote createCheckout deepseekChat adminAction apiChat messages v1 botDirectory mcpConnect mcpCallback mcpAdmin mcpManage adminMcpRegistry translateUi whopWebhook staticbot-llm-relay staticbot-image-relay; do
             mkdir -p "/tmp/provider-check/$function"
             cp "supabase/functions/$function/index.ts" "/tmp/provider-check/$function/index.ts"
             cp "/tmp/provider-check/$function/index.ts" "/tmp/provider-check/$function/index.mjs"
-            node --check "/tmp/provider-check/$function/index.mjs"
+            if [ "$function" != "adminMcpRegistry" ]; then node --check "/tmp/provider-check/$function/index.mjs"; fi
             (cd "/tmp/provider-check/$function" && deno cache index.ts)
           done
+          (cd /tmp/provider-check/adminMcpRegistry && deno check index.ts)
           deno check supabase/functions/audioStudio/index.ts supabase/functions/audioStudioWorker/index.ts supabase/functions/cleanupAudioFiles/index.ts supabase/functions/_shared/audioMetadata.test.ts supabase/functions/imageStudio/index.ts supabase/functions/videoStudio/index.ts supabase/functions/videoStudio/helpers.ts supabase/functions/videoStudio/helpers.test.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts
           deno test supabase/functions/_shared/audioMetadata.test.ts
 
@@ -436,6 +437,15 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: postgres
         run: python scripts/test-admin-console-migration.py
+
+      - name: Test admin MCP registry migration and access boundaries
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGDATABASE: hudby_test
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: python scripts/test-admin-mcp-registry-migration.py
 
       - name: Test Image Studio temporary-media migration and RLS
         env:

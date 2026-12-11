@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
-import { LayoutDashboard, Users, ShieldCheck, Activity, CreditCard, Settings, Workflow, FileSearch } from "lucide-react";
+import { LayoutDashboard, Users, ShieldCheck, Activity, CreditCard, Settings, Workflow, FileSearch, Plug } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { base44 } from "@/api/base44Client";
 import AdminUsers from "@/components/admin/AdminUsers";
@@ -8,9 +8,10 @@ import AdminBots from "@/components/admin/AdminBots";
 import AdminCredits from "@/components/admin/AdminCredits";
 import AdminSettings from "@/components/admin/AdminSettings";
 import AffiliateAdmin from "@/components/hudby/AffiliateAdmin";
+import AdminMcpServers from "@/components/admin/AdminMcpServers";
 import "./Admin.css";
 
-const NAV=[["overview","Overview",LayoutDashboard],["users","Users & Accounts",Users],["activity","Activity & Audit",Activity],["logs","System Logs",FileSearch],["security","Access & Security",ShieldCheck],["billing","Billing & Usage",CreditCard],["platform","Platform",Workflow],["settings","Settings",Settings]];
+const NAV=[["overview","Overview",LayoutDashboard],["users","Users & Accounts",Users],["activity","Activity & Audit",Activity],["logs","System Logs",FileSearch],["security","Access & Security",ShieldCheck],["billing","Billing & Usage",CreditCard],["platform","Platform",Workflow],["mcps","MCP Servers",Plug],["settings","Settings",Settings]];
 export default function Admin(){
  const {user,isLoadingAuth}=useAuth(); const [tab,setTab]=useState("overview"); const [events,setEvents]=useState([]); const [eventsTotal,setEventsTotal]=useState(0); const [eventsPage,setEventsPage]=useState(1); const [logs,setLogs]=useState([]); const [logsTotal,setLogsTotal]=useState(0); const [logsLoading,setLogsLoading]=useState(false); const [logsError,setLogsError]=useState(""); const [loading,setLoading]=useState(false); const [error,setError]=useState("");
  const loadLogs=useCallback(async({errorsOnly=false,search="",page=1}={})=>{setLogsLoading(true);setLogsError("");try{const r=await base44.functions.invoke("adminAction",{action:"list_system_logs",page,per_page:50,errors_only:errorsOnly,search});setLogs(r.data?.logs||[]);setLogsTotal(r.data?.total||0);}catch(e){setLogsError(e?.response?.data?.error||e?.message||"Unable to load request logs.");}finally{setLogsLoading(false);}},[]);
@@ -25,6 +26,7 @@ export default function Admin(){
  {tab==="logs"&&<SystemLogs logs={logs} total={logsTotal} loading={logsLoading} error={logsError} refresh={loadLogs}/>}
  {tab==="activity"&&<section className="hudby-surface hudby-border rounded-xl border p-4 md:p-5"><div className="mb-4 flex items-center justify-between"><div><h2 className="hudby-text-bright font-semibold">Administrative activity</h2><p className="hudby-muted mt-1 text-xs">Account events only. No prompts or private messages.</p></div><button onClick={()=>loadEvents(eventsPage)} disabled={loading} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs">{loading?"Loading…":"Refresh"}</button></div>{error&&<p className="mb-3 text-sm text-red-400">{error}</p>}{loading?<p className="hudby-muted py-8 text-center text-sm">Loading…</p>:events.length===0?<p className="hudby-muted py-8 text-center text-sm">No administrative events recorded.</p>:<div className="divide-y divide-[rgba(var(--hudby-border-rgb),.6)]">{events.map(e=><div key={e.id} className="flex flex-wrap justify-between gap-3 py-3"><div><div className="hudby-text text-sm font-medium">{e.description||e.action}</div><div className="hudby-muted mt-1 text-xs">{e.actor_email||e.actor_id||"System"} · {e.target_type||"record"} · {e.target_id||"—"}</div></div><time className="hudby-muted text-xs">{e.created_date?new Date(e.created_date).toLocaleString():"—"}</time></div>)}</div>}<footer className="mt-4 flex flex-wrap items-center justify-between gap-3"><span className="hudby-muted text-xs">Showing {events.length?(eventsPage-1)*50+1:0}–{Math.min(eventsPage*50,eventsTotal)} of {eventsTotal.toLocaleString()} events</span><div className="flex items-center gap-2"><button disabled={eventsPage<=1||loading} onClick={()=>loadEvents(eventsPage-1)} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs disabled:opacity-40">Previous</button><span className="hudby-muted text-xs">{eventsPage} / {Math.max(1,Math.ceil(eventsTotal/50))}</span><button disabled={eventsPage>=Math.ceil(eventsTotal/50)||loading} onClick={()=>loadEvents(eventsPage+1)} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs disabled:opacity-40">Next</button></div></footer></section>}
  {tab==="security"&&<SecurityOverview onUsers={()=>setTab("users")}/>}
+ {tab==="mcps"&&<AdminMcpServers/>}
  {tab==="billing"&&<AdminCredits/>}{tab==="platform"&&<div className="space-y-6"><AdminBots/><AffiliateAdmin/></div>}{tab==="settings"&&<AdminSettings/>}
  </div></div>;
 }

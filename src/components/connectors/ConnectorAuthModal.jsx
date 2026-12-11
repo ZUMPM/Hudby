@@ -8,7 +8,7 @@ const inputCls = "hudby-border hudby-surface-2 hudby-text hudby-mono w-full roun
 
 export default function ConnectorAuthModal({ provider, authInfo, onClose, onConnect, onSaveApp }) {
   const canRegisterApp = !!authInfo?.app_registration && !!authInfo?.is_admin;
-  const [mode, setMode] = useState(authInfo?.auth_type === "oauth_app" ? "app" : "key");
+  const [mode, setMode] = useState(authInfo?.auth_type === "oauth_app" && !provider?.managed ? "app" : "key");
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -29,7 +29,9 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
         if (!clientId.trim()) throw new Error("Client ID is required");
         await onSaveApp({ provider_id: provider?.id, client_id: clientId.trim(), client_secret: clientSecret.trim() });
       } else {
-        const params = { provider_id: provider?.id };
+        const params = provider?.managed
+          ? { provider_url: provider.mcp_url, display_name: provider.name, description: provider.description }
+          : { provider_id: provider?.id };
         if (needsUrl) {
           if (!serverUrl.trim()) throw new Error("MCP server URL is required");
           params.provider_url = serverUrl.trim();
@@ -77,16 +79,16 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
               </div>
             )}
 
-            {mode === "key" && authInfo?.setup_instructions && (
+            {mode === "key" && (authInfo?.setup_instructions || provider?.setup_instructions) && (
               <div className="rounded-lg border p-3 text-[12px] leading-relaxed" style={{
                 borderColor: "rgb(var(--hudby-accent-rgb) / 0.2)", background: "rgb(var(--hudby-accent-rgb) / 0.04)", color: "rgb(var(--hudby-text-rgb))",
               }}>
-                {authInfo.setup_instructions}
+                {authInfo?.setup_instructions || provider?.setup_instructions}
               </div>
             )}
 
-            {authInfo?.docs_url && (
-              <a href={authInfo.docs_url} target="_blank" rel="noopener noreferrer"
+            {(authInfo?.docs_url || provider?.docs_url) && (
+              <a href={authInfo?.docs_url || provider?.docs_url} target="_blank" rel="noopener noreferrer"
                 className="flex items-center gap-1.5 text-[12.5px] font-medium hover:underline" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
                 <ExternalLink size={13} /> View {provider?.name} documentation
               </a>

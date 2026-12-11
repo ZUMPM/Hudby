@@ -324,7 +324,20 @@ export default function Connectors() {
   const [authModal, setAuthModal] = useState(null); // { provider, authInfo }
   const [audits, setAudits] = useState({});
   const [isAdmin, setIsAdmin] = useState(false);
+  const [managedServers, setManagedServers] = useState([]);
   const awaitingTab = useRef(false);
+
+  const loadManagedServers = useCallback(async () => {
+    try {
+      const response = await base44.functions.invoke("adminMcpRegistry", { action: "list" });
+      const invocationError = Reflect.get(response || {}, "error");
+      if (invocationError) throw invocationError;
+      const data = response.data ?? response;
+      setManagedServers(Array.isArray(data.servers) ? data.servers : []);
+    } catch {
+      setManagedServers([]);
+    }
+  }, []);
 
   const loadConnections = useCallback(async () => {
     setLoading(true);
@@ -338,7 +351,7 @@ export default function Connectors() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { loadConnections(); }, [loadConnections]);
+  useEffect(() => { loadConnections(); loadManagedServers(); }, [loadConnections, loadManagedServers]);
 
   useEffect(() => {
     const requestedId = new URLSearchParams(location.search).get("manage");
@@ -367,7 +380,7 @@ export default function Connectors() {
   // The provider's return trip is finished by the ConnectorCallback page. When that happens in
   // another tab, refresh here once it reports back or once the user returns to this tab.
   useEffect(() => {
-    const refresh = () => { loadConnections(); loadAudits(); };
+    const refresh = () => { loadConnections(); loadAudits(); loadManagedServers(); };
     const onMessage = (e) => {
       if (e.data?.type !== "hudby:connector-connected") return;
       awaitingTab.current = false;
@@ -386,7 +399,7 @@ export default function Connectors() {
       window.removeEventListener("message", onMessage);
       window.removeEventListener("focus", onFocus);
     };
-  }, [loadConnections, loadAudits]);
+  }, [loadConnections, loadAudits, loadManagedServers]);
 
   const startSignIn = (url, name, authWindow = null) => {
     if (openAuthUrl(url, "/connectors", authWindow) !== "tab") return;
@@ -401,7 +414,26 @@ export default function Connectors() {
   const connectionMap = {};
   connections.forEach((c) => { connectionMap[c.provider_id] = c; });
 
-  const filteredCatalog = ONE_CLICK.filter((p) => {
+  const managedCatalog = managedServers.map((server) => {
+    let domain = "";
+    try { domain = new URL(server.server_url).hostname; } catch {}
+    return {
+      id: `managed_${server.id}`,
+      name: server.name,
+      description: server.description || server.server_info?.instructions || "",
+      category: server.category || "Other",
+      domain,
+      mcp_url: server.server_url,
+      favicon_url: server.favicon_url || "",
+      server_info: server.server_info || {},
+      discovered_tools: server.discovered_tools || [],
+      docs_url: server.docs_url || "",
+      setup_instructions: server.setup_instructions || "",
+      managed: true,
+    };
+  });
+
+  const filteredCatalog = [...ONE_CLICK.map((provider) => ({ ...provider, managed: false })), ...managedCatalog].filter((p) => {
     if (category !== "All categories" && getBroadConnectorCategory(p.category) !== category) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
@@ -422,7 +454,10 @@ export default function Connectors() {
   const handleConnect = async (provider, authWindow = prepareAuthWindow()) => {
     setConnectingId(provider.id);
     try {
-      const res = await base44.functions.invoke("mcpConnect", { provider_id: provider.id });
+      const connectParams = provider.managed
+        ? { provider_url: provider.mcp_url, display_name: provider.name, description: provider.description }
+        : { provider_id: provider.id };
+      const res = await base44.functions.invoke("mcpConnect", connectParams);
       const data = res.data || res;
       if (data.authorization_url) {
         startSignIn(data.authorization_url, provider.name, authWindow);
@@ -637,7 +672,9 @@ export default function Connectors() {
               <ConnectorCard
                 key={provider.id}
                 provider={{ ...provider, category: getBroadConnectorCategory(provider.category) }}
-                connection={connectionMap[provider.id]}
+                connection={provider.managed
+                  ? connections.find((item) => item.provider_url === provider.mcp_url && item.provider_name === provider.name)
+                  : connectionMap[provider.id]}
                 audit={audits[provider.id]}
                 isAdmin={isAdmin}
                 onConnect={handleConnect}
