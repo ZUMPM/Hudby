@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { base44 } from "@/api/base44Client";
-import { invokeCodeBuilder, orchestrate } from "@/lib/codePipeline";
+import { codeBuilder, invokeCodeBuilder, orchestrate } from "@/lib/codePipeline";
 import CodeConnectButton from "@/components/code/CodeConnectButton";
 import CodeModeChat from "@/components/code/CodeModeChat";
 import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
@@ -32,6 +32,7 @@ export default function Code() {
     if (busyRef.current) return; busyRef.current = true; setBusy(true); setPreviewLoading(true);
     try {
       const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
+      if (isNew) { await codeBuilder("create_repo", { project_id: p.id }); const linkAction = p.hosting_provider === "netlify" ? "link_netlify" : "link_cloudflare"; await codeBuilder(linkAction, { project_id: p.id }); const readyProject = await base44.entities.CodeProject.get(p.id); setProject(readyProject); if (readyProject.deployment_url) setPreviewUrl(readyProject.deployment_url); }
       const result = await orchestrate({ projectId: p.id, message: prompt, isNew, model, costTier: tier === "plan" ? "plan" : "low", costTierExplicit: true, activeConnectors, requestId: crypto.randomUUID?.() || `code-${Date.now()}`, log: (role, text, type) => append(role, text, type), stopped: () => false, onProject: (next) => { setProject(next); if (next?.deployment_url) setPreviewUrl(next.deployment_url); } });
       const fresh = await base44.entities.CodeProject.get(p.id); setProject(fresh); setPreviewUrl(fresh.deployment_url || previewUrl); if (typeof result === "string") setPreviewUrl(result); if (result?.noChanges && result.reply) append("assistant", result.reply); await refreshProjects();
     } catch (e) { const msg = e?.message || "The request failed. Your saved repository remains available."; setError(msg); append("error", msg, e?.code); }
