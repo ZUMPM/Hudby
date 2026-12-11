@@ -321,7 +321,8 @@ async function inspectMcpServer(serverUrl: string) {
     signal: AbortSignal.timeout(12000),
   });
   if (initResponse.status === 401 || initResponse.status === 403) {
-    initResponse.body?.cancel().catch(() => {});\n    return { favicon_url: faviconUrl, needs_auth: true, server_info: {}, instructions: "", capabilities: {}, tools: [] };
+    initResponse.body?.cancel().catch(() => {});
+    return { favicon_url: faviconUrl, needs_auth: true, server_info: {}, instructions: "", capabilities: {}, tools: [] };
   }
   if (!initResponse.ok) {
     initResponse.body?.cancel().catch(() => {});
