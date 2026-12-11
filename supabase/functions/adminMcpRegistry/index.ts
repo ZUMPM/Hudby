@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.118.0";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -55,7 +55,7 @@ function httpError(message: string, status: number) {
   return Object.assign(new Error(message), { status });
 }
 
-async function verifyActiveSessionAndMfa(authClient: ReturnType<typeof createClient>, service: ReturnType<typeof createClient>, userId: string, token: string) {
+async function verifyActiveSessionAndMfa(authClient: SupabaseClient<any, "public", "public", any, any>, service: SupabaseClient<any, "public", "public", any, any>, userId: string, token: string) {
   let claimsData;
   let claimsError;
   try {
