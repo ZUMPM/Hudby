@@ -330,7 +330,7 @@ export default function Connectors() {
   const loadManagedServers = useCallback(async () => {
     try {
       const response = await base44.functions.invoke("adminMcpRegistry", { action: "list" });
-      const invocationError = (response as any)?.error;
+      const invocationError = Reflect.get(response || {}, "error");
       if (invocationError) throw invocationError;
       const data = response.data ?? response;
       setManagedServers(Array.isArray(data.servers) ? data.servers : []);
