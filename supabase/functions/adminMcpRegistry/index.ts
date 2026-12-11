@@ -184,6 +184,10 @@ async function safeMcpFetch(target: string, init: RequestInit) {
     }
     await resolvePublicHost(parsed.hostname);
     const response = await fetch(current, { ...init, redirect: "manual" });
+    await resolvePublicHost(parsed.hostname).catch((error) => {
+      response.body?.cancel().catch(() => {});
+      throw error;
+    });
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
       response.body?.cancel().catch(() => {});
@@ -263,13 +267,11 @@ async function inspectMcpServer(serverUrl: string) {
   if (sessionId) headers["Mcp-Session-Id"] = sessionId;
   if (result.protocolVersion) headers["MCP-Protocol-Version"] = result.protocolVersion;
 
-  if (sessionId) {
-    await safeMcpFetch(serverUrl, {
-      method: "POST", headers,
-      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-      signal: AbortSignal.timeout(8000),
-    }).then((r) => { r.body?.cancel().catch(() => {}); }).catch(() => {});
-  }
+  await safeMcpFetch(serverUrl, {
+    method: "POST", headers,
+    body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+    signal: AbortSignal.timeout(8000),
+  }).then((r) => { r.body?.cancel().catch(() => {}); }).catch(() => {});
 
   let tools: any[] = [];
   let toolsError = "";
@@ -413,7 +415,7 @@ Deno.serve(async (req: Request) => {
 
       const id = typeof body.id === "string" ? body.id : "";
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return response({ error: "A valid MCP server ID is required." }, 400);
-      const { data, error } = await table.update(values).eq("id", id).select("id,name,description,category,server_url,docs_url,setup_instructions,is_active,created_at,updated_at").maybeSingle();
+      const { data, error } = await table.update(values).eq("id", id).select("id,name,description,category,server_url,docs_url,setup_instructions,is_active,favicon_url,server_info,discovered_tools,inspected_at,created_at,updated_at").maybeSingle();
       if (error) throw error;
       if (!data) return response({ error: "MCP server not found." }, 404);
       await service.from("audit_logs").insert({
