@@ -8,7 +8,6 @@ import ConnectorMentionDropdown from "@/components/hudby/ConnectorMentionDropdow
 import BotPicker from "@/components/hudby/BotPicker";
 import ConnectorTokenTextarea from "@/components/hudby/ConnectorTokenTextarea";
 import VoiceButton from "@/components/hudby/VoiceButton";
-import RoutingTierControl from "@/components/hudby/RoutingTierControl";
 import LatticeLoader from "@/components/hudby/LatticeLoader";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import { useChatPalette } from "./codePalette";
@@ -220,7 +219,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
             </div>
             <div className="flex items-center gap-2">
               <VoiceButton value={input} onChange={setInput} />
-              <RoutingTierControl modelId="openrouter/pareto-code" value={costTier} onChange={onCostTierChange} disabled={busy} />
+              <div role="group" aria-label="Code routing tier" className="hudby-border flex items-center gap-1 rounded-lg border p-1"><button type="button" disabled={busy} onClick={() => onCostTierChange?.("low")} className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "low" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Low</button><button type="button" disabled={busy} onClick={() => onCostTierChange?.("plan")} className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "plan" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Plan</button></div>
             </div>
           </div>
         </div>
