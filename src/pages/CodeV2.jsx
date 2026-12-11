@@ -81,7 +81,7 @@ export default function Code() {
       const validIds = new Set((liveConnections?.connected_connectors || []).map((item) => item.id));
       const connectorIds = [...new Set([...(isNew ? [] : Array.from(activeConnectors).filter((id) => validIds.has(id))), liveConnections?.github?.id, liveConnections?.[p.hosting_provider || hosting]?.id].filter(Boolean))];
       const apiMessages = isNew ? withSetupCompletionContract(apiHistory(p)) : apiHistory(p);
-      const body = { chat_surface: "chat", messages: setupProject ? withSetupCompletionContract(apiMessages) : apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
+      const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body, setActivityStatus);
       if (data?.requires_approval) {
         const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false } };
@@ -173,7 +173,7 @@ export default function Code() {
       append("error", "Setup paused at its safety limit. Review the latest progress and retry after checking the connected GitHub and hosting accounts.", "setup_incomplete", setupProject.id);
       return;
     }
-    const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
+    const body = { chat_surface: "chat", messages: setupProject ? withSetupCompletionContract(apiMessages) : apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
     const { data } = await invokeCodeChat(body, setActivityStatus);
     if (data?.requires_approval) {
       const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: nextSetupState };
