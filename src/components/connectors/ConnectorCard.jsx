@@ -7,8 +7,8 @@ import ConnectorCardActions from "./ConnectorCardActions";
 import { useT, useCatalogDict } from "@/lib/i18n";
 
 function getBaseDomain(hostname = "") {
-  const host = String(hostname).toLowerCase().replace(/^www\\./, "");
-  if (host.includes(":") || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)) return host;
+  const host = String(hostname).toLowerCase().replace(/^www\./, "");
+  if (host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return host;
   const parts = host.split(".").filter(Boolean);
   if (parts.length <= 2) return host;
   const compoundSuffixes = new Set(["co.uk", "org.uk", "ac.uk", "com.au", "net.au", "org.au", "co.nz", "com.br", "com.mx", "co.jp", "co.in", "com.sg", "com.tr", "com.cn", "com.hk", "com.tw", "com.my", "co.za"]);
