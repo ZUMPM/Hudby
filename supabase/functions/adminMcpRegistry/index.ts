@@ -7,16 +7,16 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-function response(body: unknown, status = 200) {
+function response(body, status = 200) {
   return Response.json(body, { status, headers: CORS });
 }
 
-function getBearerToken(req: Request) {
+function getBearerToken(req) {
   const match = /^Bearer\s+(\S+)$/i.exec(req.headers.get("Authorization") || "");
   return match?.[1] || "";
 }
 
-function validateServerUrl(value: unknown) {
+function validateServerUrl(value) {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
     const url = new URL(value.trim());
@@ -28,10 +28,10 @@ function validateServerUrl(value: unknown) {
   }
 }
 
-function optionalHttpsUrl(value: unknown, field: string) {
+function optionalHttpsUrl(value, field) {
   if (value == null || value === "") return "";
   if (typeof value !== "string" || value.length > 2048) throw new Error(`${field} must be a valid HTTPS URL.`);
-  let url: URL;
+  let url;
   try { url = new URL(value); } catch { throw validationError(`${field} must be a valid HTTPS URL.`); }
   if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
     throw validationError(`${field} must be a valid HTTPS URL.`);
@@ -39,20 +39,20 @@ function optionalHttpsUrl(value: unknown, field: string) {
   return url.toString();
 }
 
-function validationError(message: string) {
-  const error = new Error(message) as Error & { status?: number };
+function validationError(message) {
+  const error = new Error(message);
   error.status = 400;
   return error;
 }
 
-function cleanText(value: unknown, max: number, field: string, required = false) {
+function cleanText(value, max, field, required = false) {
   const text = typeof value === "string" ? value.trim() : "";
   if (required && !text) throw validationError(`${field} is required.`);
   if (text.length > max) throw validationError(`${field} must be ${max} characters or fewer.`);
   return text;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return response({ error: "Method not allowed." }, 405);
 
