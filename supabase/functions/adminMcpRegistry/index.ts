@@ -127,7 +127,7 @@ async function verifyActiveSessionAndMfa(authClient: SupabaseClient<any, "public
 }
 
 
-function isPrivateIp(value: string) {
+function isPrivateIp(value: string): boolean {
   const ip = value.replace(/^\[|\]$/g, "").toLowerCase();
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) {
     const p = ip.split(".").map(Number);
@@ -377,7 +377,12 @@ Deno.serve(async (req: Request) => {
       const docs_url = optionalHttpsUrl(body.docs_url, "Documentation URL");
       const setup_instructions = cleanText(body.setup_instructions, 2000, "Setup instructions");
       const is_active = body.is_active !== false;
-      let discovery = {
+      let discovery: {
+        favicon_url: string;
+        server_info: Record<string, unknown>;
+        discovered_tools: Array<{ name: string; description: string }>;
+        inspected_at: string;
+      } = {
         favicon_url: new URL("/favicon.ico", server_url).toString(),
         server_info: {}, discovered_tools: [], inspected_at: new Date().toISOString(),
       };
