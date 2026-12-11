@@ -6,16 +6,16 @@ const CORS = {
   "Cache-Control": "no-store",
 };
 
-function response(body, status = 200) {
+function response(body: unknown, status = 200) {
   return Response.json(body, { status, headers: CORS });
 }
 
-function getBearerToken(req) {
+function getBearerToken(req: Request) {
   const match = /^Bearer\s+(\S+)$/i.exec(req.headers.get("Authorization") || "");
   return match?.[1] || "";
 }
 
-function validateServerUrl(value) {
+function validateServerUrl(value: unknown) {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
     const url = new URL(value.trim());
@@ -29,10 +29,10 @@ function validateServerUrl(value) {
   }
 }
 
-function optionalHttpsUrl(value, field) {
+function optionalHttpsUrl(value: unknown, field: string) {
   if (value == null || value === "") return "";
   if (typeof value !== "string" || value.length > 2048) throw validationError(`${field} must be a valid HTTPS URL.`);
-  let url;
+  let url: URL;
   try { url = new URL(value); } catch { throw validationError(`${field} must be a valid HTTPS URL.`); }
   if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
     throw validationError(`${field} must be a valid HTTPS URL.`);
@@ -40,22 +40,22 @@ function optionalHttpsUrl(value, field) {
   return url.toString();
 }
 
-function validationError(message) {
+function validationError(message: string) {
   return Object.assign(new Error(message), { status: 400 });
 }
 
-function cleanText(value, max, field, required = false) {
+function cleanText(value: unknown, max: number, field: string, required = false) {
   const text = typeof value === "string" ? value.trim() : "";
   if (required && !text) throw validationError(`${field} is required.`);
   if (text.length > max) throw validationError(`${field} must be ${max} characters or fewer.`);
   return text;
 }
 
-function httpError(message, status) {
+function httpError(message: string, status: number) {
   return Object.assign(new Error(message), { status });
 }
 
-async function verifyActiveSessionAndMfa(authClient, service, userId, token) {
+async function verifyActiveSessionAndMfa(authClient: ReturnType<typeof createClient>, service: ReturnType<typeof createClient>, userId: string, token: string) {
   let claimsData;
   let claimsError;
   try {
@@ -72,9 +72,11 @@ async function verifyActiveSessionAndMfa(authClient, service, userId, token) {
 
   const email = typeof claims.email === "string" ? claims.email.trim() : "";
   const phone = typeof claims.phone === "string" ? claims.phone.trim() : "";
-  const methods = Array.isArray(claims.amr)
-    ? claims.amr.map((entry) => entry && typeof entry === "object" ? entry.method : null)
-    : [];
+  const amr: unknown[] = Array.isArray(claims.amr) ? claims.amr : [];
+  const methods = amr.flatMap((entry) => {
+    if (!entry || typeof entry !== "object" || !("method" in entry)) return [];
+    return typeof entry.method === "string" ? [entry.method] : [];
+  });
   const allowedMethods = new Set(["otp", "email/signup", "totp", "email_change"]);
   const firstFactors = new Set(["otp", "email/signup", "email_change"]);
   if (!email || phone || !methods.length || methods.some((method) => !allowedMethods.has(method)) ||
@@ -113,8 +115,10 @@ async function verifyActiveSessionAndMfa(authClient, service, userId, token) {
   if (factorsError || !Array.isArray(factorsData?.factors)) {
     throw httpError("Account security verification is temporarily unavailable.", 503);
   }
-  const hasVerifiedTotp = factorsData.factors.some(
-    (factor) => factor.factor_type === "totp" && factor.status === "verified",
+  const factors: unknown[] = factorsData.factors;
+  const hasVerifiedTotp = factors.some((factor) =>
+    !!factor && typeof factor === "object" && "factor_type" in factor &&
+    "status" in factor && factor.factor_type === "totp" && factor.status === "verified"
   );
   if (hasVerifiedTotp && claims.aal !== "aal2") {
     throw httpError("Complete your authenticator verification before continuing.", 403);
@@ -122,7 +126,7 @@ async function verifyActiveSessionAndMfa(authClient, service, userId, token) {
   return liveUserData.user;
 }
 
-Deno.serve(async (req) => {
+Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return response({ error: "Method not allowed." }, 405);
 

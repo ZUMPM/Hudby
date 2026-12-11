@@ -99,7 +99,7 @@ jobs:
             mkdir -p "/tmp/provider-check/$function"
             cp "supabase/functions/$function/index.ts" "/tmp/provider-check/$function/index.ts"
             cp "/tmp/provider-check/$function/index.ts" "/tmp/provider-check/$function/index.mjs"
-            node --check "/tmp/provider-check/$function/index.mjs"
+            if [ "$function" != "adminMcpRegistry" ]; then node --check "/tmp/provider-check/$function/index.mjs"; fi
             (cd "/tmp/provider-check/$function" && deno cache index.ts)
           done
           (cd /tmp/provider-check/adminMcpRegistry && deno check index.ts)
