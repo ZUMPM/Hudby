@@ -251,7 +251,10 @@ export default function Code() {
     await base44.entities.CodeProject.update(targetProject.id, { messages: savedHistory.slice(-80) }).catch(() => {});
     const toolName = String(pending.tool_call.name || "");
     const isHostingStatusTool = /(deployment|deploy|pages|site|project|build).*(get|list|status|fetch|inspect|describe)|(get|list|status|fetch|inspect|describe).*(deployment|deploy|pages|site|project|build)/i.test(toolName);
-    const reportsFailure = /\b(failed|failure|error|cancelled|canceled)\b/i.test(resultText);
+    // Connector payloads may include neutral fields such as { error: null }; do not
+    // treat the mere presence of an "error" key as a failed deployment.
+    const reportsFailure = /\b(?:status|state|result)\s*[:=]\s*["]?(?:failed|failure|error|cancelled|canceled)\b/i.test(resultText)
+      || /\b(?:deployment|deploy|build)\s+(?:has\s+)?(?:failed|failure|was\s+cancelled|was\s+canceled)\b/i.test(resultText);
     const reportsSuccess = /\b(ready|success|successful|deployed|active|healthy)\b/i.test(resultText);
     const hasDeploymentUrl = foundUrls.some((url) => /pages\.dev|netlify\.app/i.test(url)) || Boolean(targetProject.deployment_url || setupState.liveConfirmed);
     const hostingStatusVerified = pending.connection_id === targetProject.hosting_connection_id && isHostingStatusTool && reportsSuccess && !reportsFailure;
