@@ -1,14 +1,12 @@
 import { useRef, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUp, Square, FileCode2 } from "lucide-react";
+import { ArrowUp, Square, FileCode2, Globe } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
 import ConnectorMentionDropdown from "@/components/hudby/ConnectorMentionDropdown";
-import BotPicker from "@/components/hudby/BotPicker";
 import ConnectorTokenTextarea from "@/components/hudby/ConnectorTokenTextarea";
 import VoiceButton from "@/components/hudby/VoiceButton";
-import RoutingTierControl from "@/components/hudby/RoutingTierControl";
 import LatticeLoader from "@/components/hudby/LatticeLoader";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import { useChatPalette } from "./codePalette";
@@ -16,12 +14,12 @@ import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import ConnectorText from "@/components/hudby/ConnectorText";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
-import ResponseCodeBlock from "@/components/hudby/ResponseCodeBlock";
+import { ResponseCodeBlockFromMarkdown } from "@/components/hudby/ResponseCodeBlock";
 import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTrace";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
-export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, costTier = "high", onCostTierChange }) {
+export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, activityStatus, activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, costTier = "low", onCostTierChange, webEnabled = true, onToggleWeb }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
   const C = useChatPalette();
@@ -149,7 +147,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
                   aria-label="Code generation in progress"
                   title="This request cannot be cancelled after it has been submitted."
                 >
-                  <LatticeLoader status="working" label={t("code.writingCode")} pattern="sweep" grid={4} cellSize={3} fontSize={14} step={75} gap={1} glowColor="#220e43" />
+                  <LatticeLoader status="working" label={activityStatus || t("code.writingCode")} pattern="sweep" grid={4} cellSize={3} fontSize={14} step={75} gap={1} glowColor="#220e43" />
                 </div>
               </motion.div>
             )}
@@ -216,11 +214,11 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
           <div className="relative z-10 flex items-center justify-between gap-2 px-3 pb-2 pt-1">
             <div className="flex items-center gap-1">
               <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
-              <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
+              
             </div>
             <div className="flex items-center gap-2">
-              <VoiceButton value={input} onChange={setInput} />
-              <RoutingTierControl modelId="openrouter/pareto-code" value={costTier} onChange={onCostTierChange} disabled={busy} />
+              <VoiceButton value={input} onChange={setInput} />\n              <button type="button" disabled={busy} onClick={onToggleWeb} title={webEnabled ? "Web search enabled" : "Web search disabled"} className={`rounded-md p-1.5 text-[10px] font-medium ${webEnabled ? "hudby-text-bright" : "hudby-muted"}`}><Globe size={14}/></button>
+              <div role="group" aria-label="Code routing tier" className="hudby-border flex items-center gap-1 rounded-lg border p-1"><button type="button" disabled={busy} onClick={() => onCostTierChange?.("low")} className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "low" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Low</button><button type="button" disabled={busy} onClick={() => onCostTierChange?.("plan")} className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "plan" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Plan</button></div>
             </div>
           </div>
         </div>
@@ -262,13 +260,8 @@ function ChatMessage({ message, onRetry }) {
         {message.thinking_status && <div className="mb-2"><LatticeLoader status={message.thinking_status} label="Code generated" elapsed={message.thinking_elapsed} pattern="sweep" grid={4} cellSize={3} fontSize={14} step={75} gap={1} glowColor="#220e43" /></div>}
         <ReactMarkdown
           components={{
-            pre: ({ children }) => <>{children}</>,
-            code: ({ className, children, ...props }) => {
-              const isBlock = Boolean(className) || String(children).includes("\n");
-              return isBlock
-                ? <ResponseCodeBlock code={String(children).replace(/\n$/, "")} language={className?.match(/language-([\w-]+)/)?.[1] || ""} />
-                : <code className={className} {...props}>{children}</code>;
-            },
+            pre: ({ children }) => <ResponseCodeBlockFromMarkdown>{children}</ResponseCodeBlockFromMarkdown>,
+
           }}
         >{responseContent.body}</ReactMarkdown>
         <SourcesTrace sources={responseContent.sources} />
