@@ -12,7 +12,7 @@ connection = psycopg2.connect(
 )
 
 migration = Path(
-    "supabase/migrations/20261211010000_admin_mcp_registry.sql"
+    "supabase/migrations/20261211112246_admin_mcp_registry.sql"
 ).read_text()
 
 with connection:
