@@ -36,6 +36,12 @@ const reportsSuccessfulDeployment = (value) => {
   return /\b(ready|success(?:ful(?:ly)?)?|succeed(?:ed|s)?|deployed|active|healthy|passed|completed)\b/i.test(text)
     || /(?:all|every)\s+(?:\w+\s+)?stages?\s+(?:have\s+)?(?:passed|succeeded|completed)/i.test(text);
 };
+const SETUP_VERIFICATION_MARKER = "HUDBY_SETUP_VERIFIED: true";
+const withSetupCompletionContract = (messages) => {
+  const contract = "INITIAL ENVIRONMENT SETUP COMPLETION CONTRACT: GitHub and hosting MCP actions may execute internally under the user’s existing approve-all permissions. Use the actual tool results. Do not claim completion until the repository exists, starter files are committed, automatic deployment from main is configured, and the hosting provider reports a successful production deployment with its live URL. Only after all those facts are confirmed by tool results, include this exact standalone line in your final response: " + SETUP_VERIFICATION_MARKER + ". Never emit it for partial, failed, or unverified setup.";
+  if (messages[0]?.role === "system") return [{ ...messages[0], content: String(messages[0].content || "") + "\n\n" + contract }, ...messages.slice(1)];
+  return [{ role: "system", content: contract }, ...messages];
+};
 const setupPrompt = (name, provider) => "Please create a new GitHub repository named \"" + name + "\" in my connected GitHub account and connect that repository to my connected " + (provider === "cloudflare" ? "Cloudflare Pages" : "Netlify") + " account for automatic hosting and deployment whenever the GitHub main branch is updated. Use the connected GitHub and hosting MCP integrations to complete the setup without pausing for per-action user approval. This automatic authorization applies only to this initial environment setup; do not change or persist the user’s connector permission settings. Do not overwrite or delete existing repositories, sites, or data. If the requested repository already exists, stop and report the conflict rather than modifying it. Set up a simple, clean deployable website with a centered box that says \"Completed in the project\". Initialize the repository, configure the selected hosting provider to deploy from GitHub, publish the starter site, and verify the repository URL and live deployment URL. Do not use another provider or an unrelated repository. This is environment setup only; I will direct all future development in this chat.";
 
 export default function Code() {
@@ -59,7 +65,7 @@ export default function Code() {
     try { const page = await base44.entities.CodeProject.filter({ mode: "builder" }, { sort: "-updated_date", limit: 200 }); const list = (page.items || []).filter((p) => p.source_settings?.__code_chat_v2 === true); setProjects(list); return list; } catch { setProjects([]); return []; }
   }, []);
   useEffect(() => { void refreshConnections(); void refreshProjects(); }, [refreshConnections, refreshProjects]);
-  const append = (role, text, type) => { const next = [...messagesRef.current, { role, text: String(text || ""), type, timestamp: new Date().toISOString() }]; messagesRef.current = next; setMessages(next); if (project?.id) void base44.entities.CodeProject.update(project.id, { messages: next.slice(-80) }).catch(() => {}); };
+  const append = (role, text, type, targetProjectId = project?.id) => { const next = [...messagesRef.current, { role, text: String(text || ""), type, timestamp: new Date().toISOString() }]; messagesRef.current = next; setMessages(next); if (targetProjectId) void base44.entities.CodeProject.update(targetProjectId, { messages: next.slice(-80) }).catch(() => {}); };
   const selectProject = async (p) => { if (busyRef.current || !p?.id) return; try { const full = await base44.entities.CodeProject.get(p.id); setProject(full); const saved = full.messages || []; messagesRef.current = saved; setMessages(saved); setPreviewUrl(full.deployment_url || ""); setHosting(full.hosting_provider || "cloudflare"); setActiveConnectors((current) => new Set([...current, connections?.github?.id, connections?.[full.hosting_provider || "cloudflare"]?.id].filter(Boolean))); setError(""); } catch (e) { setError(e?.message || "Could not load this project."); } };
   const newProject = () => { if (busyRef.current) return; setupCompletedRef.current = false; setPendingApproval(null); setProject(null); setMessages([]); messagesRef.current = []; setPreviewUrl(""); setInput(""); setName(""); setError(""); };
   const apiHistory = (p) => [
@@ -73,8 +79,8 @@ export default function Code() {
       const liveConnections = await refreshConnections();
       const validIds = new Set((liveConnections?.connected_connectors || []).map((item) => item.id));
       const connectorIds = [...new Set([...(isNew ? [] : Array.from(activeConnectors).filter((id) => validIds.has(id))), liveConnections?.github?.id, liveConnections?.[p.hosting_provider || hosting]?.id].filter(Boolean))];
-      const apiMessages = apiHistory(p);
-      const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
+      const apiMessages = isNew ? withSetupCompletionContract(apiHistory(p)) : apiHistory(p);
+      const body = { chat_surface: "chat", messages: setupProject ? withSetupCompletionContract(apiMessages) : apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body, setActivityStatus);
       if (data?.requires_approval) {
         const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false } };
@@ -91,7 +97,7 @@ export default function Code() {
       }
       const reply = String(data?.reply || "I couldn't produce a response. Please try again.");
       if (isNew) {
-        append("progress", reply, "setup");
+        append("progress", reply.replace(/\s*HUDBY_SETUP_VERIFIED:\s*true\s*/g, "").trim(), "setup", p.id);
         await continueChat([...apiMessages, { role: "assistant", content: reply }, { role: "user", content: "That was a progress update, not completion. Continue the initial setup immediately. Execute the next required GitHub or selected hosting MCP action now. Do not stop to describe the next step. Continue until the starter files are committed, hosting is configured, the site is deployed, and the deployment is verified." }], p, { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false });
         return;
       }
@@ -130,7 +136,8 @@ export default function Code() {
       const confirmedRepoName = activeProject.repo_full_name || confirmedRepoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
       const repoReady = Boolean(nextSetupState.repoConfirmed || confirmedRepoUrl || confirmedRepoName);
       const liveReady = Boolean(nextSetupState.liveConfirmed || nextSetupState.deploymentUrlConfirmed || confirmedLiveUrl);
-      const verificationReady = Boolean(nextSetupState.verificationToolExecuted || nextSetupState.deploymentUrlConfirmed);
+      const assistantConfirmedSetup = [...(Array.isArray(apiMessages) ? apiMessages : []), ...messagesRef.current].some((message) => message?.role === "assistant" && /\bHUDBY_SETUP_VERIFIED:\s*true\b/.test(String(message?.content || message?.text || "")));
+      const verificationReady = Boolean(nextSetupState.verificationToolExecuted || nextSetupState.deploymentUrlConfirmed || assistantConfirmedSetup);
       if (repoReady && liveReady && verificationReady) {
         const completionText = [
           "Your project setup is complete. The GitHub repository is created, the starter site is deployed, and the hosting deployment was confirmed successful.",
@@ -162,7 +169,7 @@ export default function Code() {
     if (setupProject && nextSetupState.steps > 40) {
       setSetupInProgress(false);
       setError("Initial setup reached its safe continuation limit before deployment verification. Your repository and progress are saved; no successful deployment is being claimed.");
-      append("error", "Setup paused at its safety limit. Review the latest progress and retry after checking the connected GitHub and hosting accounts.", "setup_incomplete");
+      append("error", "Setup paused at its safety limit. Review the latest progress and retry after checking the connected GitHub and hosting accounts.", "setup_incomplete", setupProject.id);
       return;
     }
     const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
@@ -187,7 +194,8 @@ export default function Code() {
     if (setupProject) {
       const hasRepo = Boolean(repoUrl || activeProject.repo_url || activeProject.repo_full_name || nextSetupState.repoConfirmed);
       const hasLive = Boolean(liveUrl || activeProject.deployment_url || nextSetupState.liveConfirmed || nextSetupState.deploymentUrlConfirmed);
-      const verified = Boolean(nextSetupState.verificationToolExecuted || nextSetupState.deploymentUrlConfirmed);
+      const serverConfirmedSetup = /\bHUDBY_SETUP_VERIFIED:\s*true\b/.test(reply);
+      const verified = Boolean(nextSetupState.verificationToolExecuted || nextSetupState.deploymentUrlConfirmed || serverConfirmedSetup);
       if (repoUrl || liveUrl) {
         const milestonePatch = { ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
         const saved = await base44.entities.CodeProject.update(activeProject.id, milestonePatch);
@@ -197,11 +205,11 @@ export default function Code() {
       if (nextSetupState.turns >= 24) {
         setSetupInProgress(false);
         setError("Initial setup could not complete within its safe continuation limit. Your progress is saved; no successful deployment is being claimed.");
-        append("error", "Setup paused before all required milestones were verified. Check the connected accounts and latest setup progress before retrying.", "setup_incomplete");
+        append("error", "Setup paused before all required milestones were verified. Check the connected accounts and latest setup progress before retrying.", "setup_incomplete", setupProject.id);
         return;
       }
       if (!hasRepo || !hasLive || !verified) {
-        if (reply) append("progress", reply, "setup");
+        if (reply) append("progress", reply.replace(/\s*HUDBY_SETUP_VERIFIED:\s*true\s*/g, "").trim(), "setup", setupProject.id);
         const nextState = { ...nextSetupState, turns: (nextSetupState.turns || 0) + 1, verificationRequested: nextSetupState.verificationRequested || (hasRepo && hasLive) };
         const instruction = !hasRepo || !hasLive
           ? "Continue the initial project setup now. Your previous message was only a progress update, not task completion. Execute the next required GitHub or selected-host MCP action immediately. Do not stop to narrate what you plan to do. Create and commit the starter website files on main, configure the selected hosting provider to deploy from this exact repository, trigger deployment, and obtain the public URL. Do not repeat completed or non-idempotent actions; inspect current state first."
@@ -211,9 +219,10 @@ export default function Code() {
         await continueChat([...apiMessages, ...(reply ? [{ role: "assistant", content: reply }] : []), { role: "user", content: instruction }], setupProject, nextState);
         return;
       }
+      setupCompletedRef.current = true;
       setSetupInProgress(false);
     }
-    if (reply) append("assistant", reply);
+    if (reply) append("assistant", reply.replace(/\s*HUDBY_SETUP_VERIFIED:\s*true\s*/g, "").trim(), undefined, activeProject.id);
     const patch = { messages: messagesRef.current.slice(-80), status: "active", ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
     const saved = await base44.entities.CodeProject.update(activeProject.id, patch);
     setProject((current) => current?.id === activeProject.id ? { ...current, ...saved, ...patch } : current);
@@ -230,7 +239,7 @@ export default function Code() {
     if (autoApproveSetup && (setupState.actions || 0) >= 20) {
       setSetupInProgress(false);
       setError("Initial setup reached its safe MCP action limit. Your progress is saved; no successful deployment is being claimed.");
-      append("error", "Setup paused at its safe MCP action limit. Review the connected accounts and current project state before retrying.", "setup_incomplete");
+      append("error", "Setup paused at its safe MCP action limit. Review the connected accounts and current project state before retrying.", "setup_incomplete", targetProject.id);
       return;
     }
 
@@ -241,7 +250,7 @@ export default function Code() {
     } catch (e) {
       const msg = e?.response?.data?.error || e?.message || "MCP action failed.";
       setActivityStatus("Recovering from a tool error…");
-      append("error", pending.provider_name + ": " + msg, "tool_failed");
+      append("error", pending.provider_name + ": " + msg, "tool_failed", targetProject?.id);
       await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Inspect current project state, correct the failed action safely, and continue the initial setup. Do not stop after describing the error." }], autoApproveSetup ? targetProject : null, { ...setupState, actions: (setupState.actions || 0) + 1 });
       return;
     }
