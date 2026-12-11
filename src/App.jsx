@@ -21,7 +21,7 @@ const Connectors = lazy(() => import("@/pages/Connectors"));
 const Bots = lazy(() => import("@/pages/Bots"));
 const Library = lazy(() => import("@/pages/Library"));
 const BotBuilder = lazy(() => import("@/pages/BotBuilder"));
-const Code = lazy(() => import("@/pages/Code"));
+const Code = lazy(() => import("@/pages/CodeV2"));
 const Video = lazy(() => import("@/pages/Video"));
 const ImageStudio = lazy(() => import("@/pages/Image"));
 const VoiceAudio = lazy(() => import("@/pages/VoiceAudio"));
