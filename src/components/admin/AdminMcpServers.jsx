@@ -17,7 +17,7 @@ export default function AdminMcpServers() {
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const result = await base44.functions.invoke("adminMcpRegistry", { action: "list" });
+      const result = await base44.functions.invoke("adminMcpRegistry", { action: "list", include_inactive: true });
       if (result?.error) throw result.error;
       const data = result.data ?? result;
       setServers(Array.isArray(data.servers) ? data.servers : []);

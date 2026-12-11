@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
 
     if (action === "list") {
       let query = table.select("id,name,description,category,server_url,docs_url,setup_instructions,is_active,created_at,updated_at").order("name", { ascending: true });
-      if (!isAdmin) query = query.eq("is_active", true);
+      if (!isAdmin || body.include_inactive !== true) query = query.eq("is_active", true);
       const { data, error } = await query;
       if (error) throw error;
       return response({ success: true, servers: data || [] });
