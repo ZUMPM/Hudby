@@ -95,7 +95,7 @@ export default function Code() {
     const activeProject = setupProject || project;
     if (!activeProject) return;
     const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
-    const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: Array.from(activeConnectors), model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
+    const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...Array.from(activeConnectors), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
     const { data } = await invokeCodeChat(body);
     if (data?.requires_approval) {
       const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message] };
@@ -119,7 +119,7 @@ export default function Code() {
     try {
       const exec = await base44.functions.invoke("mcpManage", { action: "execute", connection_id: pending.connection_id, tool_name: pending.tool_call.name, arguments: pending.tool_call.arguments, approved: true });
       const raw = exec.data || exec; const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result);
-      const foundUrls = resultText.match(/https?:\\/\\/[^\\s<>"]+/g) || []; const foundRepo = foundUrls.find((url) => /github\\.com\\/[^/]+\\/[^/]+/i.test(url)); const foundLive = foundUrls.find((url) => /pages\\.dev|netlify\\.app/i.test(url)); const foundName = foundRepo?.replace(/^https?:\\/\\/github\\.com\\//i, "").replace(/\\.git$/i, "").split(/[?#]/)[0];
+      const foundUrls = resultText.match(/https?:\/\/[^\s<>"]+/g) || []; const foundRepo = foundUrls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url)); const foundLive = foundUrls.find((url) => /pages\.dev|netlify\.app/i.test(url)); const foundName = foundRepo?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
       if (foundRepo || foundLive) { const patch = { ...(foundRepo ? { repo_url: foundRepo, repo_full_name: foundName } : {}), ...(foundLive ? { deployment_url: foundLive } : {}) }; const saved = await base44.entities.CodeProject.update(targetProject.id, patch); setProject((current) => current?.id === targetProject.id ? { ...current, ...saved, ...patch } : current); if (foundLive) setPreviewUrl(foundLive); }
       const toolResultMessage = { role: "tool", text: resultText.slice(0, 8000), tool_call_id: pending.tool_call.id, tool_name: pending.tool_call.name, connector_id: pending.connection_id, connector_name: pending.provider_name, approval_status: "auto_approved_setup", timestamp: new Date().toISOString() };
       const savedHistory = [...messagesRef.current, toolResultMessage]; messagesRef.current = savedHistory; setMessages(savedHistory);
