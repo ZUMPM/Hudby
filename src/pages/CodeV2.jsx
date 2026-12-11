@@ -101,7 +101,7 @@ export default function Code() {
       if (always) await base44.functions.invoke("mcpManage", { action: "update_permission", connection_id: pending.connection_id, permission_mode: "approve_all" });
       const exec = await base44.functions.invoke("mcpManage", { action: "execute", connection_id: pending.connection_id, tool_name: pending.tool_call.name, arguments: pending.tool_call.arguments, approved: true });
       const raw = exec.data || exec; const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result);
-      append("progress", pending.provider_name + " action approved and executed.", "mcp");
+      append("assistant", pending.provider_name + " MCP action " + pending.tool_call.name + " completed. Result: " + resultText.slice(0, 1800));
       await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }]);
     } catch (e) {
       const msg = e?.response?.data?.error || e?.message || "MCP action failed."; append("error", pending.provider_name + ": " + msg, "tool_failed");
