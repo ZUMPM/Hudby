@@ -25,12 +25,9 @@ async function invokeCodeChat(body, onStatus) {
 }
 
 const slug = (s) => String(s || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
-const extractUrls = (value) => {
-  const text = String(value || "");
-  const markdownLinks = [...text.matchAll(/\\]\\((https?:\\/\\/[^)\\s]+)\\)/g)].map((match) => match[1]);
-  const plainLinks = [...text.matchAll(/https?:\\/\\/[^\\s<>"\\])]+/g)].map((match) => match[0]);
-  return [...new Set([...markdownLinks, ...plainLinks].map((url) => url.replace(/[\\\\`),.;!?]+$/g, "")).filter(Boolean))];
-};
+const extractUrls = (value) => (String(value || "").match(/https?:\/\/[^\s<>"]+/g) || [])
+  .map((url) => url.replace(/[\`)\],.;!?]+$/g, ""))
+  .filter(Boolean);
 const setupPrompt = (name, provider) => "Please create a new GitHub repository named \"" + name + "\" in my connected GitHub account and connect that repository to my connected " + (provider === "cloudflare" ? "Cloudflare Pages" : "Netlify") + " account for automatic hosting and deployment whenever the GitHub main branch is updated. Use the connected GitHub and hosting MCP integrations to complete the setup without pausing for per-action user approval. This automatic authorization applies only to this initial environment setup; do not change or persist the user’s connector permission settings. Do not overwrite or delete existing repositories, sites, or data. If the requested repository already exists, stop and report the conflict rather than modifying it. Set up a simple, clean deployable website with a centered box that says \"Completed in the project\". Initialize the repository, configure the selected hosting provider to deploy from GitHub, publish the starter site, and verify the repository URL and live deployment URL. Do not use another provider or an unrelated repository. This is environment setup only; I will direct all future development in this chat.";
 
 export default function Code() {
