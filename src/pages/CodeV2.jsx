@@ -130,6 +130,12 @@ export default function Code() {
       const hasRepo = Boolean(repoUrl || activeProject.repo_url || activeProject.repo_full_name || nextSetupState.repoConfirmed);
       const hasLive = Boolean(liveUrl || activeProject.deployment_url || nextSetupState.liveConfirmed || nextSetupState.deploymentUrlConfirmed);
       const verified = Boolean(nextSetupState.verificationToolExecuted || nextSetupState.deploymentUrlConfirmed);
+      if (repoUrl || liveUrl) {
+        const milestonePatch = { ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
+        const saved = await base44.entities.CodeProject.update(activeProject.id, milestonePatch);
+        setProject((current) => current?.id === activeProject.id ? { ...current, ...saved, ...milestonePatch } : current);
+        if (liveUrl) { setPreviewUrl(liveUrl); setPreviewKey((v) => v + 1); }
+      }
       if (nextSetupState.turns >= 24) {
         setSetupInProgress(false);
         setError("Initial setup could not complete within its safe continuation limit. Your progress is saved; no successful deployment is being claimed.");
@@ -203,7 +209,7 @@ export default function Code() {
     const isHostingStatusTool = /(deployment|deploy|pages|site|project|build).*(get|list|status|fetch|inspect|describe)|(get|list|status|fetch|inspect|describe).*(deployment|deploy|pages|site|project|build)/i.test(toolName);
     const reportsFailure = /\b(failed|failure|error|cancelled|canceled)\b/i.test(resultText);
     const reportsSuccess = /\b(ready|success|successful|deployed|active|healthy)\b/i.test(resultText);
-    const hasDeploymentUrl = foundUrls.some((url) => /pages\.dev|netlify\.app/i.test(url)) || Boolean(targetProject.deployment_url);
+    const hasDeploymentUrl = foundUrls.some((url) => /pages\.dev|netlify\.app/i.test(url)) || Boolean(targetProject.deployment_url || setupState.liveConfirmed);
     const hostingStatusVerified = pending.connection_id === targetProject.hosting_connection_id && isHostingStatusTool && reportsSuccess && !reportsFailure;
     const nextSetupState = {
       ...setupState,
