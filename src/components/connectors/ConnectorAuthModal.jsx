@@ -79,16 +79,16 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
               </div>
             )}
 
-            {mode === "key" && authInfo?.setup_instructions && (
+            {mode === "key" && (authInfo?.setup_instructions || provider?.setup_instructions) && (
               <div className="rounded-lg border p-3 text-[12px] leading-relaxed" style={{
                 borderColor: "rgb(var(--hudby-accent-rgb) / 0.2)", background: "rgb(var(--hudby-accent-rgb) / 0.04)", color: "rgb(var(--hudby-text-rgb))",
               }}>
-                {authInfo.setup_instructions}
+                {authInfo?.setup_instructions || provider?.setup_instructions}
               </div>
             )}
 
-            {authInfo?.docs_url && (
-              <a href={authInfo.docs_url} target="_blank" rel="noopener noreferrer"
+            {(authInfo?.docs_url || provider?.docs_url) && (
+              <a href={authInfo?.docs_url || provider?.docs_url} target="_blank" rel="noopener noreferrer"
                 className="flex items-center gap-1.5 text-[12.5px] font-medium hover:underline" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
                 <ExternalLink size={13} /> View {provider?.name} documentation
               </a>
