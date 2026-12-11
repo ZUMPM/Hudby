@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Plus, RefreshCw, Pencil, Trash2, Plug, Loader2, AlertCircle, Check } from "lucide-react";
+import { Plus, RefreshCw, Pencil, Trash2, Plug, Loader2, AlertCircle, Check, ScanSearch } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 
 const EMPTY = { name: "", server_url: "", description: "", category: "Other", docs_url: "", setup_instructions: "", is_active: true };
@@ -13,6 +13,7 @@ export default function AdminMcpServers() {
   const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [inspectingId, setInspectingId] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -51,6 +52,23 @@ export default function AdminMcpServers() {
     } catch (e) {
       setError(e?.response?.data?.error || e?.message || "Unable to save MCP server.");
     } finally { setSaving(false); }
+  };
+
+  const inspect = async (server) => {
+    setInspectingId(server.id); setError(""); setNotice("");
+    try {
+      const result = await base44.functions.invoke("adminMcpRegistry", { action: "inspect", id: server.id });
+      const invocationError = Reflect.get(result || {}, "error");
+      if (invocationError) throw invocationError;
+      const data = result.data ?? result;
+      if (!data.success) throw new Error(data.error || "Unable to inspect MCP server.");
+      setNotice(data.inspection?.needs_auth
+        ? "Server requires authentication before its MCP details can be discovered."
+        : `MCP server inspected: ${data.inspection?.tools?.length || 0} tools discovered.`);
+      await load();
+    } catch (e) {
+      setError(e?.response?.data?.error || e?.message || "Unable to inspect MCP server.");
+    } finally { setInspectingId(null); }
   };
 
   const edit = (server) => {
@@ -141,8 +159,11 @@ export default function AdminMcpServers() {
                 <div className="flex flex-wrap items-center gap-2"><span className="hudby-text-bright text-sm font-semibold">{server.name}</span><span className="hudby-muted rounded-md hudby-surface-3 px-2 py-0.5 text-[10px]">{server.category}</span><span className={server.is_active ? "text-[10px] text-emerald-400" : "text-[10px] text-amber-400"}>{server.is_active ? "Visible" : "Hidden"}</span></div>
                 <p className="hudby-muted mt-1 truncate text-xs">{server.server_url}</p>
                 {server.description && <p className="hudby-muted mt-1 line-clamp-2 text-xs">{server.description}</p>}
+                {server.server_info?.name && <p className="hudby-muted mt-1 text-[11px]">MCP: {server.server_info.name}{server.server_info.version ? ` · v${server.server_info.version}` : ""}</p>}
+                {Array.isArray(server.discovered_tools) && server.discovered_tools.length > 0 && <p className="hudby-muted mt-1 text-[11px]">{server.discovered_tools.length} tools discovered</p>}
               </div>
               <div className="flex shrink-0 gap-2">
+                <button type="button" onClick={() => inspect(server)} disabled={inspectingId === server.id} className="hudby-glass-btn flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs disabled:opacity-50">{inspectingId === server.id ? <Loader2 size={12} className="animate-spin"/> : <ScanSearch size={12}/>}Inspect</button>
                 <button type="button" onClick={() => edit(server)} className="hudby-glass-btn flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs"><Pencil size={12}/>Edit</button>
                 <button type="button" onClick={() => remove(server)} disabled={deletingId === server.id} className="flex items-center gap-1.5 rounded-lg border border-red-500/30 px-3 py-2 text-xs text-red-400 disabled:opacity-50">{deletingId === server.id ? <Loader2 size={12} className="animate-spin"/> : <Trash2 size={12}/>}Delete</button>
               </div>
