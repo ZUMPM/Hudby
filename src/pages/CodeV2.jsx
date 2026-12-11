@@ -173,7 +173,9 @@ export default function Code() {
       const toolResultMessage = { role: "tool", text: resultText.slice(0, 8000), tool_call_id: pending.tool_call.id, tool_name: pending.tool_call.name, connector_id: pending.connection_id, connector_name: pending.provider_name, approval_status: "auto_approved_setup", timestamp: new Date().toISOString() };
       const savedHistory = [...messagesRef.current, toolResultMessage]; messagesRef.current = savedHistory; setMessages(savedHistory);
       await base44.entities.CodeProject.update(targetProject.id, { messages: savedHistory.slice(-80) }).catch(() => {});
-      const nextSetupState = { ...setupState, actions: (setupState.actions || 0) + 1, verificationToolExecuted: Boolean(setupState.verificationToolExecuted || (setupState.verificationRequested && pending.connection_id === targetProject.hosting_connection_id)) };
+      const verificationTool = /(deployment|deploy).*(get|list|status|fetch|inspect)|(get|list|status|fetch|inspect).*(deployment|deploy)/i.test(pending.tool_call.name || "");
+      const verificationSucceeded = /\b(ready|success|successful|deployed|active)\b/i.test(resultText);
+      const nextSetupState = { ...setupState, actions: (setupState.actions || 0) + 1, verificationToolExecuted: Boolean(setupState.verificationToolExecuted || (setupState.verificationRequested && pending.connection_id === targetProject.hosting_connection_id && verificationTool && verificationSucceeded)) };
       await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], autoApproveSetup ? targetProject : null, nextSetupState);
     } catch (e) {
       const msg = e?.response?.data?.error || e?.message || "MCP action failed.";
