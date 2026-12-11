@@ -18,8 +18,10 @@ function validateServerUrl(value) {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
     const url = new URL(value.trim());
-    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return null;
+    if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.hash) return null;
     if (url.hostname === "localhost" || url.hostname.endsWith(".localhost")) return null;
+    const sensitiveQueryKey = /^(?:access_token|api_key|apikey|authorization|client_secret|key|password|secret|token)$/i;
+    if ([...url.searchParams.keys()].some((key) => sensitiveQueryKey.test(key))) return null;
     return url.toString();
   } catch {
     return null;
