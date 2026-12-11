@@ -3,6 +3,7 @@ import { accountAccessErrorResponse, requireMfaForRequest } from '../../shared/m
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, getRepo, gh, commitFiles, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
 import { checkCloudflareToken, getAccountId, createPagesProject, createPagesDeployment, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
+import { checkNetlifyToken, createSite, createDeployKey, linkRepo } from './netlify.ts';
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile, implementAllFiles, implementLocalAllFiles } from './orchestrator.ts';
 import { getFileTree, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
@@ -18,6 +19,14 @@ import {
   isSafePublishableKey,
   isSafeSupabaseApiUrl,
   provisionProjectIntegration,
+}
+
+async function netlifyAuth(base44: any, userId: string) {
+  for (const conn of await userConnections(base44, userId, 'netlify')) {
+    const token = await tokenFor(base44, conn);
+    if (token && await checkNetlifyToken(token)) return { conn, token };
+  }
+  return { conn: null, token: null };
 } from './projectIntegrationProvisioning.ts';
 
 // Fetch a bot's compiled prompt + knowledge to append after the main code prompt.
@@ -402,6 +411,7 @@ export default async function(req) {
         const summarize = (c: any) => c ? { id: c.id, name: c.provider_name, tools: (c.tools || []).map((t: any) => t.name) } : null;
         const github = conns.find((c) => c.provider_id === 'github');
         const hasCloudflare = conns.some((c) => c.provider_id === 'cloudflare');
+        const netlify = conns.find((c) => c.provider_id === 'netlify');
         const cloudflare = hasCloudflare ? (await cloudflareAuth(base44, user.id)).conn : null;
         const connected_connectors = conns.filter((c) => c.provider_id !== 'netlify').map((c) => {
           const provider = getProviderById(c.provider_id);
@@ -419,6 +429,7 @@ export default async function(req) {
           connections: {
             github: summarize(github),
             cloudflare: summarize(cloudflare),
+            netlify: summarize(netlify),
             aws: summarize(conns.find((c) => c.provider_id === 'aws')),
           },
           connected_connectors,
