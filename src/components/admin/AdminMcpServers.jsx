@@ -38,9 +38,6 @@ export default function AdminMcpServers() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [inspectingId, setInspectingId] = useState(null);
-  const [serverSearch, setServerSearch] = useState("");
-  const [serverVisibility, setServerVisibility] = useState("all");
-  const [serverPage, setServerPage] = useState(1);
   const [connectorSearch, setConnectorSearch] = useState("");
   const [connectorCategory, setConnectorCategory] = useState("all");
   const [connectorType, setConnectorType] = useState("all");
