@@ -39,6 +39,7 @@ const reportsSuccessfulDeployment = (value) => {
 const SETUP_VERIFICATION_MARKER = "HUDBY_SETUP_VERIFIED: true";
 const withSetupCompletionContract = (messages) => {
   const contract = "INITIAL ENVIRONMENT SETUP COMPLETION CONTRACT: GitHub and hosting MCP actions may execute internally under the user’s existing approve-all permissions. Use the actual tool results. Do not claim completion until the repository exists, starter files are committed, automatic deployment from main is configured, and the hosting provider reports a successful production deployment with its live URL. Only after all those facts are confirmed by tool results, include this exact standalone line in your final response: " + SETUP_VERIFICATION_MARKER + ". Never emit it for partial, failed, or unverified setup.";
+  if (messages[0]?.role === "system" && String(messages[0].content || "").includes(SETUP_VERIFICATION_MARKER)) return messages;
   if (messages[0]?.role === "system") return [{ ...messages[0], content: String(messages[0].content || "") + "\n\n" + contract }, ...messages.slice(1)];
   return [{ role: "system", content: contract }, ...messages];
 };
