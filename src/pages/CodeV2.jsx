@@ -258,7 +258,7 @@ export default function Code() {
     // treat the mere presence of an "error" key as a failed deployment.
     const reportsFailure = /\b(?:status|state|result)\s*[:=]\s*["]?(?:failed|failure|error|cancelled|canceled)\b/i.test(resultText)
       || /\b(?:deployment|deploy|build)\s+(?:has\s+)?(?:failed|failure|was\s+cancelled|was\s+canceled)\b/i.test(resultText);
-    const reportsSuccess = /\b(ready|success(?:ful(?:ly)?)?|deployed|active|healthy)\b/i.test(resultText);
+    const reportsSuccess = /\b(ready|success(?:ful(?:ly)?)?|succeed(?:ed|s)?|deployed|active|healthy)\b/i.test(resultText);
     const hasDeploymentUrl = foundUrls.some((url) => /pages\.dev|netlify\.app/i.test(url)) || Boolean(targetProject.deployment_url || setupState.liveConfirmed);
     const hostingStatusVerified = pending.connection_id === targetProject.hosting_connection_id && isHostingStatusTool && reportsSuccess && !reportsFailure;
     const nextSetupState = {
