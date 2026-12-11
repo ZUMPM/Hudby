@@ -470,7 +470,7 @@ export default async function(req) {
         }
         const project = await loadProject();
         if (body.project_id && !project) return fail('Project not found', 404);
-        const modelKey = PARETO_CODE_MODEL;
+        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const history = (Array.isArray(body.history) ? body.history : [])
@@ -534,7 +534,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = PARETO_CODE_MODEL;
+        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
@@ -771,7 +771,7 @@ export default async function(req) {
             if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
             throw e;
           }
-          const modelKey = PARETO_CODE_MODEL;
+          const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
           const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
           const pendingConfig = {
             ...current,
@@ -880,7 +880,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = PARETO_CODE_MODEL;
+        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const planFiles = body.use_plan ? project.plan?.files : null;
         const isLocalWorkspace = !project.repo_full_name ||
@@ -948,7 +948,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = PARETO_CODE_MODEL;
+        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -975,7 +975,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = PARETO_CODE_MODEL;
+        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -1007,7 +1007,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = PARETO_CODE_MODEL;
+        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -1037,7 +1037,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = PARETO_CODE_MODEL;
+        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -1071,7 +1071,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = PARETO_CODE_MODEL;
+        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -1257,7 +1257,7 @@ export default async function(req) {
       // ─── Code mode (pure code, no deploy) ───
       case 'code_chat': {
         if (!body.prompt) return fail('Type a message first');
-        const modelKey = PARETO_CODE_MODEL;
+        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
