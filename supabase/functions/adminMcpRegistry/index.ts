@@ -303,7 +303,7 @@ async function discoverFaviconUrl(serverUrl: string) {
 }
 
 async function inspectMcpServer(serverUrl: string) {
-  const faviconUrl = await discoverFaviconUrl(serverUrl);
+  const faviconPromise = discoverFaviconUrl(serverUrl);
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "Accept": "application/json, text/event-stream",
@@ -322,7 +322,7 @@ async function inspectMcpServer(serverUrl: string) {
   });
   if (initResponse.status === 401 || initResponse.status === 403) {
     initResponse.body?.cancel().catch(() => {});
-    return { favicon_url: faviconUrl, needs_auth: true, server_info: {}, instructions: "", capabilities: {}, tools: [] };
+    return { favicon_url: await faviconPromise, needs_auth: true, server_info: {}, instructions: "", capabilities: {}, tools: [] };
   }
   if (!initResponse.ok) {
     initResponse.body?.cancel().catch(() => {});
@@ -365,7 +365,7 @@ async function inspectMcpServer(serverUrl: string) {
   } catch (error) { toolsError = error instanceof Error ? error.message.slice(0, 300) : "Tool discovery failed."; }
 
   return {
-    favicon_url: faviconUrl,
+    favicon_url: await faviconPromise,
     needs_auth: false,
     server_info: {
       name: String(result.serverInfo?.name || "").slice(0, 120),
