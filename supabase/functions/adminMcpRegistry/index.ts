@@ -1,6 +1,4 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
-import { accountAccessErrorResponse, requireMfaForRequest } from "../../../base44/shared/mfa.ts";
-
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -52,6 +50,79 @@ function cleanText(value, max, field, required = false) {
   return text;
 }
 
+function httpError(message, status) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+async function verifyActiveSessionAndMfa(authClient, service, userId, token) {
+  let claimsData;
+  let claimsError;
+  try {
+    const result = await authClient.auth.getClaims(token);
+    claimsData = result.data;
+    claimsError = result.error;
+  } catch {
+    throw httpError("Account security verification is temporarily unavailable.", 503);
+  }
+  const claims = claimsData?.claims;
+  if (claimsError || !claims?.sub || claims.sub !== userId) {
+    throw httpError("Unable to verify the current account session.", 401);
+  }
+
+  const email = typeof claims.email === "string" ? claims.email.trim() : "";
+  const phone = typeof claims.phone === "string" ? claims.phone.trim() : "";
+  const methods = Array.isArray(claims.amr)
+    ? claims.amr.map((entry) => entry && typeof entry === "object" ? entry.method : null)
+    : [];
+  const allowedMethods = new Set(["otp", "email/signup", "totp", "email_change"]);
+  const firstFactors = new Set(["otp", "email/signup", "email_change"]);
+  if (!email || phone || !methods.length || methods.some((method) => !allowedMethods.has(method)) ||
+      !methods.some((method) => firstFactors.has(method))) {
+    throw httpError("Sign in using your email one-time code to continue.", 403);
+  }
+
+  let liveUserData;
+  let liveUserError;
+  try {
+    const result = await service.auth.admin.getUserById(userId);
+    liveUserData = result.data;
+    liveUserError = result.error;
+  } catch {
+    throw httpError("Account status verification is temporarily unavailable.", 503);
+  }
+  if (liveUserError || !liveUserData?.user) {
+    throw httpError("Account status verification is temporarily unavailable.", 503);
+  }
+  if (liveUserData.user.app_metadata?.deleted === true) {
+    throw httpError("This account has been deleted.", 403);
+  }
+  if (liveUserData.user.app_metadata?.role === "banned") {
+    throw httpError("This account has been disabled.", 403);
+  }
+
+  let factorsData;
+  let factorsError;
+  try {
+    const result = await service.auth.admin.mfa.listFactors({ userId });
+    factorsData = result.data;
+    factorsError = result.error;
+  } catch {
+    throw httpError("Account security verification is temporarily unavailable.", 503);
+  }
+  if (factorsError || !Array.isArray(factorsData?.factors)) {
+    throw httpError("Account security verification is temporarily unavailable.", 503);
+  }
+  const hasVerifiedTotp = factorsData.factors.some(
+    (factor) => factor.factor_type === "totp" && factor.status === "verified",
+  );
+  if (hasVerifiedTotp && claims.aal !== "aal2") {
+    throw httpError("Complete your authenticator verification before continuing.", 403);
+  }
+  return liveUserData.user;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return response({ error: "Method not allowed." }, 405);
@@ -69,16 +140,9 @@ Deno.serve(async (req) => {
     const { data: authData, error: authError } = await authClient.auth.getUser(token);
     if (authError || !authData?.user) return response({ error: "Unauthorized." }, 401);
 
-    await requireMfaForRequest(authData.user.id, req);
-
     const service = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: liveUser, error: liveUserError } = await service.auth.admin.getUserById(authData.user.id);
-    if (liveUserError || !liveUser?.user) return response({ error: "Unable to verify account permissions." }, 503);
-    if (liveUser.user.app_metadata?.deleted === true || liveUser.user.app_metadata?.role === "banned") {
-      return response({ error: "This account is disabled." }, 403);
-    }
-
-    const isAdmin = liveUser.user.app_metadata?.role === "admin";
+    const liveUser = await verifyActiveSessionAndMfa(authClient, service, authData.user.id, token);
+    const isAdmin = liveUser.app_metadata?.role === "admin";
     const body = await req.json().catch(() => ({}));
     const action = typeof body.action === "string" ? body.action : "list";
     const table = service.from("admin_mcp_servers");
@@ -153,13 +217,8 @@ Deno.serve(async (req) => {
 
     return response({ error: "Unknown MCP registry action." }, 400);
   } catch (error) {
-    const accountError = accountAccessErrorResponse(error);
-    if (accountError) {
-      const headers = new Headers(accountError.headers);
-      for (const [key, value] of Object.entries(CORS)) headers.set(key, value);
-      return new Response(accountError.body, { status: accountError.status, headers });
-    }
-    const status = error && typeof error === "object" && "status" in error && error.status === 400 ? 400 : 500;
+    const status = error && typeof error === "object" && "status" in error &&
+      [400, 401, 403, 503].includes(error.status) ? error.status : 500;
     if (status === 500) console.error("[adminMcpRegistry] Request failed:", error);
     return response({ error: error instanceof Error ? error.message : "MCP registry request failed." }, status);
   }
