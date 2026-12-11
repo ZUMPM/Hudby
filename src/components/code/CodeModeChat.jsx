@@ -14,7 +14,7 @@ import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import ConnectorText from "@/components/hudby/ConnectorText";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
-import ResponseCodeBlock from "@/components/hudby/ResponseCodeBlock";
+import { ResponseCodeBlockFromMarkdown } from "@/components/hudby/ResponseCodeBlock";
 import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTrace";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
@@ -260,13 +260,8 @@ function ChatMessage({ message, onRetry }) {
         {message.thinking_status && <div className="mb-2"><LatticeLoader status={message.thinking_status} label="Code generated" elapsed={message.thinking_elapsed} pattern="sweep" grid={4} cellSize={3} fontSize={14} step={75} gap={1} glowColor="#220e43" /></div>}
         <ReactMarkdown
           components={{
-            pre: ({ children }) => <>{children}</>,
-            code: ({ className, children, ...props }) => {
-              const isBlock = Boolean(className) || String(children).includes("\n");
-              return isBlock
-                ? <ResponseCodeBlock code={String(children).replace(/\n$/, "")} language={className?.match(/language-([\w-]+)/)?.[1] || ""} />
-                : <code className={className} {...props}>{children}</code>;
-            },
+            pre: ({ children }) => <ResponseCodeBlockFromMarkdown>{children}</ResponseCodeBlockFromMarkdown>,
+
           }}
         >{responseContent.body}</ReactMarkdown>
         <SourcesTrace sources={responseContent.sources} />
