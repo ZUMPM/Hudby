@@ -59,7 +59,7 @@ export default function Code() {
       const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
       const liveConnections = await refreshConnections();
       const validIds = new Set((liveConnections?.connected_connectors || []).map((item) => item.id));
-      const connectorIds = [...new Set([...Array.from(activeConnectors).filter((id) => validIds.has(id)), liveConnections?.github?.id, liveConnections?.[p.hosting_provider || hosting]?.id].filter(Boolean))];
+      const connectorIds = [...new Set([...(isNew ? [] : Array.from(activeConnectors).filter((id) => validIds.has(id))), liveConnections?.github?.id, liveConnections?.[p.hosting_provider || hosting]?.id].filter(Boolean))];
       const apiMessages = apiHistory(p);
       const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body);
@@ -95,7 +95,7 @@ export default function Code() {
     const activeProject = setupProject || project;
     if (!activeProject) return;
     const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
-    const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...Array.from(activeConnectors), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
+    const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
     const { data } = await invokeCodeChat(body);
     if (data?.requires_approval) {
       const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message] };
@@ -116,6 +116,10 @@ export default function Code() {
   };
   const executeSetupTool = async (pending, targetProject, autoApproveSetup = true) => {
     if (!pending || !targetProject?.id) return;
+    const setupConnectionIds = new Set([targetProject.github_connection_id, targetProject.hosting_connection_id].filter(Boolean));
+    if (autoApproveSetup && !setupConnectionIds.has(pending.connection_id)) {
+      throw new Error("Automatic setup is limited to this project’s connected GitHub and hosting accounts.");
+    }
     try {
       const exec = await base44.functions.invoke("mcpManage", { action: "execute", connection_id: pending.connection_id, tool_name: pending.tool_call.name, arguments: pending.tool_call.arguments, approved: true });
       const raw = exec.data || exec; const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result);
