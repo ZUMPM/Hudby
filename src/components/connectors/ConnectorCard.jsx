@@ -58,6 +58,9 @@ export default function ConnectorCard(props) {
 
       <div className="mt-3 flex-1">
         <h3 className="hudby-text-bright text-[14px] font-semibold">{provider?.name || connection?.provider_name}</h3>
+        {provider?.managed && provider?.server_info?.name && (
+          <p className="hudby-muted mt-0.5 text-[10.5px]">{provider.server_info.name}{provider.server_info.version ? ` · v${provider.server_info.version}` : ""}</p>
+        )}
         <p className="hudby-muted mt-1 line-clamp-2 text-[12px] leading-relaxed">
           {tDesc(provider?.description || connection?.description) || t("connector.customMcp")}
         </p>
@@ -65,6 +68,7 @@ export default function ConnectorCard(props) {
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
         {provider?.category && <span className="hudby-muted rounded-md hudby-surface-3 px-1.5 py-0.5">{provider.category}</span>}
+        {provider?.managed && provider?.discovered_tools?.length > 0 && <span className="hudby-muted rounded-md hudby-surface-3 px-1.5 py-0.5">{provider.discovered_tools.length} tools</span>}
         {provider?.id && <AuthModeBadge audit={audit} />}
         {connection?.tools?.length > 0 && (
           <span className="hudby-muted flex items-center gap-1"><Plug size={10} /> {connection.tools.length} {t("connector.tools")}</span>
