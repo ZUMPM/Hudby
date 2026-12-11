@@ -3,7 +3,6 @@ import { accountAccessErrorResponse, requireMfaForRequest } from '../../shared/m
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, getRepo, gh, commitFiles, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
 import { checkCloudflareToken, getAccountId, createPagesProject, createPagesDeployment, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
-import { checkNetlifyToken, createSite, createDeployKey, linkRepo, listDeploys } from './netlify.ts';
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile, implementAllFiles, implementLocalAllFiles } from './orchestrator.ts';
 import { getFileTree, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
@@ -19,14 +18,6 @@ import {
   isSafePublishableKey,
   isSafeSupabaseApiUrl,
   provisionProjectIntegration,
-}
-
-async function netlifyAuth(base44: any, userId: string) {
-  for (const conn of await userConnections(base44, userId, 'netlify')) {
-    const token = await tokenFor(base44, conn);
-    if (token && await checkNetlifyToken(token)) return { conn, token };
-  }
-  return { conn: null, token: null };
 } from './projectIntegrationProvisioning.ts';
 
 // Fetch a bot's compiled prompt + knowledge to append after the main code prompt.
@@ -411,7 +402,6 @@ export default async function(req) {
         const summarize = (c: any) => c ? { id: c.id, name: c.provider_name, tools: (c.tools || []).map((t: any) => t.name) } : null;
         const github = conns.find((c) => c.provider_id === 'github');
         const hasCloudflare = conns.some((c) => c.provider_id === 'cloudflare');
-        const netlify = conns.find((c) => c.provider_id === 'netlify');
         const cloudflare = hasCloudflare ? (await cloudflareAuth(base44, user.id)).conn : null;
         const connected_connectors = conns.filter((c) => c.provider_id !== 'netlify').map((c) => {
           const provider = getProviderById(c.provider_id);
@@ -429,7 +419,6 @@ export default async function(req) {
           connections: {
             github: summarize(github),
             cloudflare: summarize(cloudflare),
-            netlify: summarize(netlify),
             aws: summarize(conns.find((c) => c.provider_id === 'aws')),
           },
           connected_connectors,
@@ -470,7 +459,7 @@ export default async function(req) {
         }
         const project = await loadProject();
         if (body.project_id && !project) return fail('Project not found', 404);
-        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
+        const modelKey = PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const history = (Array.isArray(body.history) ? body.history : [])
@@ -534,7 +523,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
+        const modelKey = PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
@@ -583,28 +572,9 @@ export default async function(req) {
         return Response.json({ repo_full_name: repo.full_name, repo_url: repo.html_url });
       }
 
-      // Link the project repository to the user's Netlify account for continuous deployment.
+      // Netlify hosting is retired. Preserve old project metadata but do not create new sites.
       case 'link_netlify': {
-        const project = await loadProject();
-        if (!project) return fail('Project not found', 404);
-        if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
-        const nfAuth = await netlifyAuth(base44, user.id);
-        if (!nfAuth.token) return fail('Netlify needs to be connected or reconnected.', 400, 'netlify_reconnect');
-        const { token: ghToken } = await githubAuth(base44, user.id);
-        if (!ghToken) return fail('Connect GitHub first.', 400, 'github_reconnect');
-        const config = project.integration_config && typeof project.integration_config === 'object' ? project.integration_config : {};
-        const target = config.__hosting_targets?.netlify || {};
-        if (target.linked && target.site_id && target.deployment_url) return Response.json({ site_name: target.site_name, site_url: target.deployment_url });
-        const repo = await getRepo(ghToken, project.repo_full_name);
-        const site = await createSite(nfAuth.token, project.repo_name || project.title, project.id);
-        const deployKey = await createDeployKey(nfAuth.token);
-        if (!deployKey?.public_key || !deployKey?.id) return fail('Netlify did not return a deploy key required to link GitHub.', 502);
-        await addDeployKey(ghToken, repo.full_name, deployKey.public_key);
-        await linkRepo(nfAuth.token, site.id, { repo, deployKeyId: deployKey.id, branch: project.branch || 'main', cmd: project.build_command || '', dir: project.output_dir || '' });
-        const siteUrl = site.ssl_url || site.url || ('https://' + site.name + '.netlify.app');
-        const nextConfig = { ...config, __hosting_targets: { ...(config.__hosting_targets || {}), netlify: { site_id: site.id, site_name: site.name, hosting_connection_id: nfAuth.conn.id, deployment_url: siteUrl, linked: true } } };
-        await updateProject(project.id, { site_id: site.id, site_name: site.name, hosting_connection_id: nfAuth.conn.id, deployment_url: siteUrl, netlify_linked: true, integration_config: nextConfig, error_message: '' });
-        return Response.json({ site_name: site.name, site_url: siteUrl });
+        return fail('Netlify hosting has been retired. Select Cloudflare Pages to migrate this project.', 410, 'hosting_provider_retired');
       }
 
       // Creates a Cloudflare Pages project linked to the GitHub repo via the Cloudflare GitHub app.
@@ -771,7 +741,7 @@ export default async function(req) {
             if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
             throw e;
           }
-          const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
+          const modelKey = PARETO_CODE_MODEL;
           const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
           const pendingConfig = {
             ...current,
@@ -880,7 +850,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
+        const modelKey = PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const planFiles = body.use_plan ? project.plan?.files : null;
         const isLocalWorkspace = !project.repo_full_name ||
@@ -948,7 +918,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
+        const modelKey = PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -975,7 +945,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
+        const modelKey = PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -1007,7 +977,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
+        const modelKey = PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -1037,7 +1007,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
+        const modelKey = PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -1071,7 +1041,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
+        const modelKey = PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -1229,35 +1199,13 @@ export default async function(req) {
           return Response.json({ status: 'building', state: stage });
         }
 
-        if (project.hosting_provider === 'netlify') {
-          if (!project.site_id) return fail('Netlify project not linked yet.');
-          const nfAuth = await netlifyAuth(base44, user.id);
-          if (!nfAuth.token) return fail('Netlify needs to be reconnected.', 400, 'netlify_reconnect');
-          const deploys = await listDeploys(nfAuth.token, project.site_id);
-          const matched = (deploys || []).find((d: any) => String(d.commit_ref || d.commit_id || '').toLowerCase() === String(sha).toLowerCase());
-          if (!matched) return Response.json({ status: 'waiting', reason: 'waiting_for_matching_commit' });
-          const state = String(matched.state || '').toLowerCase();
-          const url = matched.ssl_url || matched.deploy_ssl_url || matched.deploy_url || matched.url || project.deployment_url;
-          if (state === 'ready' && url) {
-            await updateProject(project.id, { status: 'deployed', deploy_status: 'published', deploy_id: matched.id, deployment_url: url, error_message: '' });
-            if (project.current_task_id) await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: 'completed', deploy_status: 'published', deploy_url: url });
-            return Response.json({ status: 'published', url });
-          }
-          if (state === 'error' || state === 'failed') {
-            const msg = 'The Netlify deployment failed. Check your Netlify dashboard build output, then ask HUDBY to repair the issue.';
-            await updateProject(project.id, { status: 'error', deploy_status: 'failed', deploy_id: matched.id, error_message: msg });
-            if (project.current_task_id) await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: 'error', deploy_status: 'failed', error: msg });
-            return Response.json({ status: 'failed', error: msg });
-          }
-          return Response.json({ status: 'building', state });
-        }
-        return fail('Unsupported hosting provider.', 409, 'hosting_provider_unsupported');
+        return fail('This project is marked as legacy Netlify hosting. Switch it to Cloudflare Pages before checking deployments.', 409, 'hosting_provider_retired');
       }
 
       // ─── Code mode (pure code, no deploy) ───
       case 'code_chat': {
         if (!body.prompt) return fail('Type a message first');
-        const modelKey = body.model === 'openrouter/auto' ? 'openrouter/auto' : PARETO_CODE_MODEL;
+        const modelKey = PARETO_CODE_MODEL;
         const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
@@ -1541,7 +1489,7 @@ export default async function(req) {
               'id', 'title', 'description', 'status', 'repo_name', 'repo_full_name',
               'repo_url', 'branch', 'deployment_url', 'framework', 'hosting_provider',
               'site_id', 'netlify_linked', 'deploy_status', 'last_commit_sha',
-              'current_task_id', 'created_by_id', 'mode', 'source_settings', 'updated_date', 'created_date',
+              'current_task_id', 'created_by_id', 'mode', 'updated_date', 'created_date',
             ],
           }
         );
