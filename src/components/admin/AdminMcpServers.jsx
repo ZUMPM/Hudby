@@ -18,7 +18,8 @@ export default function AdminMcpServers() {
     setLoading(true); setError("");
     try {
       const result = await base44.functions.invoke("adminMcpRegistry", { action: "list", include_inactive: true });
-      if (result?.error) throw result.error;
+      const invocationError = (result as any)?.error;
+      if (invocationError) throw invocationError;
       const data = result.data ?? result;
       setServers(Array.isArray(data.servers) ? data.servers : []);
     } catch (e) {
@@ -40,7 +41,8 @@ export default function AdminMcpServers() {
         ...(wasEditing ? { id: editingId } : {}),
         ...form,
       });
-      if (result?.error) throw result.error;
+      const invocationError = (result as any)?.error;
+      if (invocationError) throw invocationError;
       const data = result.data ?? result;
       if (!data.success) throw new Error(data.error || "Unable to save MCP server.");
       reset();
@@ -67,7 +69,8 @@ export default function AdminMcpServers() {
     setDeletingId(server.id); setError(""); setNotice("");
     try {
       const result = await base44.functions.invoke("adminMcpRegistry", { action: "delete", id: server.id });
-      if (result?.error) throw result.error;
+      const invocationError = (result as any)?.error;
+      if (invocationError) throw invocationError;
       const data = result.data ?? result;
       if (!data.success) throw new Error(data.error || "Unable to delete MCP server.");
       if (editingId === server.id) reset();
