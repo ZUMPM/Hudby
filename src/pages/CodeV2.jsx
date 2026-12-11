@@ -56,8 +56,11 @@ export default function Code() {
     if (busyRef.current) return; busyRef.current = true; setBusy(true); setPreviewLoading(true); setError("");
     try {
       const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
+      const liveConnections = await refreshConnections();
+      const validIds = new Set((liveConnections?.connected_connectors || []).map((item) => item.id));
+      const connectorIds = [...new Set([...Array.from(activeConnectors).filter((id) => validIds.has(id)), liveConnections?.github?.id, liveConnections?.[p.hosting_provider || hosting]?.id].filter(Boolean))];
       const apiMessages = apiHistory(p);
-      const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: Array.from(activeConnectors), model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
+      const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body);
       if (data?.requires_approval) {
         const approvalMsg = { role: "assistant", text: "", tool_calls: [{ id: data.tool_call.id, name: data.tool_call.name, arguments: data.tool_call.arguments }], connector_id: data.connection_id, connector_name: data.provider_name, approval_status: "pending", timestamp: new Date().toISOString() };
