@@ -25,6 +25,12 @@ async function invokeCodeChat(body, onStatus) {
 }
 
 const slug = (s) => String(s || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+const extractUrls = (value) => {
+  const text = String(value || "");
+  const markdownLinks = [...text.matchAll(/\\]\\((https?:\\/\\/[^)\\s]+)\\)/g)].map((match) => match[1]);
+  const plainLinks = [...text.matchAll(/https?:\\/\\/[^\\s<>"\\])]+/g)].map((match) => match[0]);
+  return [...new Set([...markdownLinks, ...plainLinks].map((url) => url.replace(/[\\\\`),.;!?]+$/g, "")).filter(Boolean))];
+};
 const setupPrompt = (name, provider) => "Please create a new GitHub repository named \"" + name + "\" in my connected GitHub account and connect that repository to my connected " + (provider === "cloudflare" ? "Cloudflare Pages" : "Netlify") + " account for automatic hosting and deployment whenever the GitHub main branch is updated. Use the connected GitHub and hosting MCP integrations to complete the setup without pausing for per-action user approval. This automatic authorization applies only to this initial environment setup; do not change or persist the user’s connector permission settings. Do not overwrite or delete existing repositories, sites, or data. If the requested repository already exists, stop and report the conflict rather than modifying it. Set up a simple, clean deployable website with a centered box that says \"Completed in the project\". Initialize the repository, configure the selected hosting provider to deploy from GitHub, publish the starter site, and verify the repository URL and live deployment URL. Do not use another provider or an unrelated repository. This is environment setup only; I will direct all future development in this chat.";
 
 export default function Code() {
@@ -84,7 +90,7 @@ export default function Code() {
         return;
       }
       append("assistant", reply);
-      const urls = reply.match(/https?:\/\/[^\s<>]+/g) || [];
+      const urls = extractUrls(reply);
       const repoUrl = urls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
       const liveUrl = urls.find((url) => /pages\.dev|netlify\.app/i.test(url));
       const repoFullName = repoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
@@ -111,7 +117,7 @@ export default function Code() {
         ),
         ...messagesRef.current.map((message) => String(message?.text || ""))
       ].join("\n");
-      const setupUrls = setupHistoryText.match(/https?:\/\/[^\s<>"]+/g) || [];
+      const setupUrls = extractUrls(setupHistoryText);
       const confirmedRepoUrl = activeProject.repo_url || setupUrls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
       const confirmedLiveUrl = activeProject.deployment_url || setupUrls.find((url) => /pages\.dev|netlify\.app/i.test(url));
       const confirmedRepoName = activeProject.repo_full_name || confirmedRepoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
@@ -166,7 +172,7 @@ export default function Code() {
     }
     const reply = String(data?.reply || "");
     const setupText = [...apiMessages.map((message) => typeof message?.content === "string" ? message.content : ""), reply].join("\n");
-    const urls = setupText.match(/https?:\/\/[^\s<>"]+/g) || [];
+    const urls = extractUrls(setupText);
     const repoUrl = urls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
     const liveUrl = urls.find((url) => /pages\.dev|netlify\.app/i.test(url));
     const repoFullName = repoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
@@ -234,7 +240,7 @@ export default function Code() {
 
     const raw = exec.data || exec;
     const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result ?? raw) || "The connector returned an empty result.";
-    const foundUrls = resultText.match(/https?:\/\/[^\s<>"]+/g) || [];
+    const foundUrls = extractUrls(resultText);
     const foundRepo = foundUrls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
     const foundLive = foundUrls.find((url) => /pages\.dev|netlify\.app/i.test(url));
     const foundName = foundRepo?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
@@ -255,7 +261,7 @@ export default function Code() {
     // treat the mere presence of an "error" key as a failed deployment.
     const reportsFailure = /\b(?:status|state|result)\s*[:=]\s*["]?(?:failed|failure|error|cancelled|canceled)\b/i.test(resultText)
       || /\b(?:deployment|deploy|build)\s+(?:has\s+)?(?:failed|failure|was\s+cancelled|was\s+canceled)\b/i.test(resultText);
-    const reportsSuccess = /\b(ready|success|successful|deployed|active|healthy)\b/i.test(resultText);
+    const reportsSuccess = /\b(ready|success(?:ful(?:ly)?)?|deployed|active|healthy)\b/i.test(resultText);
     const hasDeploymentUrl = foundUrls.some((url) => /pages\.dev|netlify\.app/i.test(url)) || Boolean(targetProject.deployment_url || setupState.liveConfirmed);
     const hostingStatusVerified = pending.connection_id === targetProject.hosting_connection_id && isHostingStatusTool && reportsSuccess && !reportsFailure;
     const nextSetupState = {
