@@ -572,9 +572,28 @@ export default async function(req) {
         return Response.json({ repo_full_name: repo.full_name, repo_url: repo.html_url });
       }
 
-      // Netlify hosting is retired. Preserve old project metadata but do not create new sites.
+      // Link the project repository to the user's Netlify account for continuous deployment.
       case 'link_netlify': {
-        return fail('Netlify hosting has been retired. Select Cloudflare Pages to migrate this project.', 410, 'hosting_provider_retired');
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
+        const nfAuth = await netlifyAuth(base44, user.id);
+        if (!nfAuth.token) return fail('Netlify needs to be connected or reconnected.', 400, 'netlify_reconnect');
+        const { token: ghToken } = await githubAuth(base44, user.id);
+        if (!ghToken) return fail('Connect GitHub first.', 400, 'github_reconnect');
+        const config = project.integration_config && typeof project.integration_config === 'object' ? project.integration_config : {};
+        const target = config.__hosting_targets?.netlify || {};
+        if (target.linked && target.site_id && target.deployment_url) return Response.json({ site_name: target.site_name, site_url: target.deployment_url });
+        const repo = await getRepo(ghToken, project.repo_full_name);
+        const site = await createSite(nfAuth.token, project.repo_name || project.title, project.id);
+        const deployKey = await createDeployKey(nfAuth.token);
+        if (!deployKey?.public_key || !deployKey?.id) return fail('Netlify did not return a deploy key required to link GitHub.', 502);
+        await addDeployKey(ghToken, repo.full_name, deployKey.public_key);
+        await linkRepo(nfAuth.token, site.id, { repo, deployKeyId: deployKey.id, branch: project.branch || 'main', cmd: project.build_command || '', dir: project.output_dir || '' });
+        const siteUrl = site.ssl_url || site.url || ('https://' + site.name + '.netlify.app');
+        const nextConfig = { ...config, __hosting_targets: { ...(config.__hosting_targets || {}), netlify: { site_id: site.id, site_name: site.name, hosting_connection_id: nfAuth.conn.id, deployment_url: siteUrl, linked: true } } };
+        await updateProject(project.id, { site_id: site.id, site_name: site.name, hosting_connection_id: nfAuth.conn.id, deployment_url: siteUrl, netlify_linked: true, integration_config: nextConfig, error_message: '' });
+        return Response.json({ site_name: site.name, site_url: siteUrl });
       }
 
       // Creates a Cloudflare Pages project linked to the GitHub repo via the Cloudflare GitHub app.
