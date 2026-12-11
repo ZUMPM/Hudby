@@ -1,10 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Plug } from "lucide-react";
 import Favicon from "./Favicon";
 import AuthModeBadge from "./AuthModeBadge";
 import ConnectorCardActions from "./ConnectorCardActions";
 import { useT, useCatalogDict } from "@/lib/i18n";
+
+function getBaseDomain(hostname = "") {
+  const host = String(hostname).toLowerCase().replace(/^www\./, "");
+  if (host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return host;
+  const parts = host.split(".").filter(Boolean);
+  if (parts.length <= 2) return host;
+  const compoundSuffixes = new Set(["co.uk", "org.uk", "ac.uk", "com.au", "net.au", "org.au", "co.nz", "com.br", "com.mx", "co.jp", "co.in", "com.sg", "com.tr", "com.cn", "com.hk", "com.tw", "com.my", "co.za"]);
+  const suffix = parts.slice(-2).join(".");
+  return parts.slice(compoundSuffixes.has(suffix) ? -3 : -2).join(".");
+}
 
 const STATUS_KEYS = {
   connected: "connector.connected",
@@ -29,9 +39,26 @@ export default function ConnectorCard(props) {
   const statusKey = connection ? STATUS_KEYS[connection.status] || STATUS_KEYS.pending : STATUS_KEYS.none;
   const statusTone = STATUS_TONES[connection?.status] || STATUS_TONES.none;
   const scopes = audit?.scopes || [];
-  const [managedFaviconFailed, setManagedFaviconFailed] = useState(false);
-  const managedFavicon = provider?.favicon_url || (provider?.domain ? `https://${provider.domain}/favicon.ico` : "");
-  const managedGoogleFavicon = provider?.domain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(provider.domain)}&sz=64` : "";
+  const [managedFaviconIndex, setManagedFaviconIndex] = useState(0);
+  const managedBaseDomain = getBaseDomain(provider?.domain || "");
+  const managedGoogleFavicon = managedBaseDomain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(managedBaseDomain)}&sz=64` : "";
+  const storedFavicon = (() => {
+    try {
+      const storedHost = new URL(provider?.favicon_url || "").hostname;
+      return storedHost && (storedHost === managedBaseDomain || storedHost === `www.${managedBaseDomain}`) ? provider.favicon_url : "";
+    } catch { return ""; }
+  })();
+  const managedFaviconSources = [...new Set([
+    storedFavicon,
+    managedGoogleFavicon,
+    managedBaseDomain ? `https://${managedBaseDomain}/favicon.ico` : "",
+    managedBaseDomain ? `https://${managedBaseDomain}/favicon.png` : "",
+    managedBaseDomain ? `https://${managedBaseDomain}/apple-touch-icon.png` : "",
+  ].filter(Boolean))];
+
+  useEffect(() => {
+    setManagedFaviconIndex(0);
+  }, [provider?.favicon_url, provider?.domain]);
 
   return (
     <motion.div
@@ -41,11 +68,16 @@ export default function ConnectorCard(props) {
     >
       <div className="flex items-start justify-between">
         {provider?.managed ? (
-          managedFavicon && !managedFaviconFailed ? (
-            <img src={managedFavicon} alt="" width={36} height={36} className="rounded-lg object-contain" onError={(event) => {
-              if (managedGoogleFavicon && event.currentTarget.src !== managedGoogleFavicon) event.currentTarget.src = managedGoogleFavicon;
-              else setManagedFaviconFailed(true);
-            }} />
+          managedFaviconSources[managedFaviconIndex] ? (
+            <img
+              src={managedFaviconSources[managedFaviconIndex]}
+              alt=""
+              width={36}
+              height={36}
+              className="h-9 w-9 rounded-lg object-contain"
+              loading="lazy"
+              onError={() => setManagedFaviconIndex((index) => index + 1)}
+            />
           ) : (
             <div className="flex h-9 w-9 items-center justify-center rounded-lg hudby-surface-3"><Plug size={18} className="hudby-muted"/></div>
           )

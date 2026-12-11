@@ -1,8 +1,33 @@
-import { useCallback, useEffect, useState } from "react";
-import { Plus, RefreshCw, Pencil, Trash2, Plug, Loader2, AlertCircle, Check, ScanSearch } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus, RefreshCw, Pencil, Trash2, Plug, Loader2, AlertCircle, Check, ScanSearch, Search, ChevronLeft, ChevronRight, Lock, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import { CATALOG } from "@/lib/connectorCatalog";
 
 const EMPTY = { name: "", server_url: "", description: "", category: "Other", docs_url: "", setup_instructions: "", is_active: true };
+const CONNECTOR_PAGE_SIZE = 25;
+
+function getBaseDomain(hostname = "") {
+  const host = String(hostname).toLowerCase().replace(/^www\./, "");
+  if (host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return host;
+  const parts = host.split(".").filter(Boolean);
+  if (parts.length <= 2) return host;
+  const compoundSuffixes = new Set(["co.uk", "org.uk", "ac.uk", "com.au", "net.au", "org.au", "co.nz", "com.br", "com.mx", "co.jp", "co.in", "com.sg", "com.tr", "com.cn", "com.hk", "com.tw", "com.my", "co.za"]);
+  const suffix = parts.slice(-2).join(".");
+  return parts.slice(compoundSuffixes.has(suffix) ? -3 : -2).join(".");
+}
+
+function Pager({ page, pages, onChange }) {
+  if (pages <= 1) return null;
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 border-t hudby-border pt-3">
+      <span className="hudby-muted text-xs">Page {page} of {pages}</span>
+      <div className="flex gap-2">
+        <button type="button" onClick={() => onChange(page - 1)} disabled={page <= 1} className="hudby-glass-btn flex items-center gap-1 rounded-lg px-3 py-2 text-xs disabled:opacity-40"><ChevronLeft size={13}/>Previous</button>
+        <button type="button" onClick={() => onChange(page + 1)} disabled={page >= pages} className="hudby-glass-btn flex items-center gap-1 rounded-lg px-3 py-2 text-xs disabled:opacity-40">Next<ChevronRight size={13}/></button>
+      </div>
+    </div>
+  );
+}
 
 export default function AdminMcpServers() {
   const [servers, setServers] = useState([]);
@@ -14,6 +39,10 @@ export default function AdminMcpServers() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [inspectingId, setInspectingId] = useState(null);
+  const [connectorSearch, setConnectorSearch] = useState("");
+  const [connectorCategory, setConnectorCategory] = useState("all");
+  const [connectorType, setConnectorType] = useState("all");
+  const [connectorPage, setConnectorPage] = useState(1);
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -29,6 +58,50 @@ export default function AdminMcpServers() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const allConnectors = useMemo(() => {
+    const builtIns = CATALOG.map((provider) => ({
+      ...provider,
+      rowId: `builtin:${provider.id}`,
+      connectorType: "built-in",
+      is_active: true,
+    }));
+    const custom = servers.map((server) => {
+      let hostname = "";
+      try { hostname = new URL(server.server_url).hostname; } catch {}
+      return {
+        ...server,
+        id: `managed_${server.id}`,
+        rowId: `mcp:${server.id}`,
+        name: server.name,
+        domain: getBaseDomain(hostname),
+        connectorType: "managed",
+        managedServer: server,
+      };
+    });
+    return [...builtIns, ...custom].sort((a, b) => a.name.localeCompare(b.name));
+  }, [servers]);
+
+  const connectorCategories = useMemo(() =>
+    [...new Set(allConnectors.map((item) => item.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+  [allConnectors]);
+
+  const filteredConnectors = useMemo(() => {
+    const q = connectorSearch.trim().toLowerCase();
+    return allConnectors.filter((item) => {
+      const searchValues = [item.name, item.id, item.domain, item.description, item.category, item.server_url, item.server_info?.name];
+      const matchesSearch = !q || searchValues.some((value) => String(value || "").toLowerCase().includes(q));
+      const matchesCategory = connectorCategory === "all" || item.category === connectorCategory;
+      const matchesType = connectorType === "all" ||
+        (connectorType === "built-in" && item.connectorType === "built-in") ||
+        (connectorType === "managed-visible" && item.connectorType === "managed" && item.is_active !== false) ||
+        (connectorType === "managed-hidden" && item.connectorType === "managed" && item.is_active === false);
+      return matchesSearch && matchesCategory && matchesType;
+    });
+  }, [allConnectors, connectorSearch, connectorCategory, connectorType]);
+
+  const connectorPages = Math.max(1, Math.ceil(filteredConnectors.length / CONNECTOR_PAGE_SIZE));
+  const visibleConnectors = filteredConnectors.slice((connectorPage - 1) * CONNECTOR_PAGE_SIZE, connectorPage * CONNECTOR_PAGE_SIZE);
 
   const updateField = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const reset = () => { setForm(EMPTY); setEditingId(null); setError(""); setNotice(""); };
@@ -100,6 +173,7 @@ export default function AdminMcpServers() {
   };
 
   const inputClass = "hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-3 py-2.5 text-[13px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb)/0.5)]";
+  const searchClass = "hudby-border hudby-surface-2 hudby-text min-w-0 flex-1 rounded-lg border py-2.5 pl-9 pr-3 text-xs focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb)/0.5)]";
 
   return (
     <div className="space-y-5">
@@ -147,29 +221,77 @@ export default function AdminMcpServers() {
       </section>
 
       <section className="hudby-surface hudby-border rounded-xl border p-4 md:p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <div><h2 className="hudby-text-bright font-semibold">Registered MCP servers</h2><p className="hudby-muted mt-1 text-xs">{servers.length} server{servers.length === 1 ? "" : "s"} registered</p></div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="hudby-text-bright font-semibold">All connectors</h2>
+            <p className="hudby-muted mt-1 text-xs">{allConnectors.length.toLocaleString()} total · {CATALOG.length.toLocaleString()} built-in · {servers.length.toLocaleString()} administrator-added MCP servers</p>
+          </div>
           <Plug size={18} className="hudby-muted"/>
         </div>
-        {loading ? <div className="hudby-muted flex items-center justify-center gap-2 py-8 text-sm"><Loader2 size={16} className="animate-spin"/>Loading MCP servers…</div>
-          : servers.length === 0 ? <p className="hudby-muted py-8 text-center text-sm">No administrator-managed MCP servers yet.</p>
+        <div className="mb-3 flex flex-col gap-2 lg:flex-row">
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search size={14} className="hudby-muted absolute left-3"/>
+            <input aria-label="Search all connectors" value={connectorSearch} onChange={(e) => { setConnectorSearch(e.target.value); setConnectorPage(1); }} placeholder="Search all connectors by name, domain, URL or category…" className={searchClass}/>
+          </div>
+          <select aria-label="Filter connector category" value={connectorCategory} onChange={(e) => { setConnectorCategory(e.target.value); setConnectorPage(1); }} className={inputClass + " lg:w-48"}>
+            <option value="all">All categories</option>{connectorCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+          </select>
+          <select aria-label="Filter connector type" value={connectorType} onChange={(e) => { setConnectorType(e.target.value); setConnectorPage(1); }} className={inputClass + " lg:w-52"}>
+            <option value="all">All connector types</option>
+            <option value="built-in">Built-in integrations</option>
+            <option value="managed-visible">Added MCPs · visible</option>
+            <option value="managed-hidden">Added MCPs · hidden</option>
+          </select>
+        </div>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <span className="hudby-muted text-[11px]">Showing {filteredConnectors.length ? ((connectorPage - 1) * CONNECTOR_PAGE_SIZE) + 1 : 0}–{Math.min(connectorPage * CONNECTOR_PAGE_SIZE, filteredConnectors.length)} of {filteredConnectors.length.toLocaleString()}</span>
+          <button type="button" onClick={load} disabled={loading} className="hudby-glass-btn flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11px] disabled:opacity-50"><RefreshCw size={12} className={loading ? "animate-spin" : ""}/>Refresh MCPs</button>
+        </div>
+        {loading ? <div className="hudby-muted flex items-center justify-center gap-2 py-8 text-sm"><Loader2 size={16} className="animate-spin"/>Loading connector inventory…</div>
+          : filteredConnectors.length === 0 ? <p className="hudby-muted py-8 text-center text-sm">No connectors match these filters.</p>
           : <div className="divide-y divide-[rgba(var(--hudby-border-rgb),.6)]">
-            {servers.map((server) => <div key={server.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2"><span className="hudby-text-bright text-sm font-semibold">{server.name}</span><span className="hudby-muted rounded-md hudby-surface-3 px-2 py-0.5 text-[10px]">{server.category}</span><span className={server.is_active ? "text-[10px] text-emerald-400" : "text-[10px] text-amber-400"}>{server.is_active ? "Visible" : "Hidden"}</span></div>
-                <p className="hudby-muted mt-1 truncate text-xs">{server.server_url}</p>
-                {server.description && <p className="hudby-muted mt-1 line-clamp-2 text-xs">{server.description}</p>}
-                {server.server_info?.name && <p className="hudby-muted mt-1 text-[11px]">MCP: {server.server_info.name}{server.server_info.version ? ` · v${server.server_info.version}` : ""}</p>}
-                {Array.isArray(server.discovered_tools) && server.discovered_tools.length > 0 && <p className="hudby-muted mt-1 line-clamp-2 text-[11px]" title={server.discovered_tools.map((tool) => tool.name).join(", ")}>{server.discovered_tools.length} tools: {server.discovered_tools.slice(0, 5).map((tool) => tool.name).join(", ")}{server.discovered_tools.length > 5 ? ", …" : ""}</p>}
-                {server.server_info?.instructions && <p className="hudby-muted mt-1 line-clamp-2 text-[11px]">{server.server_info.instructions}</p>}
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <button type="button" onClick={() => inspect(server)} disabled={inspectingId === server.id} className="hudby-glass-btn flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs disabled:opacity-50">{inspectingId === server.id ? <Loader2 size={12} className="animate-spin"/> : <ScanSearch size={12}/>}Inspect</button>
-                <button type="button" onClick={() => edit(server)} className="hudby-glass-btn flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs"><Pencil size={12}/>Edit</button>
-                <button type="button" onClick={() => remove(server)} disabled={deletingId === server.id} className="flex items-center gap-1.5 rounded-lg border border-red-500/30 px-3 py-2 text-xs text-red-400 disabled:opacity-50">{deletingId === server.id ? <Loader2 size={12} className="animate-spin"/> : <Trash2 size={12}/>}Delete</button>
-              </div>
-            </div>)}
+            {visibleConnectors.map((item) => {
+              const isBuiltIn = item.connectorType === "built-in";
+              const server = item.managedServer;
+              const baseDomain = item.domain ? getBaseDomain(item.domain) : "";
+              const storedIconHost = (() => { try { return new URL(server?.favicon_url || "").hostname; } catch { return ""; } })();
+              const favicon = storedIconHost && (storedIconHost === baseDomain || storedIconHost === `www.${baseDomain}`) ? server.favicon_url : (baseDomain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(baseDomain)}&sz=64` : "");
+              return <div key={item.rowId} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
+                <div className="hudby-surface-3 flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[11px] font-semibold hudby-muted">
+                  {favicon ? <img src={favicon} alt="" width="36" height="36" className="h-9 w-9 object-contain" loading="lazy" onError={(event) => {
+                    const fallback = baseDomain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(baseDomain)}&sz=64` : "";
+                    if (fallback && event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
+                    else event.currentTarget.style.display = "none";
+                  }}/> : <Plug size={16}/>}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="hudby-text-bright text-sm font-semibold">{item.name}</span>
+                    <span className="hudby-muted rounded-md hudby-surface-3 px-2 py-0.5 text-[10px]">{item.category || "Other"}</span>
+                    {isBuiltIn
+                      ? <span className="hudby-muted rounded-md hudby-surface-3 px-2 py-0.5 text-[10px]">Built-in</span>
+                      : <span className={server.is_active ? "text-[10px] text-emerald-400" : "text-[10px] text-amber-400"}>{server.is_active ? "Visible" : "Hidden"}</span>}
+                    {item.id === "github" && <span className="rounded-md border border-amber-500/25 bg-amber-500/5 px-2 py-0.5 text-[10px] text-amber-400">Protected integration</span>}
+                  </div>
+                  <p className="hudby-muted mt-1 truncate text-[11px]">{isBuiltIn ? (item.domain || item.id) : server.server_url}</p>
+                  {item.description && <p className="hudby-muted mt-1 line-clamp-2 text-xs">{item.description}</p>}
+                  {!isBuiltIn && server.server_info?.name && <p className="hudby-muted mt-1 text-[11px]">MCP: {server.server_info.name}{server.server_info.version ? ` · v${server.server_info.version}` : ""}</p>}
+                  {!isBuiltIn && Array.isArray(server.discovered_tools) && server.discovered_tools.length > 0 && <p className="hudby-muted mt-1 line-clamp-2 text-[11px]" title={server.discovered_tools.map((tool) => tool.name).join(", ")}>{server.discovered_tools.length} tools: {server.discovered_tools.slice(0, 5).map((tool) => tool.name).join(", ")}{server.discovered_tools.length > 5 ? ", …" : ""}</p>}
+                </div>
+                {isBuiltIn ? <>
+                  {item.docs_url && <a href={item.docs_url} target="_blank" rel="noreferrer" aria-label={`Open ${item.name} documentation`} className="hudby-muted rounded-md p-2 hover:hudby-text"><ExternalLink size={14}/></a>}
+                  <span className="hudby-muted flex shrink-0 items-center gap-1 text-[10px]"><Lock size={11}/>{item.id === "github" ? "Protected" : "Platform-managed"}</span>
+                </> : <div className="flex shrink-0 gap-2">
+                  <button type="button" onClick={() => inspect(server)} disabled={inspectingId === server.id} className="hudby-glass-btn flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs disabled:opacity-50">{inspectingId === server.id ? <Loader2 size={12} className="animate-spin"/> : <ScanSearch size={12}/>}Inspect</button>
+                  <button type="button" onClick={() => edit(server)} className="hudby-glass-btn flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs"><Pencil size={12}/>Edit</button>
+                  <button type="button" onClick={() => remove(server)} disabled={deletingId === server.id} className="flex items-center gap-1.5 rounded-lg border border-red-500/30 px-3 py-2 text-xs text-red-400 disabled:opacity-50">{deletingId === server.id ? <Loader2 size={12} className="animate-spin"/> : <Trash2 size={12}/>}Delete</button>
+                </div>}
+              </div>;
+            })}
           </div>}
+        <Pager page={connectorPage} pages={connectorPages} onChange={setConnectorPage}/>
+        {error && <div className="mt-3 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-400"><AlertCircle size={14}/>{error}</div>}
+        {notice && <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-emerald-400"><Check size={14}/>{notice}</div>}
       </section>
     </div>
   );
