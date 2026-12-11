@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { base44 } from "@/api/base44Client";
-import { codeBuilder, invokeCodeBuilder, orchestrate } from "@/lib/codePipeline";
+
 import CodeConnectButton from "@/components/code/CodeConnectButton";
 import CodeModeChat from "@/components/code/CodeModeChat";
 import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
@@ -18,11 +18,15 @@ export default function Code() {
   const [activeConnectors, setActiveConnectors] = useState(new Set()); const busyRef = useRef(false); const messagesRef = useRef([]);
   const requiredReady = Boolean(connections?.github && connections?.[hosting]);
   const refreshConnections = useCallback(async () => {
-    try { const r = await invokeCodeBuilder({ action: "get_state" }); const state = { ...(r.data?.connections || {}), connected_connectors: r.data?.connected_connectors || [] }; setConnections(state); return state; }
-    catch { setConnections({ connected_connectors: [] }); return null; }
-  }, []);
+    try {
+      const page = await base44.entities.ConnectorConnection.filter({ status: "connected" }, { limit: 100, fields: ["id", "provider_id", "provider_name", "favicon_url", "provider_url", "category", "tools"] });
+      const items = page.items || []; const state = { connected_connectors: items };
+      for (const provider of ["github", "cloudflare", "netlify"]) state[provider] = items.find((item) => item.provider_id === provider) || null;
+      setConnections(state); setActiveConnectors(new Set([state.github?.id, state[hosting]?.id].filter(Boolean))); return state;
+    } catch { setConnections({ connected_connectors: [] }); return null; }
+  }, [hosting]);
   const refreshProjects = useCallback(async () => {
-    try { const r = await invokeCodeBuilder({ action: "list_projects", mode: "all" }); const list = (r.data?.projects || []).filter((p) => p.source_settings?.__code_chat_v2 === true); setProjects(list); return list; } catch { setProjects([]); return []; }
+    try { const page = await base44.entities.CodeProject.filter({ mode: "builder" }, { sort: "-updated_date", limit: 200 }); const list = (page.items || []).filter((p) => p.source_settings?.__code_chat_v2 === true); setProjects(list); return list; } catch { setProjects([]); return []; }
   }, []);
   useEffect(() => { void refreshConnections(); void refreshProjects(); }, [refreshConnections, refreshProjects]);
   const append = (role, text, type) => { const next = [...messagesRef.current, { role, text: String(text || ""), type, timestamp: new Date().toISOString() }]; messagesRef.current = next; setMessages(next); if (project?.id) void base44.entities.CodeProject.update(project.id, { messages: next.slice(-80) }).catch(() => {}); };
