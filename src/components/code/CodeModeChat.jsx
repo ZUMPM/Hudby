@@ -19,7 +19,7 @@ import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTra
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
-export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, costTier = "low", onCostTierChange, webEnabled = true, onToggleWeb }) {
+export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, activityStatus, activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, costTier = "low", onCostTierChange, webEnabled = true, onToggleWeb }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
   const C = useChatPalette();
@@ -147,7 +147,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
                   aria-label="Code generation in progress"
                   title="This request cannot be cancelled after it has been submitted."
                 >
-                  <LatticeLoader status="working" label={t("code.writingCode")} pattern="sweep" grid={4} cellSize={3} fontSize={14} step={75} gap={1} glowColor="#220e43" />
+                  <LatticeLoader status="working" label={activityStatus || t("code.writingCode")} pattern="sweep" grid={4} cellSize={3} fontSize={14} step={75} gap={1} glowColor="#220e43" />
                 </div>
               </motion.div>
             )}
