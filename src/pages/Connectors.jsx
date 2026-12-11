@@ -420,7 +420,7 @@ export default function Connectors() {
     return {
       id: `managed_${server.id}`,
       name: server.name,
-      description: server.description || "",
+      description: server.description || server.server_info?.instructions || "",
       category: server.category || "Other",
       domain,
       mcp_url: server.server_url,
