@@ -37,6 +37,21 @@ with connection:
             """
         )
         cursor.execute(migration)
+        discovery_migration = Path(
+            "supabase/migrations/20261211112800_admin_mcp_registry_discovery_metadata.sql"
+        ).read_text()
+        cursor.execute(discovery_migration)
+
+        cursor.execute(
+            """
+            SELECT count(*)
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'admin_mcp_servers'
+              AND column_name IN ('favicon_url', 'server_info', 'discovered_tools', 'inspected_at')
+            """
+        )
+        assert cursor.fetchone()[0] == 4, "MCP discovery metadata columns must exist."
 
         cursor.execute(
             """
