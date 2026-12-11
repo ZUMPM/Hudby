@@ -22,7 +22,7 @@ export default function Code() {
     catch { setConnections({ connected_connectors: [] }); return null; }
   }, []);
   const refreshProjects = useCallback(async () => {
-    try { const r = await invokeCodeBuilder({ action: "list_projects", mode: "all" }); const list = r.data?.projects || []; setProjects(list); return list; } catch { setProjects([]); return []; }
+    try { const r = await invokeCodeBuilder({ action: "list_projects", mode: "all" }); const list = (r.data?.projects || []).filter((p) => p.source_settings?.__code_chat_v2 === true); setProjects(list); return list; } catch { setProjects([]); return []; }
   }, []);
   useEffect(() => { void refreshConnections(); void refreshProjects(); }, [refreshConnections, refreshProjects]);
   const append = (role, text, type) => { const next = [...messagesRef.current, { role, text: String(text || ""), type, timestamp: new Date().toISOString() }]; messagesRef.current = next; setMessages(next); if (project?.id) void base44.entities.CodeProject.update(project.id, { messages: next.slice(-80) }).catch(() => {}); };
@@ -41,7 +41,7 @@ export default function Code() {
   const start = async () => {
     const title = name.trim(), repoName = slug(title); if (!title || !repoName) return setError("Enter a valid project name."); if (!requiredReady) return setError("Connect GitHub and your selected host first."); if (projects.some((p) => slug(p.repo_name || p.title) === repoName)) return setError("A project with this repository name already exists.");
     setError(""); setBusy(true);
-    try { const prompt = setupPrompt(repoName, hosting); const created = await base44.entities.CodeProject.create({ title, description: prompt, mode: "builder", status: "planning", hosting_provider: hosting, repo_name: repoName, branch: "main", github_connection_id: connections.github.id || "", hosting_connection_id: connections[hosting].id || "", code_files: [], messages: [{ role: "user", text: prompt, timestamp: new Date().toISOString() }] }); setProject(created); messagesRef.current = created.messages; setMessages(created.messages); setName(""); setBusy(false); append("progress", "Setting up your GitHub repository and hosting environment…", "setup"); await run(created, prompt, true); }
+    try { const prompt = setupPrompt(repoName, hosting); const created = await base44.entities.CodeProject.create({ title, description: prompt, mode: "builder", status: "planning", hosting_provider: hosting, repo_name: repoName, branch: "main", github_connection_id: connections.github.id || "", hosting_connection_id: connections[hosting].id || "", source_settings: { __code_chat_v2: true }, code_files: [], messages: [{ role: "user", text: prompt, timestamp: new Date().toISOString() }] }); setProject(created); messagesRef.current = created.messages; setMessages(created.messages); setName(""); setBusy(false); append("progress", "Setting up your GitHub repository and hosting environment…", "setup"); await run(created, prompt, true); }
     catch (e) { setBusy(false); setError(e?.message || "Could not create the project."); }
   };
   const send = async () => { const prompt = input.trim(); if (!prompt || busy || !project) return; const state = connections || await refreshConnections(); if (!state?.github || !state?.[project.hosting_provider || hosting]) { append("error", "Reconnect GitHub and this project's hosting provider to continue. Your project is saved."); return; } setInput(""); append("user", prompt); await run(project, prompt, false); };
