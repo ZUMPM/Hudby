@@ -93,9 +93,10 @@ export default function Code() {
       setPendingApproval({ tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message] });
       await base44.entities.CodeProject.update(project.id, { messages: next.slice(-80) }).catch(() => {}); return;
     }
-    append("assistant", String(data?.reply || "Done."));
-    const saved = await base44.entities.CodeProject.update(project.id, { messages: messagesRef.current.slice(-80), status: "active" });
-    setProject((current) => current?.id === project.id ? { ...current, ...saved } : current); setPreviewKey((v) => v + 1);
+    const reply = String(data?.reply || "Done."); append("assistant", reply);
+    const urls = reply.match(/https?:\/\/[^\s<>]+/g) || []; const repoUrl = urls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url)); const liveUrl = urls.find((url) => /pages\.dev|netlify\.app/i.test(url)); const repoFullName = repoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
+    const patch = { messages: messagesRef.current.slice(-80), status: "active", ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) }; const saved = await base44.entities.CodeProject.update(project.id, patch);
+    setProject((current) => current?.id === project.id ? { ...current, ...saved, ...patch } : current); if (liveUrl) setPreviewUrl(liveUrl); setPreviewKey((v) => v + 1);
   };
   const approveTool = async (always = false) => {
     if (!pendingApproval || !project) return;
