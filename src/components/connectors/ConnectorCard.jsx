@@ -45,7 +45,7 @@ export default function ConnectorCard(props) {
   const storedFavicon = (() => {
     try {
       const storedHost = new URL(provider?.favicon_url || "").hostname;
-      return storedHost && getBaseDomain(storedHost) === managedBaseDomain ? provider.favicon_url : "";
+      return storedHost && (storedHost === managedBaseDomain || storedHost === `www.${managedBaseDomain}`) ? provider.favicon_url : "";
     } catch { return ""; }
   })();
   const managedFaviconSources = [...new Set([
