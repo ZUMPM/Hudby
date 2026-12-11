@@ -125,7 +125,7 @@ export default function Code() {
   const rename = async (p, title) => { const saved = await base44.entities.CodeProject.update(p.id, { title }); setProjects((v) => v.map((x) => x.id === p.id ? { ...x, ...saved, title } : x)); if (project?.id === p.id) setProject((v) => ({ ...v, title })); };
   const remove = async (p) => { await base44.entities.CodeProject.delete(p.id); setProjects((v) => v.filter((x) => x.id !== p.id)); if (project?.id === p.id) newProject(); };
   const toggleConnector = (id) => setActiveConnectors((v) => { const n = new Set(v); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const denyTool = async () => { if (!pendingApproval) return; const pending = pendingApproval; setPendingApproval(null); append("progress", "Tool action denied. The AI will continue without it.", "permission"); await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "The user denied this tool call. Continue without executing it." }]); };
+
   return <div className="hudby-code-page flex h-full min-h-0 flex-col overflow-hidden">
     <header className="hudby-code-toolbar hudby-border flex min-h-[52px] items-center gap-3 border-b px-3 py-2 sm:px-4">
       <CodeProjectsDropdown projects={projects} activeProject={project} onSelect={selectProject} onNew={newProject} loading={!connections} mode="builder" onRename={rename} onDelete={remove}/>
