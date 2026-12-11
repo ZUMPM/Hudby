@@ -235,8 +235,75 @@ async function readMcpJsonRpc(response: Response) {
   return JSON.parse(text);
 }
 
+async function readTextLimited(response: Response, maxBytes: number) {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let text = "";
+  try {
+    while (text.length < maxBytes) {
+      const { value, done } = await reader.read();
+      if (value) text += decoder.decode(value, { stream: true });
+      if (done) break;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  return text.slice(0, maxBytes);
+}
+
+async function discoverFaviconUrl(serverUrl: string) {
+  const origin = new URL(serverUrl).origin;
+  const fallback = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(new URL(serverUrl).hostname)}&sz=64`;
+  const candidates = new Set<string>([
+    new URL("/favicon.ico", origin).toString(),
+    new URL("/favicon.png", origin).toString(),
+    new URL("/apple-touch-icon.png", origin).toString(),
+  ]);
+
+  try {
+    const page = await safeMcpFetch(new URL("/", origin).toString(), {
+      method: "GET",
+      headers: { Accept: "text/html,application/xhtml+xml" },
+      signal: AbortSignal.timeout(5000),
+    });
+    const type = page.headers.get("content-type") || "";
+    if (page.ok && type.includes("text/html")) {
+      const html = await readTextLimited(page, 256 * 1024);
+      const tags = html.match(/<link\\b[^>]*>/gi) || [];
+      for (const tag of tags) {
+        const rel = /\\brel\\s*=\\s*["']([^"']+)["']/i.exec(tag)?.[1] || "";
+        if (!/(^|\\s)(icon|shortcut icon|apple-touch-icon|mask-icon)(\\s|$)/i.test(rel)) continue;
+        const href = /\\bhref\\s*=\\s*["']([^"']+)["']/i.exec(tag)?.[1];
+        if (!href) continue;
+        try {
+          const candidate = new URL(href, origin).toString();
+          if (candidate.startsWith("https://")) candidates.add(candidate);
+        } catch { /* ignore malformed icon links */ }
+      }
+    } else {
+      page.body?.cancel().catch(() => {});
+    }
+  } catch { /* MCP hosts often do not serve a website at their root */ }
+
+  for (const candidate of candidates) {
+    try {
+      const icon = await safeMcpFetch(candidate, {
+        method: "GET",
+        headers: { Accept: "image/*", Range: "bytes=0-0" },
+        signal: AbortSignal.timeout(4000),
+      });
+      const contentType = icon.headers.get("content-type") || "";
+      const valid = icon.ok && contentType.toLowerCase().startsWith("image/");
+      icon.body?.cancel().catch(() => {});
+      if (valid) return candidate;
+    } catch { /* try the next public icon candidate */ }
+  }
+  return fallback;
+}
+
 async function inspectMcpServer(serverUrl: string) {
-  const faviconUrl = new URL("/favicon.ico", serverUrl).toString();
+  const faviconUrl = await discoverFaviconUrl(serverUrl);
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "Accept": "application/json, text/event-stream",
@@ -254,7 +321,7 @@ async function inspectMcpServer(serverUrl: string) {
     signal: AbortSignal.timeout(12000),
   });
   if (initResponse.status === 401 || initResponse.status === 403) {
-    return { favicon_url: faviconUrl, needs_auth: true, server_info: {}, instructions: "", capabilities: {}, tools: [] };
+    initResponse.body?.cancel().catch(() => {});\n    return { favicon_url: faviconUrl, needs_auth: true, server_info: {}, instructions: "", capabilities: {}, tools: [] };
   }
   if (!initResponse.ok) {
     initResponse.body?.cancel().catch(() => {});
@@ -383,7 +450,7 @@ Deno.serve(async (req: Request) => {
         discovered_tools: Array<{ name: string; description: string }>;
         inspected_at: string;
       } = {
-        favicon_url: new URL("/favicon.ico", server_url).toString(),
+        favicon_url: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(new URL(server_url).hostname)}&sz=64`,
         server_info: {}, discovered_tools: [], inspected_at: new Date().toISOString(),
       };
       try {
