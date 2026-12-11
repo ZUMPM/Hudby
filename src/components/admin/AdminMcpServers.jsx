@@ -256,7 +256,8 @@ export default function AdminMcpServers() {
               const isBuiltIn = item.connectorType === "built-in";
               const server = item.managedServer;
               const baseDomain = item.domain ? getBaseDomain(item.domain) : "";
-              const favicon = server?.favicon_url || (baseDomain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(baseDomain)}&sz=64` : "");
+              const storedIconHost = (() => { try { return new URL(server?.favicon_url || "").hostname; } catch { return ""; } })();
+              const favicon = storedIconHost && (storedIconHost === baseDomain || storedIconHost === `www.${baseDomain}`) ? server.favicon_url : (baseDomain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(baseDomain)}&sz=64` : "");
               return <div key={item.rowId} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
                 <div className="hudby-surface-3 flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[11px] font-semibold hudby-muted">
                   {favicon ? <img src={favicon} alt="" width="36" height="36" className="h-9 w-9 object-contain" loading="lazy" onError={(event) => {
