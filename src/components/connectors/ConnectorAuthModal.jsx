@@ -8,7 +8,7 @@ const inputCls = "hudby-border hudby-surface-2 hudby-text hudby-mono w-full roun
 
 export default function ConnectorAuthModal({ provider, authInfo, onClose, onConnect, onSaveApp }) {
   const canRegisterApp = !!authInfo?.app_registration && !!authInfo?.is_admin;
-  const [mode, setMode] = useState(authInfo?.auth_type === "oauth_app" ? "app" : "key");
+  const [mode, setMode] = useState(authInfo?.auth_type === "oauth_app" && !provider?.managed ? "app" : "key");
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -29,7 +29,9 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
         if (!clientId.trim()) throw new Error("Client ID is required");
         await onSaveApp({ provider_id: provider?.id, client_id: clientId.trim(), client_secret: clientSecret.trim() });
       } else {
-        const params = { provider_id: provider?.id };
+        const params = provider?.managed
+          ? { provider_url: provider.mcp_url, display_name: provider.name, description: provider.description }
+          : { provider_id: provider?.id };
         if (needsUrl) {
           if (!serverUrl.trim()) throw new Error("MCP server URL is required");
           params.provider_url = serverUrl.trim();

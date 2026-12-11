@@ -80,3 +80,6 @@ verify_jwt = false
 
 [functions.cleanupVideoFiles]
 verify_jwt = false
+
+[functions.adminMcpRegistry]
+verify_jwt = true
