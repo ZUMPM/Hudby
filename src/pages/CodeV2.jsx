@@ -184,10 +184,10 @@ export default function Code() {
 
     const raw = exec.data || exec;
     const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result ?? raw) || "The connector returned an empty result.";
-    const foundUrls = resultText.match(/https?:\\/\\/[^\\s<>"]+/g) || [];
-    const foundRepo = foundUrls.find((url) => /github\\.com\\/[^/]+\\/[^/]+/i.test(url));
-    const foundLive = foundUrls.find((url) => /pages\\.dev|netlify\\.app/i.test(url));
-    const foundName = foundRepo?.replace(/^https?:\\/\\/github\\.com\\//i, "").replace(/\\.git$/i, "").split(/[?#]/)[0];
+    const foundUrls = resultText.match(/https?:\/\/[^\s<>"]+/g) || [];
+    const foundRepo = foundUrls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
+    const foundLive = foundUrls.find((url) => /pages\.dev|netlify\.app/i.test(url));
+    const foundName = foundRepo?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
     if (foundRepo || foundLive) {
       const patch = { ...(foundRepo ? { repo_url: foundRepo, repo_full_name: foundName } : {}), ...(foundLive ? { deployment_url: foundLive } : {}) };
       const saved = await base44.entities.CodeProject.update(targetProject.id, patch);
@@ -200,7 +200,7 @@ export default function Code() {
     setMessages(savedHistory);
     await base44.entities.CodeProject.update(targetProject.id, { messages: savedHistory.slice(-80) }).catch(() => {});
     const verificationTool = /(deployment|deploy).*(get|list|status|fetch|inspect)|(get|list|status|fetch|inspect).*(deployment|deploy)/i.test(pending.tool_call.name || "");
-    const verificationSucceeded = /\\b(ready|success|successful|deployed|active)\\b/i.test(resultText);
+    const verificationSucceeded = /\b(ready|success|successful|deployed|active)\b/i.test(resultText);
     const nextSetupState = { ...setupState, actions: (setupState.actions || 0) + 1, verificationToolExecuted: Boolean(setupState.verificationToolExecuted || (setupState.verificationRequested && pending.connection_id === targetProject.hosting_connection_id && verificationTool && verificationSucceeded)) };
     await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: resultText.slice(0, 8000) }], autoApproveSetup ? targetProject : null, nextSetupState);
   };
