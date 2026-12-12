@@ -839,3 +839,162 @@
  .voice-audio-scope .composer textarea.pr { min-height: 94px; }
  .voice-audio-scope .side .sec { padding: 12px 14px; }
 }
+
+
+/* Image Studio visual language — restrained surfaces, consistent spacing and a single prompt focus treatment.
+   Scoped to this studio only; generation controls and workflow behavior remain unchanged. */
+.voice-audio-scope .canvas {
+  min-width: 0;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: auto 0 0;
+  padding: 10px 10px 0;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .72);
+  background: rgb(var(--hudby-surface-2-rgb) / .58);
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .studio-prompt-toggle-row {
+  min-height: 20px;
+  margin: 0 0 5px;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .studio-prompt-toggle {
+  min-height: 22px;
+  padding: 0 9px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 9px;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer,
+.voice-audio-scope .stage .studio-prompt-wrap .composer {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  box-shadow: none;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer__body,
+.voice-audio-scope .stage .studio-prompt-wrap .composer__body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0;
+  overflow: visible;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .86);
+  border-radius: 15px;
+  background: rgb(var(--hudby-surface-rgb) / .82);
+  box-shadow: 0 5px 18px -15px rgb(0 0 0 / .42);
+  transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer__body:focus-within,
+.voice-audio-scope .stage .studio-prompt-wrap .composer__body:focus-within {
+  border-color: rgb(var(--hudby-accent-rgb) / .5);
+  box-shadow: 0 0 0 1px rgb(var(--hudby-accent-rgb) / .12), 0 7px 22px -17px rgb(0 0 0 / .5);
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer .cbox,
+.voice-audio-scope .stage .studio-prompt-wrap .composer .cbox {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer textarea.pr,
+.voice-audio-scope .stage .studio-prompt-wrap .composer textarea.pr {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 82px;
+  padding: 14px 16px 10px;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  line-height: 1.58;
+  resize: vertical;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer textarea.pr:focus,
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer textarea.pr:focus-visible,
+.voice-audio-scope .stage .studio-prompt-wrap .composer textarea.pr:focus,
+.voice-audio-scope .stage .studio-prompt-wrap .composer textarea.pr:focus-visible {
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer .slots,
+.voice-audio-scope .stage .studio-prompt-wrap .composer .slots {
+  gap: 7px;
+  padding: 2px 14px 10px;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer .crow,
+.voice-audio-scope .stage .studio-prompt-wrap .composer .crow {
+  min-height: 49px;
+  gap: 8px;
+  padding: 7px 12px 8px;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .58);
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer .gen,
+.voice-audio-scope .stage .studio-prompt-wrap .composer .gen {
+  min-height: 36px;
+  border-radius: 8px;
+  font-size: 10px;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer .pre,
+.voice-audio-scope .stage .studio-prompt-wrap .composer .pre {
+  gap: 5px;
+  padding: 6px 13px 8px;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer .pp,
+.voice-audio-scope .stage .studio-prompt-wrap .composer .pp {
+  min-height: 25px;
+  height: 25px;
+  padding: 0 8px;
+  font-size: 9px;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer :where(button,a,input,select,textarea):focus-visible,
+.voice-audio-scope .stage .studio-prompt-wrap .composer :where(button,a,input,select,textarea):focus-visible {
+  outline-offset: 2px;
+}
+.voice-audio-scope .canvas > .studio-prompt-wrap .composer textarea.pr:focus-visible,
+.voice-audio-scope .stage .studio-prompt-wrap .composer textarea.pr:focus-visible {
+  outline: none;
+}
+@media (max-width: 900px) {
+  .voice-audio-scope .canvas > .studio-prompt-wrap {
+    padding: 9px 9px 10px;
+  }
+  .voice-audio-scope .canvas > .studio-prompt-wrap .composer textarea.pr,
+  .voice-audio-scope .stage .studio-prompt-wrap .composer textarea.pr {
+    min-height: 74px;
+    padding: 12px 13px 9px;
+  }
+  .voice-audio-scope .canvas > .studio-prompt-wrap .composer .crow,
+  .voice-audio-scope .stage .studio-prompt-wrap .composer .crow {
+    gap: 7px;
+    padding: 7px 9px 8px;
+  }
+}
+@media (max-width: 560px) {
+  .voice-audio-scope .canvas > .studio-prompt-wrap {
+    padding-right: 7px;
+    padding-left: 7px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-audio-scope .canvas > .studio-prompt-wrap .composer__body,
+  .voice-audio-scope .stage .studio-prompt-wrap .composer__body {
+    transition: none;
+  }
+}
