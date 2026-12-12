@@ -46,10 +46,7 @@ const collectStructuredObjects = (value, output = [], depth = 0) => {
 };
 const matchesProjectResourceName = (candidate, expected) => {
   const name = slug(candidate);
-  return Boolean(name && expected && (name === expected || new RegExp("^" + expected.replace(/[.*+?^${}()|[\]\\]/g, "\\const extractUrls = (value) => (String(value || "").match(/https?:\/\/[^\s<>"\\]+/g) || [])
-  .map((url) => url.replace(/[\`),.;!?]+$/g, ""))
-  .filter(Boolean);
-") + "-\\d+$").test(name)));
+  return Boolean(name && expected && (name === expected || (name.startsWith(expected + "-") && /^\\d+$/.test(name.slice(expected.length + 1)))));
 };
 const extractSetupResources = (value, project) => {
   const expected = slug(project?.repo_name || project?.title);
