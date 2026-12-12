@@ -28,6 +28,68 @@ const slug = (s) => String(s || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, 
 const extractUrls = (value) => (String(value || "").match(/https?:\/\/[^\s<>"\\]+/g) || [])
   .map((url) => url.replace(/[\`),.;!?]+$/g, ""))
   .filter(Boolean);
+const collectStructuredObjects = (value, output = [], depth = 0) => {
+  if (depth > 6 || value == null) return output;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try { collectStructuredObjects(JSON.parse(trimmed), output, depth + 1); } catch {}
+    }
+    return output;
+  }
+  if (Array.isArray(value)) { value.forEach((item) => collectStructuredObjects(item, output, depth + 1)); return output; }
+  if (typeof value === "object") {
+    output.push(value);
+    Object.values(value).forEach((item) => collectStructuredObjects(item, output, depth + 1));
+  }
+  return output;
+};
+const matchesProjectResourceName = (candidate, expected) => {
+  const name = slug(candidate);
+  return Boolean(name && expected && (name === expected || (name.startsWith(expected + "-") && /^\d+$/.test(name.slice(expected.length + 1)))));
+};
+const extractSetupResources = (value, project) => {
+  const expected = slug(project?.repo_name || project?.title);
+  const objects = collectStructuredObjects(value);
+  const text = Array.isArray(value) ? value.map((item) => String(item || "")).join("\n") : String(value || "");
+  let repoUrl = "";
+  let repoFullName = "";
+  let repoName = "";
+  let liveUrl = "";
+  for (const url of extractUrls(text)) {
+    const repo = url.match(/^https?:\/\/(?:api\.)?github\.com\/(?:repos\/)?([^/]+)\/([^/?#]+)/i);
+    if (repo && matchesProjectResourceName(repo[2].replace(/\.git$/i, ""), expected)) {
+      repoName = repo[2].replace(/\.git$/i, "").replace(/[:.,;!?]+$/g, "");
+      repoFullName = repo[1] + "/" + repoName;
+      repoUrl = "https://github.com/" + repoFullName;
+    }
+    const host = url.match(/^https?:\/\/([^/]+)/i)?.[1]?.toLowerCase() || "";
+    const labels = host.split(".");
+    const resourceLabel = host.endsWith(".pages.dev") ? labels[labels.length - 3] : host.endsWith(".netlify.app") ? labels[0] : "";
+    if (resourceLabel && matchesProjectResourceName(resourceLabel, expected)) liveUrl = url;
+  }
+  for (const item of objects) {
+    const config = item?.source?.config || item?.config || {};
+    const candidateRepo = config.repo_name || item.repo_name;
+    if (candidateRepo && matchesProjectResourceName(candidateRepo, expected)) {
+      repoName = String(candidateRepo);
+      const owner = config.owner || item.owner?.login || item.owner;
+      if (owner && typeof owner === "string") {
+        repoFullName = owner + "/" + repoName;
+        repoUrl = "https://github.com/" + repoFullName;
+      }
+    }
+    const candidateSite = item.name || item.project_name || item.site_name;
+    const subdomain = item.subdomain || item.default_domain;
+    if (candidateSite && subdomain && matchesProjectResourceName(candidateSite, expected)) {
+      const domain = String(subdomain).replace(/^https?:\/\//i, "");
+      const labels = domain.toLowerCase().split(".");
+      const resourceLabel = domain.toLowerCase().endsWith(".pages.dev") ? labels[labels.length - 3] : domain.toLowerCase().endsWith(".netlify.app") ? labels[0] : "";
+      if (resourceLabel && matchesProjectResourceName(resourceLabel, expected)) liveUrl = "https://" + domain;
+    }
+  }
+  return { repoUrl, repoFullName, repoName, liveUrl };
+};
 const reportsSuccessfulDeployment = (value) => {
   const text = String(value || "");
   const failed = /\b(?:status|state|result)\s*[:=]\s*["]?(?:failed|failure|error|cancelled|canceled)\b/i.test(text)
@@ -43,7 +105,7 @@ const withSetupCompletionContract = (messages) => {
   if (messages[0]?.role === "system") return [{ ...messages[0], content: String(messages[0].content || "") + "\n\n" + contract }, ...messages.slice(1)];
   return [{ role: "system", content: contract }, ...messages];
 };
-const setupPrompt = (name, provider) => "Please create a new GitHub repository named \"" + name + "\" in my connected GitHub account and connect that repository to my connected " + (provider === "cloudflare" ? "Cloudflare Pages" : "Netlify") + " account for automatic hosting and deployment whenever the GitHub main branch is updated. Use the connected GitHub and hosting MCP integrations to complete the setup without pausing for per-action user approval. This automatic authorization applies only to this initial environment setup; do not change or persist the user’s connector permission settings. Do not overwrite or delete existing repositories, sites, or data. If the requested repository already exists, stop and report the conflict rather than modifying it. Set up a simple, clean deployable website with a centered box that says \"Completed in the project\". Initialize the repository, configure the selected hosting provider to deploy from GitHub, publish the starter site, and verify the repository URL and live deployment URL. Do not use another provider or an unrelated repository. This is environment setup only; I will direct all future development in this chat.";
+const setupPrompt = (name, provider) => "Please create a new GitHub repository named \"" + name + "\" in my connected GitHub account and connect that repository to my connected " + (provider === "cloudflare" ? "Cloudflare Pages" : "Netlify") + " account for automatic hosting and deployment whenever the GitHub main branch is updated. Use the connected GitHub and hosting MCP integrations to complete the setup without pausing for per-action user approval. Follow this order: first create the new repository with GitHub's create_repository tool; second commit the starter files to that exact repository on main with GitHub's push_files tool; third create a new Cloudflare Pages or Netlify project explicitly connected to that exact owner/repository and main branch; fourth trigger and verify its deployment. Do not begin hosting setup until the new repository has been created and its exact owner/repository name is confirmed. This automatic authorization applies only to this initial environment setup; do not change or persist the user’s connector permission settings. Do not overwrite or delete existing repositories, sites, or data. If the requested repository already exists, check the next numeric suffix (name-1, name-2, etc.) and create a new repository under the first available name without modifying any existing repository. Use the actual created name throughout setup. Never reuse an existing repository or hosting project just because it appears in an account listing. Set up a simple, clean deployable website with a centered box that says \"Completed in the project\". Initialize the repository, configure the selected hosting provider to deploy from GitHub, publish the starter site, and verify the repository URL and live deployment URL. Do not use another provider or an unrelated repository. This is environment setup only; I will direct all future development in this chat.";
 
 export default function Code() {
   const [connections, setConnections] = useState(null), [projects, setProjects] = useState([]);
@@ -52,7 +114,7 @@ export default function Code() {
   const [tier, setTier] = useState("low"), [previewUrl, setPreviewUrl] = useState(""), [previewLoading, setPreviewLoading] = useState(false), [error, setError] = useState("");
   const [activityStatus, setActivityStatus] = useState("");
   const setupCompletedRef = useRef(false);
-  const [activeConnectors, setActiveConnectors] = useState(new Set()); const [pendingApproval, setPendingApproval] = useState(null); const [webEnabled, setWebEnabled] = useState(true); const [previewKey, setPreviewKey] = useState(0); const busyRef = useRef(false); const messagesRef = useRef([]);
+  const [activeConnectors, setActiveConnectors] = useState(new Set()); const [pendingApproval, setPendingApproval] = useState(null); const [webEnabled, setWebEnabled] = useState(true); const [previewKey, setPreviewKey] = useState(0); const busyRef = useRef(false); const messagesRef = useRef([]); const projectIdRef = useRef(null); const startingRef = useRef(false); const selectionRef = useRef(0);
   const requiredReady = Boolean(connections?.github && connections?.[hosting]);
   const refreshConnections = useCallback(async () => {
     try {
@@ -63,14 +125,14 @@ export default function Code() {
     } catch { setConnections({ connected_connectors: [] }); return null; }
   }, [hosting]);
   const refreshProjects = useCallback(async () => {
-    try { const page = await base44.entities.CodeProject.filter({ mode: "builder" }, { sort: "-updated_date", limit: 200 }); const list = (page.items || []).filter((p) => p.source_settings?.__code_chat_v2 === true); setProjects(list); return list; } catch { setProjects([]); return []; }
+    try { const page = await base44.entities.CodeProject.filter({ mode: "builder" }, { sort: "-updated_date", limit: 200 }); const list = (page.items || []).filter((p) => p.source_settings?.__code_chat_v2 === true).map((p) => { const resources = extractSetupResources([p.repo_url, p.repo_full_name ? (/^https?:\/\//i.test(p.repo_full_name) ? p.repo_full_name : "https://github.com/" + p.repo_full_name) : "", p.deployment_url], p); return { ...p, repo_url: resources.repoUrl || "", repo_full_name: resources.repoFullName || "", deployment_url: resources.liveUrl || "" }; }); setProjects(list); return list; } catch { setProjects([]); return []; }
   }, []);
   useEffect(() => { void refreshConnections(); void refreshProjects(); }, [refreshConnections, refreshProjects]);
-  const append = (role, text, type, targetProjectId = project?.id) => { const next = [...messagesRef.current, { role, text: String(text || ""), type, timestamp: new Date().toISOString() }]; messagesRef.current = next; setMessages(next); if (targetProjectId) void base44.entities.CodeProject.update(targetProjectId, { messages: next.slice(-80) }).catch(() => {}); };
-  const selectProject = async (p) => { if (busyRef.current || !p?.id) return; try { const full = await base44.entities.CodeProject.get(p.id); setProject(full); const saved = full.messages || []; messagesRef.current = saved; setMessages(saved); setPreviewUrl(full.deployment_url || ""); setHosting(full.hosting_provider || "cloudflare"); setActiveConnectors((current) => new Set([...current, connections?.github?.id, connections?.[full.hosting_provider || "cloudflare"]?.id].filter(Boolean))); setError(""); } catch (e) { setError(e?.message || "Could not load this project."); } };
-  const newProject = () => { if (busyRef.current) return; setupCompletedRef.current = false; setPendingApproval(null); setProject(null); setMessages([]); messagesRef.current = []; setPreviewUrl(""); setInput(""); setName(""); setError(""); };
+  const append = (role, text, type, targetProjectId = projectIdRef.current) => { const next = [...messagesRef.current, { role, text: String(text || ""), type, timestamp: new Date().toISOString() }]; messagesRef.current = next; setMessages(next); if (targetProjectId) void base44.entities.CodeProject.update(targetProjectId, { messages: next.slice(-80) }).catch(() => {}); };
+  const selectProject = async (p) => { if (busyRef.current || startingRef.current || !p?.id) return; const selection = ++selectionRef.current; try { const full = await base44.entities.CodeProject.get(p.id); if (selection !== selectionRef.current) return; const resources = extractSetupResources([full.repo_url, full.repo_full_name ? (/^https?:\/\//i.test(full.repo_full_name) ? full.repo_full_name : "https://github.com/" + full.repo_full_name) : "", full.deployment_url], full); const safeProject = { ...full, repo_url: resources.repoUrl || "", repo_full_name: resources.repoFullName || "", deployment_url: resources.liveUrl || "" }; projectIdRef.current = full.id; setProject(safeProject); setProjects((current) => current.map((item) => item.id === full.id ? { ...item, ...safeProject } : item)); const saved = full.messages || []; messagesRef.current = saved; setMessages(saved); setPreviewUrl(safeProject.deployment_url); setHosting(full.hosting_provider || "cloudflare"); setActiveConnectors((current) => new Set([...current, connections?.github?.id, connections?.[full.hosting_provider || "cloudflare"]?.id].filter(Boolean))); setError(""); } catch (e) { if (selection === selectionRef.current) setError(e?.message || "Could not load this project."); } };
+  const newProject = () => { if (busyRef.current || startingRef.current) return; selectionRef.current += 1; projectIdRef.current = null; setupCompletedRef.current = false; setPendingApproval(null); setProject(null); setMessages([]); messagesRef.current = []; setPreviewUrl(""); setPreviewKey((value) => value + 1); setInput(""); setName(""); setError(""); setSetupInProgress(false); setActivityStatus(""); setPreviewLoading(false); setTier("low"); };
   const apiHistory = (p) => [
-    { role: "system", content: "You are HUDBY Code, an autonomous software engineer working in the user's connected GitHub repository and selected hosting account. Treat each user request as an end-to-end objective, not a request for a plan or a single isolated action. Make reasonable technical and design decisions yourself when the request is clear. Inspect the existing repository and relevant files before editing; preserve working behavior and make the smallest complete change. Break substantial work into internal steps, then execute those steps in sequence without asking the user to say continue, retry, or proceed after each phase. Use the connected MCP tools to inspect, create or update files, commit changes, configure hosting when needed, and verify the result. After every tool result, evaluate what remains and immediately take the next required step. If a tool fails, read the exact error, inspect current state before retrying, correct the arguments or approach, and make a bounded safe retry; never repeat a potentially non-idempotent create or publish action without checking whether it already succeeded. Do not abandon the task after one failed call when a safe recovery path exists. Ask the user only when an important requirement is ambiguous, an action is destructive or outside the connected project, or the real connector approval flow requires a decision. Honor MCP approval and denial; never bypass or silently broaden permissions. Do not ask for permission to continue routine work after an approved action. Keep progress updates concise and factual. Before finishing, verify changed files/commit state and, when a deployment is requested or expected, verify the hosting provider's deployment status and obtain its live URL. A successful production deployment reported by the hosting API is sufficient setup verification; do not repeatedly fetch the public page from the execution sandbox. A sandbox HTTP 403 or network restriction is not a deployment failure and must not trigger more setup turns. Distinguish deployment verification from browser rendering verification and clearly state any limitation once. Never claim success based on your own narrative. Project: " + p.title + ". Hosting: " + (p.hosting_provider || hosting) + ". GitHub repository: " + (p.repo_full_name || "not yet created") + ". Repository URL: " + (p.repo_url || "not yet known") + ". Live website: " + (p.deployment_url || previewUrl || "not yet deployed") + ". Use this project's repo and selected hosting only. If an integration is disconnected, ask the user to reconnect." },
+    { role: "system", content: "You are HUDBY Code, an autonomous software engineer working in the user's connected GitHub repository and selected hosting account. Treat each user request as an end-to-end objective, not a request for a plan or a single isolated action. Make reasonable technical and design decisions yourself when the request is clear. Inspect the existing repository and relevant files before editing; preserve working behavior and make the smallest complete change. Break substantial work into internal steps, then execute those steps in sequence without asking the user to say continue, retry, or proceed after each phase. Use the connected MCP tools to inspect, create or update files, commit changes, configure hosting when needed, and verify the result. After every tool result, evaluate what remains and immediately take the next required step. If a tool fails, read the exact error, inspect current state before retrying, correct the arguments or approach, and make a bounded safe retry; never repeat a potentially non-idempotent create or publish action without checking whether it already succeeded. Do not abandon the task after one failed call when a safe recovery path exists. Ask the user only when an important requirement is ambiguous, an action is destructive or outside the connected project, or the real connector approval flow requires a decision. Honor MCP approval and denial; never bypass or silently broaden permissions. Do not ask for permission to continue routine work after an approved action. Keep progress updates concise and factual. Before finishing, verify changed files/commit state and, when a deployment is requested or expected, verify the hosting provider's deployment status and obtain its live URL. A successful production deployment reported by the hosting API is sufficient setup verification; do not repeatedly fetch the public page from the execution sandbox. A sandbox HTTP 403 or network restriction is not a deployment failure and must not trigger more setup turns. Distinguish deployment verification from browser rendering verification and clearly state any limitation once. Never claim success based on your own narrative. Project: " + p.title + ". Hosting: " + (p.hosting_provider || hosting) + ". GitHub repository: " + (p.repo_full_name || "not yet created") + ". Repository URL: " + (p.repo_url || "not yet known") + ". Live website: " + (p.deployment_url || previewUrl || "not yet deployed") + ". Use this project's repo and selected hosting only. Never copy a repository, branch, hosting project, deployment URL, project ID, or configuration from another project or from a generic account listing. Accept resource IDs and URLs only when the returned resource name matches this project's repo_name (or the numeric suffix explicitly selected for this setup). If an integration is disconnected, ask the user to reconnect." },
     ...messagesRef.current.slice(-30).filter((m) => ["user", "assistant", "tool"].includes(m.role)).map((m) => m.role === "tool" ? { role: "tool", tool_call_id: m.tool_call_id, content: String(m.text || "") } : m.tool_calls?.length ? { role: "assistant", content: m.text || null, tool_calls: m.tool_calls.map((tc) => ({ id: tc.id, type: "function", function: { name: tc.name, arguments: JSON.stringify(tc.arguments) } })) } : { role: m.role, content: String(m.text || "") })
   ];
   const run = async (p, prompt, isNew) => {
@@ -81,10 +143,13 @@ export default function Code() {
       const validIds = new Set((liveConnections?.connected_connectors || []).map((item) => item.id));
       const connectorIds = [...new Set([...(isNew ? [] : Array.from(activeConnectors).filter((id) => validIds.has(id))), liveConnections?.github?.id, liveConnections?.[p.hosting_provider || hosting]?.id].filter(Boolean))];
       const apiMessages = isNew ? withSetupCompletionContract(apiHistory(p)) : apiHistory(p);
-      const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
+      if (tier === "plan" && !isNew) {
+        apiMessages[0] = { ...apiMessages[0], content: "You are HUDBY Code Plan. Analyze the user's project, architecture, requirements, trade-offs, and next steps conversationally. This is read-only planning: do not call tools, do not access connectors, do not create or modify files, repositories, branches, deployments, or project settings. Give practical recommendations and explain reasoning clearly.\\n\\n" + String(apiMessages[0]?.content || "") };
+      }
+      const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: tier === "plan" ? [] : connectorIds, model_supports_tools: tier !== "plan", web_tools_enabled: webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body, setActivityStatus);
       if (data?.requires_approval) {
-        const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false } };
+        const pending = { project_id: p.id, tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false } };
         if (isNew) {
           // Start Project explicitly authorizes the initial GitHub/hosting setup actions.
           // This is a one-time execution approval; saved connector permissions are untouched.
@@ -102,17 +167,18 @@ export default function Code() {
         await continueChat([...apiMessages, { role: "assistant", content: reply }, { role: "user", content: "That was a progress update, not completion. Continue the initial setup immediately. Execute the next required GitHub or selected hosting MCP action now. Do not stop to describe the next step. Continue until the starter files are committed, hosting is configured, the site is deployed, and the deployment is verified." }], p, { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false });
         return;
       }
-      append("assistant", reply);
-      const urls = extractUrls(reply);
-      const repoUrl = urls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
-      const liveUrl = urls.find((url) => /pages\.dev|netlify\.app/i.test(url));
-      const repoFullName = repoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
-      const patch = { messages: messagesRef.current.slice(-80), status: "active", ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
+      append("assistant", reply, undefined, p.id);
+      const resources = isNew ? extractSetupResources(reply, p) : {};
+      const repoUrl = resources.repoUrl || "";
+      const liveUrl = resources.liveUrl || "";
+      const repoFullName = resources.repoFullName || "";
+      const repoName = resources.repoName || "";
+      const patch = { messages: messagesRef.current.slice(-80), status: "active", ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName, ...(repoName ? { repo_name: repoName } : {}) } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
       const saved = await base44.entities.CodeProject.update(p.id, patch);
       setProject((current) => current?.id === p.id ? { ...current, ...saved, ...patch } : current);
       if (liveUrl) setPreviewUrl(liveUrl);
       setPreviewKey((v) => v + 1); await refreshProjects();
-    } catch (e) { if (isNew) setSetupInProgress(false); const msg = e?.response?.data?.error || e?.message || "The chat request failed. Your project remains saved."; setError(msg); append("error", msg, e?.code); }
+    } catch (e) { if (isNew) setSetupInProgress(false); const msg = e?.response?.data?.error || e?.message || "The chat request failed. Your project remains saved."; setError(msg); append("error", msg, e?.code, p.id); }
     finally { busyRef.current = false; setBusy(false); setPreviewLoading(false); setActivityStatus(""); }
   };
   const continueChat = async (apiMessages, setupProject = null, setupState = { turns: 0, verificationRequested: false }) => {
@@ -131,10 +197,10 @@ export default function Code() {
         ),
         ...messagesRef.current.map((message) => String(message?.text || ""))
       ].join("\n");
-      const setupUrls = extractUrls(setupHistoryText);
-      const confirmedRepoUrl = activeProject.repo_url || setupUrls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
-      const confirmedLiveUrl = activeProject.deployment_url || setupUrls.find((url) => /pages\.dev|netlify\.app/i.test(url));
-      const confirmedRepoName = activeProject.repo_full_name || confirmedRepoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
+      const setupResources = extractSetupResources([setupHistoryText, activeProject.repo_url, activeProject.deployment_url], activeProject);
+      const confirmedRepoUrl = setupResources.repoUrl;
+      const confirmedLiveUrl = setupResources.liveUrl;
+      const confirmedRepoName = setupResources.repoFullName;
       const repoReady = Boolean(nextSetupState.repoConfirmed || confirmedRepoUrl || confirmedRepoName);
       const liveReady = Boolean(nextSetupState.liveConfirmed || nextSetupState.deploymentUrlConfirmed || confirmedLiveUrl);
       const assistantConfirmedSetup = [...(Array.isArray(apiMessages) ? apiMessages : []), ...messagesRef.current].some((message) => message?.role === "assistant" && /\bHUDBY_SETUP_VERIFIED:\s*true\b/.test(String(message?.content || message?.text || "")));
@@ -158,12 +224,12 @@ export default function Code() {
         const completionPatch = {
           messages: completedMessages.slice(-80),
           status: "active",
-          ...(confirmedRepoUrl ? { repo_url: confirmedRepoUrl } : {}),
-          ...(confirmedRepoName ? { repo_full_name: confirmedRepoName } : {}),
+          ...(confirmedRepoUrl ? { repo_url: confirmedRepoUrl, repo_full_name: confirmedRepoName, ...(setupResources.repoName ? { repo_name: setupResources.repoName } : {}) } : {}),
           ...(confirmedLiveUrl ? { deployment_url: confirmedLiveUrl } : {})
         };
         const saved = await base44.entities.CodeProject.update(activeProject.id, completionPatch);
         setProject((current) => current?.id === activeProject.id ? { ...current, ...saved, ...completionPatch } : current);
+        await refreshProjects();
         return;
       }
     }
@@ -173,10 +239,10 @@ export default function Code() {
       append("error", "Setup paused at its safety limit. Review the latest progress and retry after checking the connected GitHub and hosting accounts.", "setup_incomplete", setupProject.id);
       return;
     }
-    const body = { chat_surface: "chat", messages: setupProject ? withSetupCompletionContract(apiMessages) : apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
+    const body = { chat_surface: "chat", messages: setupProject ? withSetupCompletionContract(apiMessages) : apiMessages, model, cost_tier: "low", active_connectors: tier === "plan" ? [] : [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: tier !== "plan", web_tools_enabled: webEnabled, image_generation_enabled: false };
     const { data } = await invokeCodeChat(body, setActivityStatus);
     if (data?.requires_approval) {
-      const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: nextSetupState };
+      const pending = { project_id: activeProject.id, tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: nextSetupState };
       if (setupProject) {
         await executeSetupTool(pending, setupProject);
         return;
@@ -188,17 +254,18 @@ export default function Code() {
     }
     const reply = String(data?.reply || "");
     const setupText = [...apiMessages.map((message) => typeof message?.content === "string" ? message.content : ""), reply].join("\n");
-    const urls = extractUrls(setupText);
-    const repoUrl = urls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
-    const liveUrl = urls.find((url) => /pages\.dev|netlify\.app/i.test(url));
-    const repoFullName = repoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
+    const setupResources = setupProject ? extractSetupResources([setupText, activeProject.repo_url, activeProject.deployment_url], activeProject) : {};
+    const repoUrl = setupResources.repoUrl || "";
+    const liveUrl = setupResources.liveUrl || "";
+    const repoFullName = setupResources.repoFullName || "";
+    const repoName = setupResources.repoName || "";
     if (setupProject) {
-      const hasRepo = Boolean(repoUrl || activeProject.repo_url || activeProject.repo_full_name || nextSetupState.repoConfirmed);
-      const hasLive = Boolean(liveUrl || activeProject.deployment_url || nextSetupState.liveConfirmed || nextSetupState.deploymentUrlConfirmed);
+      const hasRepo = Boolean(repoUrl || nextSetupState.repoConfirmed);
+      const hasLive = Boolean(liveUrl || nextSetupState.liveConfirmed || nextSetupState.deploymentUrlConfirmed);
       const serverConfirmedSetup = /\bHUDBY_SETUP_VERIFIED:\s*true\b/.test(reply);
       const verified = Boolean(nextSetupState.verificationToolExecuted || nextSetupState.deploymentUrlConfirmed || serverConfirmedSetup);
       if (repoUrl || liveUrl) {
-        const milestonePatch = { ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
+        const milestonePatch = { ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName, ...(repoName ? { repo_name: repoName } : {}) } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
         const saved = await base44.entities.CodeProject.update(activeProject.id, milestonePatch);
         setProject((current) => current?.id === activeProject.id ? { ...current, ...saved, ...milestonePatch } : current);
         if (liveUrl) { setPreviewUrl(liveUrl); setPreviewKey((v) => v + 1); }
@@ -227,8 +294,9 @@ export default function Code() {
     const patch = { messages: messagesRef.current.slice(-80), status: "active", ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
     const saved = await base44.entities.CodeProject.update(activeProject.id, patch);
     setProject((current) => current?.id === activeProject.id ? { ...current, ...saved, ...patch } : current);
-    if (liveUrl || activeProject.deployment_url) setPreviewUrl(liveUrl || activeProject.deployment_url);
+    if (liveUrl) setPreviewUrl(liveUrl);
     setPreviewKey((v) => v + 1);
+    await refreshProjects();
   };
   const executeSetupTool = async (pending, targetProject, autoApproveSetup = true) => {
     if (!pending || !targetProject?.id) return;
@@ -258,12 +326,12 @@ export default function Code() {
 
     const raw = exec.data || exec;
     const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result ?? raw) || "The connector returned an empty result.";
-    const foundUrls = extractUrls(resultText);
-    const foundRepo = foundUrls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
-    const foundLive = foundUrls.find((url) => /pages\.dev|netlify\.app/i.test(url));
-    const foundName = foundRepo?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
+    const resources = extractSetupResources(resultText, targetProject);
+    const foundRepo = resources.repoUrl;
+    const foundLive = resources.liveUrl;
+    const foundName = resources.repoFullName;
     if (foundRepo || foundLive) {
-      const patch = { ...(foundRepo ? { repo_url: foundRepo, repo_full_name: foundName } : {}), ...(foundLive ? { deployment_url: foundLive } : {}) };
+      const patch = { ...(foundRepo ? { repo_url: foundRepo, repo_full_name: foundName, ...(resources.repoName ? { repo_name: resources.repoName } : {}) } : {}), ...(foundLive ? { deployment_url: foundLive } : {}) };
       const saved = await base44.entities.CodeProject.update(targetProject.id, patch);
       setProject((current) => current?.id === targetProject.id ? { ...current, ...saved, ...patch } : current);
       if (foundLive) setPreviewUrl(foundLive);
@@ -280,7 +348,7 @@ export default function Code() {
     const reportsFailure = /\b(?:status|state|result)\s*[:=]\s*["]?(?:failed|failure|error|cancelled|canceled)\b/i.test(resultText)
       || /\b(?:deployment|deploy|build)\s+(?:has\s+)?(?:failed|failure|was\s+cancelled|was\s+canceled)\b/i.test(resultText);
     const reportsSuccess = reportsSuccessfulDeployment(resultText);
-    const hasDeploymentUrl = foundUrls.some((url) => /pages\.dev|netlify\.app/i.test(url)) || Boolean(targetProject.deployment_url || setupState.liveConfirmed);
+    const hasDeploymentUrl = Boolean(foundLive || setupState.liveConfirmed);
     const hostingStatusVerified = pending.connection_id === targetProject.hosting_connection_id && isHostingStatusTool && reportsSuccess && !reportsFailure;
     const nextSetupState = {
       ...setupState,
@@ -300,13 +368,53 @@ export default function Code() {
       await executeSetupTool(pending, project, false);
     } finally { busyRef.current = false; setBusy(false); setPreviewLoading(false); setActivityStatus(""); }
   };
-  const denyTool = async () => { if (!pendingApproval) return; const pending = pendingApproval; setPendingApproval(null); append("progress", "Tool action denied. The AI will continue without it.", "permission"); await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "The user denied this tool call. Continue without executing it." }]); };
+  const denyTool = async () => { if (!pendingApproval) return; const pending = pendingApproval; setPendingApproval(null); append("progress", "Tool action denied. The AI will continue without it.", "permission", pending.project_id); await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "The user denied this tool call. Continue without executing it." }]); };
   const start = async () => {
-    setupCompletedRef.current = false;
-    const title = name.trim(), repoName = slug(title); if (!title || !repoName) return setError("Enter a valid project name."); const latestConnections = await refreshConnections(); if (!latestConnections?.github || !latestConnections?.[hosting]) return setError("Connect GitHub and your selected host first."); if (projects.some((p) => slug(p.repo_name || p.title) === repoName)) return setError("A project with this repository name already exists.");
-    setError(""); setBusy(true);
-    try { const prompt = setupPrompt(repoName, hosting); const created = await base44.entities.CodeProject.create({ title, description: prompt, mode: "builder", status: "planning", hosting_provider: hosting, repo_name: repoName, branch: "main", github_connection_id: latestConnections.github.id || "", hosting_connection_id: latestConnections[hosting].id || "", source_settings: { __code_chat_v2: true }, code_files: [], messages: [{ role: "user", text: prompt, timestamp: new Date().toISOString() }] }); setProject(created); messagesRef.current = created.messages; setMessages(created.messages); setName(""); setSetupInProgress(true); setBusy(false); append("progress", "Setting up your GitHub repository and hosting environment…", "setup"); await run(created, prompt, true); }
-    catch (e) { setBusy(false); setError(e?.message || "Could not create the project."); }
+    if (startingRef.current || busyRef.current) return;
+    startingRef.current = true;
+    selectionRef.current += 1;
+    try {
+      setupCompletedRef.current = false;
+      const title = name.trim(), repoName = slug(title);
+      if (!title || !repoName) { setError("Enter a valid project name."); return; }
+      let latestConnections = await refreshConnections();
+      if (!latestConnections?.github || !latestConnections?.[hosting]) { setError("Connect GitHub and your selected host first."); return; }
+      const requiredToolsReady = (connectionsState) => {
+        const githubNames = new Set((connectionsState?.github?.tools || []).map((tool) => tool.name));
+        const hostNames = new Set((connectionsState?.[hosting]?.tools || []).map((tool) => tool.name));
+        const hostReady = hosting === "cloudflare" ? hostNames.has("search") && hostNames.has("execute") : hostNames.size > 0;
+        return githubNames.has("create_repository") && githubNames.has("push_files") && hostReady;
+      };
+      if (!requiredToolsReady(latestConnections)) {
+        try {
+          await Promise.all([latestConnections.github, latestConnections[hosting]].map((connection) => base44.functions.invoke("mcpManage", { action: "discover", connection_id: connection.id })));
+          latestConnections = await refreshConnections();
+        } catch {
+          setError("A required GitHub or hosting MCP could not refresh its tools. Disconnect and reconnect both services, then start a new project.");
+          return;
+        }
+      }
+      if (!requiredToolsReady(latestConnections)) { setError("GitHub repository creation or hosting tools are missing. Disconnect and reconnect GitHub and your selected hosting MCP, then try again."); return; }
+      if (projects.some((p) => slug(p.repo_name || p.title) === repoName)) { setError("A project with this repository name already exists."); return; }
+      setError("");
+      setBusy(true);
+      const prompt = setupPrompt(repoName, hosting);
+      const created = await base44.entities.CodeProject.create({ title, description: prompt, mode: "builder", status: "planning", hosting_provider: hosting, repo_name: repoName, branch: "main", github_connection_id: latestConnections.github.id || "", hosting_connection_id: latestConnections[hosting].id || "", source_settings: { __code_chat_v2: true }, code_files: [], messages: [{ role: "user", text: prompt, timestamp: new Date().toISOString() }] });
+      projectIdRef.current = created.id;
+      setProject(created);
+      setProjects((current) => [created, ...current.filter((item) => item.id !== created.id)]);
+      messagesRef.current = created.messages || [];
+      setMessages(messagesRef.current);
+      setName("");
+      setSetupInProgress(true);
+      append("progress", "Setting up your GitHub repository and hosting environment…", "setup", created.id);
+      await run(created, prompt, true);
+    } catch (e) {
+      setBusy(false);
+      setError(e?.message || "Could not create the project.");
+    } finally {
+      startingRef.current = false;
+    }
   };
   const send = async () => { const prompt = input.trim(); if (!prompt || busy || setupInProgress || !project) return; const state = await refreshConnections(); if (!state?.github || !state?.[project.hosting_provider || hosting]) { append("error", "Reconnect GitHub and this project's hosting provider to continue. Your project is saved."); return; } setInput(""); append("user", prompt); await run(project, prompt, false); };
   const rename = async (p, title) => { const saved = await base44.entities.CodeProject.update(p.id, { title }); setProjects((v) => v.map((x) => x.id === p.id ? { ...x, ...saved, title } : x)); if (project?.id === p.id) setProject((v) => ({ ...v, title })); };
