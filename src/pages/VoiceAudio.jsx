@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import AudioCreationTools from "@/components/hudby/AudioCreationTools";
+import StudioPromptBar from "@/components/hudby/StudioPromptBar";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import "./VoiceAudio.css";
 import "./StudioWorkspace.css";
@@ -260,6 +261,7 @@ export default function VoiceAudio() {
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [composerExpanded, setComposerExpanded] = useState(true);
   const [handoffNotice, setHandoffNotice] = useState("");
   const [voice, setVoice] = useState("");
   const [voiceReferenceFile, setVoiceReferenceFile] = useState(null);
@@ -1147,7 +1149,8 @@ export default function VoiceAudio() {
             </div>
 
             {categoryId==="creation" && currentToolIsReady && <AudioCreationTools toolId={toolId} settingsTarget={creationSettingsTarget} onGeneration={(generation)=>{setGenerations((current)=>[generation,...current.filter((item)=>item.id!==generation.id)]);setActiveId(generation.id);}}/>}
-            {categoryId!=="creation" && <div className="composer" id="cbot">
+            {categoryId!=="creation" && <StudioPromptBar id="voice-audio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
+            <div className="composer" id="cbot">
               <div className="composer__body" id="voice-audio-composer-body">
               {categoryId==="understanding"&&toolId==="audio-understanding"&&<div className="pre"><span className="prel">Try asking</span>{["Summarize this recording","List the action items","Who is speaking, and when?","What is the overall tone?"].map((value)=><button key={value} type="button" className="pp" onClick={()=>setUnderstandingQuestion(value)}>{value}</button>)}</div>}
               <div className={"cbox"+(draggingFile?" dz":"")} onDragOver={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(true);}}} onDragLeave={()=>setDraggingFile(false)} onDrop={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(false);chooseAudioFile(event.dataTransfer.files?.[0]);}}}>
@@ -1159,7 +1162,8 @@ export default function VoiceAudio() {
                 </div>
               </div>
               </div>
-            </div>}
+            </div>
+            </StudioPromptBar>}
           </section>
 
           <aside className="card side" id="settings-panel" data-component="SettingsPanel">
