@@ -94,6 +94,23 @@ export default function Code() {
   const handleConnectionFailure = (failedProvider, reason, targetProject = project) => {
     reportConnectorFailure(failedProvider, reason, targetProject);
   };
+  const isGithubRepositoryConflict = (value) => /(?:repository|repo).{0,80}(?:already exists|name already|name conflict|taken|duplicate)|(?:already exists|name conflict|taken).{0,80}(?:repository|repo)/i.test(String(value || ""));
+  const retryProjectWithSuffix = async (targetProject, baseName, suffix = 1) => {
+    if (busyRef.current || !targetProject?.id || suffix > 10) {
+      setSetupInProgress(false);
+      setError("Could not find an available repository name after several attempts. Start a new project with a different name.");
+      return;
+    }
+    const nextRepoName = slug(baseName + "-" + suffix);
+    const nextPrompt = setupPrompt(nextRepoName, targetProject.hosting_provider || hosting);
+    const nextMessages = [...messagesRef.current, { role: "user", text: "The GitHub repository name " + baseName + " is already taken. Use the available unique name " + nextRepoName + " instead, and continue setup. Do not modify the existing repository.", timestamp: new Date().toISOString() }];
+    messagesRef.current = nextMessages;
+    setMessages(nextMessages);
+    const saved = await base44.entities.CodeProject.update(targetProject.id, { repo_name: nextRepoName, description: nextPrompt, messages: nextMessages.slice(-80) });
+    const updatedProject = { ...targetProject, ...saved, repo_name: nextRepoName, description: nextPrompt };
+    setProject(updatedProject);
+    await run(updatedProject, nextPrompt, true);
+  };
   const apiHistory = (p) => [
     { role: "system", content: "You are HUDBY Code, an autonomous software engineer working in the user's connected GitHub repository and selected hosting account. Treat each user request as an end-to-end objective, not a request for a plan or a single isolated action. Make reasonable technical and design decisions yourself when the request is clear. Inspect the existing repository and relevant files before editing; preserve working behavior and make the smallest complete change. Break substantial work into internal steps, then execute those steps in sequence without asking the user to say continue, retry, or proceed after each phase. Use the connected MCP tools to inspect, create or update files, commit changes, configure hosting when needed, and verify the result. After every tool result, evaluate what remains and immediately take the next required step. If a tool fails, read the exact error, inspect current state before retrying, correct the arguments or approach, and make a bounded safe retry; never repeat a potentially non-idempotent create or publish action without checking whether it already succeeded. Do not abandon the task after one failed call when a safe recovery path exists. Ask the user only when an important requirement is ambiguous, an action is destructive or outside the connected project, or the real connector approval flow requires a decision. Honor MCP approval and denial; never bypass or silently broaden permissions. Do not ask for permission to continue routine work after an approved action. Keep progress updates concise and factual. Before finishing, verify changed files/commit state and, when a deployment is requested or expected, verify the hosting provider's deployment status and obtain its live URL. A successful production deployment reported by the hosting API is sufficient setup verification; do not repeatedly fetch the public page from the execution sandbox. A sandbox HTTP 403 or network restriction is not a deployment failure and must not trigger more setup turns. Distinguish deployment verification from browser rendering verification and clearly state any limitation once. Never claim success based on your own narrative. Project: " + p.title + ". Hosting: " + (p.hosting_provider || hosting) + ". GitHub repository: " + (p.repo_full_name || "not yet created") + ". Repository URL: " + (p.repo_url || "not yet known") + ". Live website: " + (p.deployment_url || previewUrl || "not yet deployed") + ". Use this project's repo and selected hosting only. If an integration is disconnected, ask the user to reconnect." },
     ...messagesRef.current.slice(-30).filter((m) => ["user", "assistant", "tool"].includes(m.role)).map((m) => m.role === "tool" ? { role: "tool", tool_call_id: m.tool_call_id, content: String(m.text || "") } : m.tool_calls?.length ? { role: "assistant", content: m.text || null, tool_calls: m.tool_calls.map((tc) => ({ id: tc.id, type: "function", function: { name: tc.name, arguments: JSON.stringify(tc.arguments) } })) } : { role: m.role, content: String(m.text || "") })
