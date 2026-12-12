@@ -58,11 +58,11 @@ const IMAGE_TOOL_ICONS = {
 const TOOL_CATALOG = {
   CREATE: [
     { id: "text-to-image", label: "Text to Image", description: "Create images from a text prompt." },
-    { id: "portrait", label: "AI Portrait Generator", description: "Portraits shaped by light, lens and expression." },
-    { id: "product-photography", label: "AI Product Photography", description: "Commercial product scenes and studio imagery." },
-    { id: "logo", label: "AI Logo Generator", description: "Explore brand marks and logo concepts." },
-    { id: "character", label: "AI Character Generator", description: "Build character concepts and turnarounds." },
-    { id: "art", label: "AI Art Generator", description: "Create illustration and concept art." },
+    { id: "portrait", label: "Portrait Generator", description: "Portraits shaped by light, lens and expression." },
+    { id: "product-photography", label: "Product Photography", description: "Commercial product scenes and studio imagery." },
+    { id: "logo", label: "Logo Generator", description: "Explore brand marks and logo concepts." },
+    { id: "character", label: "Character Generator", description: "Build character concepts and turnarounds." },
+    { id: "art", label: "Art Generator", description: "Create illustration and concept art." },
   ],
   EDIT: [
     { id: "image-to-image", label: "Image to Image", description: "Guide a new image with a reference." , requiresReference: true },
@@ -1208,9 +1208,9 @@ export default function ImageStudio() {
                     {supported.size?.type === "boolean" && <label className="image-control"><span>Custom size</span><input className="fld" value={settings.size || ""} onChange={(event) => updateSetting("size", event.target.value)} placeholder="e.g. 2048x2048" /></label>}
                   </div>
                 </section>}
-                {!isAnalyze && <details className="adv" open={showAdvanced} onToggle={(event) => setShowAdvanced(event.currentTarget.open)}>
-                  <summary>Advanced settings <ChevronDown size={15} /></summary>
-                  <div className="sec">
+                {!isAnalyze && <section className="sec image-studio__additional-settings" data-sec="additional-settings">
+                  <div className="lab">Additional settings</div>
+                  <div>
                     {seedSupported && <label className="image-control"><span>Seed (optional)</span><input className="fld" type="number" min="0" value={settings.seed || ""} onChange={(event) => updateSetting("seed", event.target.value)} placeholder="Random" /></label>}
                     {compressionRange && ["jpeg", "webp"].includes(String(settings.output_format || "").toLowerCase()) && <label className="image-control"><span>Output compression · {settings.output_compression ?? 90}</span><input type="range" min={compressionRange.min} max={compressionRange.max} value={settings.output_compression ?? 90} onChange={(event) => updateSetting("output_compression", Number(event.target.value))} /> </label>}
                     {supportsGif && gifEnabled && <label className="image-control"><span>Animation frames</span><input className="fld" type="number" min="2" max="64" value={settings.frame_count || 8} onChange={(event) => updateSetting("frame_count", Math.max(2, Math.min(64, Number(event.target.value) || 2)))} /></label>}
@@ -1228,7 +1228,7 @@ export default function ImageStudio() {
                     {allowedPassthrough.length > 0 && providerSlug && <label className="image-control"><span>Provider-specific options · JSON</span><textarea className="fi" value={providerOptionsText} onChange={(event) => setProviderOptionsText(event.target.value)} rows={3} spellCheck={false} /><small className="hint">Allowed keys: {allowedPassthrough.join(", ")}</small></label>}
                     <p className="hint">Controls appear only when the selected provider endpoint advertises support.</p>
                   </div>
-                </details>}
+                </section>}
               </> : <>
                 <div className="lh"><b>Your images</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}
