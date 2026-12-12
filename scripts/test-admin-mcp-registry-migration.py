@@ -119,7 +119,7 @@ with connection:
 
         # Platform-managed connector overrides are additive and remain server-only.
         overrides_migration = Path(
-            "supabase/migrations/20261211170000_admin_connector_overrides.sql"
+            "supabase/migrations/20261212002335_admin_connector_overrides.sql"
         ).read_text()
         cursor.execute(overrides_migration)
 
