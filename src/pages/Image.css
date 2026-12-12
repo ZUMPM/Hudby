@@ -4230,3 +4230,24 @@
 .image-studio--reference details.adv .sec {
   padding: 12px 13px;
 }
+
+
+/* Workspace refinement: one continuous canvas and one quiet composer surface. */
+@media (min-width: 901px) {
+  .image-studio--reference .canvas { min-width: 0; background: transparent; border: 0; box-shadow: none; }
+}
+.image-studio--reference .canvas .stage { width: 100%; min-width: 0; }
+.image-studio--reference .canvas .gcard,
+.image-studio--reference .canvas article.gcard { width: 100%; max-width: none; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.image-studio--reference .composer { width: 100%; max-width: none; border: 0; border-top: 1px solid rgb(var(--hudby-border-rgb) / .55); border-radius: 0; background: transparent; box-shadow: none; }
+.image-studio--reference .composer .cbox { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.image-studio--reference .composer .pr { width: 100%; min-height: 88px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.image-studio--reference .composer .crow { border-top: 1px solid rgb(var(--hudby-border-rgb) / .42); }
+.image-studio--reference .composer__handle-row { min-height: 24px; }
+.image-studio--reference .composer__handle-line { width: min(100%, 72px); }
+.image-studio--reference .composer__toggle { min-height: 24px; font-size: 10px; }
+.image-studio--reference .side .sec { border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .42); }
+.image-studio--reference .side .image-studio__additional-settings { margin: 0; padding: 13px 15px; border: 0; border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .42); border-radius: 0; background: transparent; }
+.image-studio--reference .side .image-studio__additional-settings > .lab { margin-bottom: 10px; }
+.image-studio--reference .side .image-studio__additional-settings .image-control { margin-top: 10px; }
+.image-studio--reference .side .hint { margin-top: 6px; }
