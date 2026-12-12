@@ -706,7 +706,6 @@ export default function Video() {
     : activeTool.workspace === "edit"
       ? ["Keep the original motion", "Change the visual mood", "Add a cinematic look", "Make it slow motion"]
       : ["Slow dolly in", "Orbit shot", "Handheld camera", "Drone flyover", "Tilt up", "Slow motion"];
-  const generationTitle = activeTool.analysis ? "Understand your video" : activeTool.workspace === "edit" ? "Transform your footage" : "Direct your first clip";
   const uploadLabel = activeTool.mode === "frames" ? (images.length === 0 ? "Add starting frame" : "Add ending frame") : activeTool.mode === "references" ? "Add reference images" : "Add source media";
   const aspectShape = (ratio) => {
     const parts = String(ratio).split(":").map(Number);
@@ -781,12 +780,6 @@ export default function Video() {
             <div className="stage">
               <div id="intro">
                 {!activeGeneration && <>
-                  <div className="banner" style={{ backgroundImage: "linear-gradient(110deg, rgb(25 18 48 / .96), rgb(73 43 111 / .78), rgb(24 38 69 / .72))" }}>
-                    <div className="bn"><span className="bn-ic"><ActiveToolIcon size={22} /></span><div>
-                      <span className="eyebrow">{VIDEO_STUDIO_WORKSPACES.find((item) => item.id === activeWorkspace)?.label || "Create"}</span>
-                      <h3>{generationTitle}</h3><p>{activeTool.description} Describe the scene, camera and mood in the prompt bar below.</p>
-                    </div></div>
-                  </div>
                   {!activeTool.requiresVideoUpload && !activeTool.requiresImages && !activeTool.requiresParent && <>
                     <div className="exh">Start with an idea</div>
                     <div className="exl">{[
