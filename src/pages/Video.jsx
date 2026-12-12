@@ -905,7 +905,6 @@ export default function Video() {
                 <section className="sec" data-sec="model">
                   <div className="lab">Model <span>{availableModels.length} via OpenRouter</span></div>
                   <ModelPicker models={availableModels} value={modelId} onChange={setModelId} disabled={submitting} loading={loading} onRetry={() => loadModels().catch((error) => toast.error(error.message || "Could not reload video models."))} />
-                  <p className="hint">Only models and routes verified for this workflow are shown.</p>
                 </section>
                 {activeTool.requiresVideoUpload && <section className="sec" data-sec="source-video">
                   <div className="lab">Source video <span>MP4 · up to 100 MB</span></div>
