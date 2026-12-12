@@ -240,7 +240,6 @@ export default function VoiceAudio() {
   const [settingsTab, setSettingsTab] = useState("set");
   const [creationSettingsTarget, setCreationSettingsTarget] = useState(null);
   const [toolGuideOpen, setToolGuideOpen] = useState(false);
-  const [composerCollapsed, setComposerCollapsed] = useState(false);
   const [toolId, setToolId] = useState("text-to-speech");
   const [models, setModels] = useState([]);
   const [transcriptionModels, setTranscriptionModels] = useState([]);
@@ -1148,14 +1147,7 @@ export default function VoiceAudio() {
             </div>
 
             {categoryId==="creation" && currentToolIsReady && <AudioCreationTools toolId={toolId} settingsTarget={creationSettingsTarget} onGeneration={(generation)=>{setGenerations((current)=>[generation,...current.filter((item)=>item.id!==generation.id)]);setActiveId(generation.id);}}/>}
-            {categoryId!=="creation" && <div className={"composer" + (composerCollapsed ? " is-collapsed" : "")} id="cbot">
-              <div className="composer__handle-row">
-                <span className="composer__handle-line" />
-                <button type="button" className="composer__toggle" onClick={() => setComposerCollapsed((current) => !current)} aria-expanded={!composerCollapsed} aria-controls="voice-audio-composer-body" title={composerCollapsed ? "Open prompt composer" : "Collapse prompt composer"}>
-                  <span className="composer__toggle-icon" aria-hidden="true">⌄</span><span>{composerCollapsed ? "Open prompt" : "Hide prompt"}</span>
-                </button>
-                <span className="composer__handle-line" />
-              </div>
+            {categoryId!=="creation" && <div className="composer" id="cbot">
               <div className="composer__body" id="voice-audio-composer-body">
               {categoryId==="understanding"&&toolId==="audio-understanding"&&<div className="pre"><span className="prel">Try asking</span>{["Summarize this recording","List the action items","Who is speaking, and when?","What is the overall tone?"].map((value)=><button key={value} type="button" className="pp" onClick={()=>setUnderstandingQuestion(value)}>{value}</button>)}</div>}
               <div className={"cbox"+(draggingFile?" dz":"")} onDragOver={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(true);}}} onDragLeave={()=>setDraggingFile(false)} onDrop={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(false);chooseAudioFile(event.dataTransfer.files?.[0]);}}}>
