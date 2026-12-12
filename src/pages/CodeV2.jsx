@@ -28,6 +28,71 @@ const slug = (s) => String(s || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, 
 const extractUrls = (value) => (String(value || "").match(/https?:\/\/[^\s<>"\\]+/g) || [])
   .map((url) => url.replace(/[\`),.;!?]+$/g, ""))
   .filter(Boolean);
+const collectStructuredObjects = (value, output = [], depth = 0) => {
+  if (depth > 6 || value == null) return output;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try { collectStructuredObjects(JSON.parse(trimmed), output, depth + 1); } catch {}
+    }
+    return output;
+  }
+  if (Array.isArray(value)) { value.forEach((item) => collectStructuredObjects(item, output, depth + 1)); return output; }
+  if (typeof value === "object") {
+    output.push(value);
+    Object.values(value).forEach((item) => collectStructuredObjects(item, output, depth + 1));
+  }
+  return output;
+};
+const matchesProjectResourceName = (candidate, expected) => {
+  const name = slug(candidate);
+  return Boolean(name && expected && (name === expected || new RegExp("^" + expected.replace(/[.*+?^${}()|[\]\\]/g, "\\const extractUrls = (value) => (String(value || "").match(/https?:\/\/[^\s<>"\\]+/g) || [])
+  .map((url) => url.replace(/[\`),.;!?]+$/g, ""))
+  .filter(Boolean);
+") + "-\\d+$").test(name)));
+};
+const extractSetupResources = (value, project) => {
+  const expected = slug(project?.repo_name || project?.title);
+  const objects = collectStructuredObjects(value);
+  const text = Array.isArray(value) ? value.map((item) => String(item || "")).join("\\n") : String(value || "");
+  let repoUrl = "";
+  let repoFullName = "";
+  let repoName = "";
+  let liveUrl = "";
+  for (const url of extractUrls(text)) {
+    const repo = url.match(/^https?:\\/\\/github\\.com\\/([^/]+)\\/([^/?#]+)/i);
+    if (repo && matchesProjectResourceName(repo[2].replace(/\\.git$/i, ""), expected)) {
+      repoName = repo[2].replace(/\\.git$/i, "");
+      repoFullName = repo[1] + "/" + repoName;
+      repoUrl = "https://github.com/" + repoFullName;
+    }
+    const host = url.match(/^https?:\\/\\/([^/]+)/i)?.[1]?.toLowerCase() || "";
+    const labels = host.split(".");
+    const resourceLabel = host.endsWith(".pages.dev") ? labels[labels.length - 3] : host.endsWith(".netlify.app") ? labels[0] : "";
+    if (resourceLabel && matchesProjectResourceName(resourceLabel, expected)) liveUrl = url;
+  }
+  for (const item of objects) {
+    const config = item?.source?.config || item?.config || {};
+    const candidateRepo = config.repo_name || item.repo_name;
+    if (candidateRepo && matchesProjectResourceName(candidateRepo, expected)) {
+      repoName = String(candidateRepo);
+      const owner = config.owner || item.owner?.login || item.owner;
+      if (owner && typeof owner === "string") {
+        repoFullName = owner + "/" + repoName;
+        repoUrl = "https://github.com/" + repoFullName;
+      }
+    }
+    const candidateSite = item.name || item.project_name || item.site_name;
+    const subdomain = item.subdomain || item.default_domain;
+    if (candidateSite && subdomain && matchesProjectResourceName(candidateSite, expected)) {
+      const domain = String(subdomain).replace(/^https?:\\/\\//i, "");
+      const labels = domain.toLowerCase().split(".");
+      const resourceLabel = domain.toLowerCase().endsWith(".pages.dev") ? labels[labels.length - 3] : domain.toLowerCase().endsWith(".netlify.app") ? labels[0] : "";
+      if (resourceLabel && matchesProjectResourceName(resourceLabel, expected)) liveUrl = "https://" + domain;
+    }
+  }
+  return { repoUrl, repoFullName, repoName, liveUrl };
+};
 const reportsSuccessfulDeployment = (value) => {
   const text = String(value || "");
   const failed = /\b(?:status|state|result)\s*[:=]\s*["]?(?:failed|failure|error|cancelled|canceled)\b/i.test(text)
@@ -52,7 +117,7 @@ export default function Code() {
   const [tier, setTier] = useState("low"), [previewUrl, setPreviewUrl] = useState(""), [previewLoading, setPreviewLoading] = useState(false), [error, setError] = useState("");
   const [activityStatus, setActivityStatus] = useState("");
   const setupCompletedRef = useRef(false);
-  const [activeConnectors, setActiveConnectors] = useState(new Set()); const [pendingApproval, setPendingApproval] = useState(null); const [webEnabled, setWebEnabled] = useState(true); const [previewKey, setPreviewKey] = useState(0); const busyRef = useRef(false); const messagesRef = useRef([]);
+  const [activeConnectors, setActiveConnectors] = useState(new Set()); const [pendingApproval, setPendingApproval] = useState(null); const [webEnabled, setWebEnabled] = useState(true); const [previewKey, setPreviewKey] = useState(0); const busyRef = useRef(false); const messagesRef = useRef([]); const projectIdRef = useRef(null); const startingRef = useRef(false);
   const requiredReady = Boolean(connections?.github && connections?.[hosting]);
   const refreshConnections = useCallback(async () => {
     try {
@@ -66,9 +131,9 @@ export default function Code() {
     try { const page = await base44.entities.CodeProject.filter({ mode: "builder" }, { sort: "-updated_date", limit: 200 }); const list = (page.items || []).filter((p) => p.source_settings?.__code_chat_v2 === true); setProjects(list); return list; } catch { setProjects([]); return []; }
   }, []);
   useEffect(() => { void refreshConnections(); void refreshProjects(); }, [refreshConnections, refreshProjects]);
-  const append = (role, text, type, targetProjectId = project?.id) => { const next = [...messagesRef.current, { role, text: String(text || ""), type, timestamp: new Date().toISOString() }]; messagesRef.current = next; setMessages(next); if (targetProjectId) void base44.entities.CodeProject.update(targetProjectId, { messages: next.slice(-80) }).catch(() => {}); };
-  const selectProject = async (p) => { if (busyRef.current || !p?.id) return; try { const full = await base44.entities.CodeProject.get(p.id); setProject(full); const saved = full.messages || []; messagesRef.current = saved; setMessages(saved); setPreviewUrl(full.deployment_url || ""); setHosting(full.hosting_provider || "cloudflare"); setActiveConnectors((current) => new Set([...current, connections?.github?.id, connections?.[full.hosting_provider || "cloudflare"]?.id].filter(Boolean))); setError(""); } catch (e) { setError(e?.message || "Could not load this project."); } };
-  const newProject = () => { if (busyRef.current) return; setupCompletedRef.current = false; setPendingApproval(null); setProject(null); setMessages([]); messagesRef.current = []; setPreviewUrl(""); setInput(""); setName(""); setError(""); };
+  const append = (role, text, type, targetProjectId = projectIdRef.current) => { const next = [...messagesRef.current, { role, text: String(text || ""), type, timestamp: new Date().toISOString() }]; messagesRef.current = next; setMessages(next); if (targetProjectId) void base44.entities.CodeProject.update(targetProjectId, { messages: next.slice(-80) }).catch(() => {}); };
+  const selectProject = async (p) => { if (busyRef.current || startingRef.current || !p?.id) return; try { const full = await base44.entities.CodeProject.get(p.id); projectIdRef.current = full.id; setProject(full); const saved = full.messages || []; messagesRef.current = saved; setMessages(saved); setPreviewUrl(full.deployment_url || ""); setHosting(full.hosting_provider || "cloudflare"); setActiveConnectors((current) => new Set([...current, connections?.github?.id, connections?.[full.hosting_provider || "cloudflare"]?.id].filter(Boolean))); setError(""); } catch (e) { setError(e?.message || "Could not load this project."); } };
+  const newProject = () => { if (busyRef.current || startingRef.current) return; projectIdRef.current = null; setupCompletedRef.current = false; setPendingApproval(null); setProject(null); setMessages([]); messagesRef.current = []; setPreviewUrl(""); setPreviewKey((value) => value + 1); setInput(""); setName(""); setError(""); setSetupInProgress(false); setActivityStatus(""); setPreviewLoading(false); setTier("low"); };
   const apiHistory = (p) => [
     { role: "system", content: "You are HUDBY Code, an autonomous software engineer working in the user's connected GitHub repository and selected hosting account. Treat each user request as an end-to-end objective, not a request for a plan or a single isolated action. Make reasonable technical and design decisions yourself when the request is clear. Inspect the existing repository and relevant files before editing; preserve working behavior and make the smallest complete change. Break substantial work into internal steps, then execute those steps in sequence without asking the user to say continue, retry, or proceed after each phase. Use the connected MCP tools to inspect, create or update files, commit changes, configure hosting when needed, and verify the result. After every tool result, evaluate what remains and immediately take the next required step. If a tool fails, read the exact error, inspect current state before retrying, correct the arguments or approach, and make a bounded safe retry; never repeat a potentially non-idempotent create or publish action without checking whether it already succeeded. Do not abandon the task after one failed call when a safe recovery path exists. Ask the user only when an important requirement is ambiguous, an action is destructive or outside the connected project, or the real connector approval flow requires a decision. Honor MCP approval and denial; never bypass or silently broaden permissions. Do not ask for permission to continue routine work after an approved action. Keep progress updates concise and factual. Before finishing, verify changed files/commit state and, when a deployment is requested or expected, verify the hosting provider's deployment status and obtain its live URL. A successful production deployment reported by the hosting API is sufficient setup verification; do not repeatedly fetch the public page from the execution sandbox. A sandbox HTTP 403 or network restriction is not a deployment failure and must not trigger more setup turns. Distinguish deployment verification from browser rendering verification and clearly state any limitation once. Never claim success based on your own narrative. Project: " + p.title + ". Hosting: " + (p.hosting_provider || hosting) + ". GitHub repository: " + (p.repo_full_name || "not yet created") + ". Repository URL: " + (p.repo_url || "not yet known") + ". Live website: " + (p.deployment_url || previewUrl || "not yet deployed") + ". Use this project's repo and selected hosting only. If an integration is disconnected, ask the user to reconnect." },
     ...messagesRef.current.slice(-30).filter((m) => ["user", "assistant", "tool"].includes(m.role)).map((m) => m.role === "tool" ? { role: "tool", tool_call_id: m.tool_call_id, content: String(m.text || "") } : m.tool_calls?.length ? { role: "assistant", content: m.text || null, tool_calls: m.tool_calls.map((tc) => ({ id: tc.id, type: "function", function: { name: tc.name, arguments: JSON.stringify(tc.arguments) } })) } : { role: m.role, content: String(m.text || "") })
