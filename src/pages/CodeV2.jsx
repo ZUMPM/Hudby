@@ -109,6 +109,10 @@ export default function Code() {
     const saved = await base44.entities.CodeProject.update(targetProject.id, { repo_name: nextRepoName, description: nextPrompt, messages: nextMessages.slice(-80) });
     const updatedProject = { ...targetProject, ...saved, repo_name: nextRepoName, description: nextPrompt };
     setProject(updatedProject);
+    busyRef.current = false;
+    setBusy(false);
+    setPreviewLoading(false);
+    setSetupInProgress(false);
     await run(updatedProject, nextPrompt, true);
   };
   const apiHistory = (p) => [
