@@ -953,9 +953,9 @@ export default function Video() {
                   })}</div>
                   {supportedDurations.length === 0 && <p className="hint">The selected model has no verified duration and resolution combinations.</p>}
                 </section>}
-                {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <details className="adv" open={showAdvanced} onToggle={(event) => setShowAdvanced(event.currentTarget.open)}>
-                  <summary>Advanced settings <ChevronDown size={15} /></summary>
-                  <div className="sec"><div className="sw">
+                {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec video-studio__additional-settings" data-sec="additional-settings">
+                  <div className="lab">Additional settings</div>
+                  <div className="sw">
                     <div><b>Generate audio</b><small>{audioControlNote}</small></div>
                     <button type="button" role="switch" className={"tg " + (generateAudio && selectedModel?.generate_audio === true ? "on" : "")} aria-checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable || activeTool.forceAudio} onClick={() => setGenerateAudio((value) => !value)} />
                   </div></div>
