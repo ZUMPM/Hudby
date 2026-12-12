@@ -445,3 +445,26 @@
     padding: 0 12px 10px;
   }
 }
+
+
+/* Workspace refinement: flatten nested cards and give media/composer the full canvas. */
+@media (min-width: 901px) {
+  .video-studio--reference .canvas { min-width: 0; background: transparent; border: 0; box-shadow: none; }
+}
+.video-studio--reference .canvas .stage { width: 100%; min-width: 0; }
+.video-studio--reference .canvas .gcard,
+.video-studio--reference .canvas article.gcard { display: flex; width: 100%; max-width: none; flex-direction: column; gap: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.video-studio--reference .canvas .gmed { width: 100%; min-width: 0; padding: 0; background: transparent; }
+.video-studio--reference .canvas .gmed video,
+.video-studio--reference .canvas .video-output { display: block; width: 100%; max-width: 100%; max-height: min(66vh, 760px); margin: 0 auto; object-fit: contain; border-radius: 0; }
+.video-studio--reference .canvas .gb { width: 100%; min-width: 0; padding: 14px 18px 10px; border-top: 1px solid rgb(var(--hudby-border-rgb) / .5); background: transparent; }
+.video-studio--reference .composer { width: 100%; max-width: none; padding: 0 18px 14px; border: 0; border-top: 1px solid rgb(var(--hudby-border-rgb) / .55); border-radius: 0; background: transparent; box-shadow: none; }
+.video-studio--reference .composer .cbox { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.video-studio--reference .composer .pr { width: 100%; min-height: 88px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.video-studio--reference .composer .crow { border-top: 1px solid rgb(var(--hudby-border-rgb) / .42); }
+.video-studio--reference .composer__handle-row { min-height: 24px; }
+.video-studio--reference .composer__handle-line { width: min(100%, 72px); }
+.video-studio--reference .composer__toggle { min-height: 24px; font-size: 10px; }
+.video-studio--reference .side .sec { border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .42); }
+.video-studio--reference .side .video-studio__additional-settings { margin: 0; padding: 13px 15px; border: 0; border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .42); border-radius: 0; background: transparent; }
+.video-studio--reference .side .video-studio__additional-settings .sw { margin: 0; }
