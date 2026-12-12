@@ -740,3 +740,23 @@
     padding: 0 12px 10px;
   }
 }
+
+
+/* Workspace refinement: flatter output cards and a single, full-width composer. */
+@media (min-width: 901px) {
+  .voice-audio-scope .canvas { min-width: 0; background: transparent; border: 0; box-shadow: none; }
+}
+.voice-audio-scope .canvas .stage { width: 100%; min-width: 0; }
+.voice-audio-scope .canvas .gcard,
+.voice-audio-scope .canvas article.gcard { display: flex; width: 100%; max-width: none; flex-direction: column; gap: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.voice-audio-scope .canvas .gmed { width: 100%; min-width: 0; padding: 0; background: transparent; }
+.voice-audio-scope .canvas .voice-audio__player { display: block; width: 100%; max-width: none; border-radius: 0; }
+.voice-audio-scope .canvas .gb { width: 100%; min-width: 0; padding: 14px 18px 10px; border-top: 1px solid rgb(var(--hudby-border-rgb) / .5); background: transparent; }
+.voice-audio-scope .composer { width: 100%; max-width: none; padding: 0 18px 14px; border: 0; border-top: 1px solid rgb(var(--hudby-border-rgb) / .55); border-radius: 0; background: transparent; box-shadow: none; }
+.voice-audio-scope .composer .cbox { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.voice-audio-scope .composer .pr { width: 100%; min-height: 88px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.voice-audio-scope .composer .crow { border-top: 1px solid rgb(var(--hudby-border-rgb) / .42); }
+.voice-audio-scope .composer__handle-row { min-height: 24px; }
+.voice-audio-scope .composer__handle-line { width: min(100%, 72px); }
+.voice-audio-scope .composer__toggle { min-height: 24px; font-size: 10px; }
+.voice-audio-scope .side .sec { border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .42); }
