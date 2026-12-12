@@ -852,3 +852,305 @@
   line-height: 1.2 !important;
 }
 
+/* Canonical center workspace + settings rail. These rules normalize the
+   shared UI chrome while leaving each studio's workflow-specific content,
+   controls and generation/result components intact. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82) !important;
+  border-radius: 13px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 5px 22px -22px rgb(0 0 0 / .42) !important;
+}
+
+/* Middle column: same header, icon tile, workflow strip and stage frame. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  min-height: 58px !important;
+  height: 58px !important;
+  flex: 0 0 58px !important;
+  padding: 10px 15px !important;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .72) !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .hic {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 30px !important;
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 30px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .68) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-accent-bright-rgb)) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .hic > svg {
+  width: 17px !important;
+  height: 17px !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead > div {
+  min-width: 0 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead h2 {
+  margin: 0 !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  line-height: 1.3 !important;
+  letter-spacing: -.015em !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead p {
+  display: block !important;
+  margin: 2px 0 0 !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 400 !important;
+  line-height: 1.35 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .need {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  min-height: 24px !important;
+  padding: 3px 7px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 6px !important;
+  background: rgb(var(--hudby-bg-rgb) / .35) !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 9px !important;
+  line-height: 1.2 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .ab {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  min-height: 30px !important;
+  padding: 0 9px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 550 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .steps {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0 !important;
+  min-height: 39px !important;
+  height: 39px !important;
+  flex: 0 0 39px !important;
+  padding: 0 15px !important;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .55) !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  overflow-x: auto !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .steps .stp1 {
+  display: flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  min-width: max-content !important;
+  min-height: 30px !important;
+  margin: 0 14px 0 0 !important;
+  padding: 0 14px 0 0 !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  line-height: 1.3 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .steps .stn {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 18px !important;
+  width: 18px !important;
+  height: 18px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 50% !important;
+  font-size: 9px !important;
+  line-height: 1 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .steps .stp1 b {
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 550 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage {
+  min-width: 0 !important;
+  min-height: 180px !important;
+  padding: 16px !important;
+  gap: 14px !important;
+  background: rgb(var(--hudby-bg-rgb) / .22) !important;
+}
+
+/* Right column: consistent tabs, scroll region, section rhythm and form scale. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side > .tabs {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  align-items: stretch !important;
+  gap: 4px !important;
+  min-height: 38px !important;
+  margin: 10px 11px 7px !important;
+  padding: 3px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb) / .48) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side > .tabs button {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  min-height: 30px !important;
+  height: 30px !important;
+  padding: 0 8px !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 550 !important;
+  line-height: 1.2 !important;
+  text-align: center !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side > .tabs button.on {
+  border-color: rgb(var(--hudby-border-rgb) / .68) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .12) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side > .sb {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 10px 10px !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 13px 2px !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .52) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .lab {
+  display: flex !important;
+  align-items: baseline !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  width: 100% !important;
+  margin: 0 0 8px !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 620 !important;
+  line-height: 1.4 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .lab > span {
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 9px !important;
+  font-weight: 450 !important;
+  line-height: 1.35 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side :is(.fi, .fld, select, input:not([type="checkbox"]):not([type="range"]), textarea) {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 37px !important;
+  padding: 7px 9px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb) / .52) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 450 !important;
+  line-height: 1.35 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side textarea.fi {
+  min-height: 76px !important;
+  resize: vertical;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side :is(.hint, small) {
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .seg {
+  display: grid !important;
+  grid-auto-flow: column !important;
+  grid-auto-columns: minmax(0, 1fr) !important;
+  gap: 3px !important;
+  padding: 3px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb) / .5) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .seg button {
+  min-width: 0 !important;
+  min-height: 29px !important;
+  padding: 0 6px !important;
+  border: 1px solid transparent !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 550 !important;
+  line-height: 1.2 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .seg button.on {
+  border-color: rgb(var(--hudby-border-rgb) / .55) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .hudby-studio-model-picker {
+  width: 100% !important;
+  margin: 0 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .hudby-studio-model-picker button {
+  width: 100% !important;
+  min-height: 38px !important;
+  border-radius: 8px !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .costbox {
+  flex: 0 0 auto !important;
+  margin: 0 10px 8px !important;
+  padding: 10px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .7) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb) / .38) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .note {
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  padding: 8px 12px 11px !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 9px !important;
+  line-height: 1.45 !important;
+}
+
