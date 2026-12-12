@@ -19,7 +19,9 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
   const needsUrl = authInfo?.needs_server_url;
   const urlOnly = needsUrl && authInfo?.auth_type === "oauth";
   const blocked = mode === "app" && !canRegisterApp;
-  const unavailable = !!authInfo?.unavailable || (!!authInfo?.app_registration && authInfo?.auth_type === "oauth_app");
+  const unavailable = !!authInfo?.unavailable
+    || authInfo?.auth_type === "oauth_app"
+    || /rejected automatic app registration|doesn't support automatic app registration|OAuth app has to be registered once/i.test(authInfo?.missing || "");
   const mcpUrl = authInfo?.mcp_url || provider?.mcp_url || authInfo?.provider_url || "";
 
   const handleSubmit = async () => {
