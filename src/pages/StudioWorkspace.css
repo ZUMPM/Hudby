@@ -700,3 +700,155 @@
   }
 }
 
+/* Canonical left tool rail: identical shell, typography, rows and icon tiles
+   across Image, Video, and Voice & Audio. Keep this last to neutralize legacy
+   page-specific rail styling without touching workflow behavior. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82) !important;
+  border-radius: 13px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 5px 22px -22px rgb(0 0 0 / .42) !important;
+  overflow: hidden !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  margin: 10px 10px 7px !important;
+  padding: 0 10px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb) / .55) !important;
+  font-size: 11px !important;
+  line-height: 1.3 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch > svg {
+  width: 15px !important;
+  height: 15px !important;
+  flex: 0 0 15px !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch input {
+  min-width: 0 !important;
+  height: auto !important;
+  padding: 0 !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 450 !important;
+  line-height: 1.35 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .tl {
+  display: block !important;
+  min-height: 0 !important;
+  padding: 3px 8px 10px !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .tl > section,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .tl > div {
+  min-width: 0 !important;
+  width: 100% !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .tgh {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  min-height: 29px !important;
+  margin: 0 !important;
+  padding: 7px 8px 5px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 9px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  letter-spacing: .075em !important;
+  text-align: left !important;
+  text-transform: uppercase !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti {
+  display: flex !important;
+  align-items: center !important;
+  gap: 9px !important;
+  width: 100% !important;
+  min-height: 35px !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 5px 8px !important;
+  border: 1px solid transparent !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  letter-spacing: normal !important;
+  text-align: left !important;
+  white-space: normal !important;
+  transition: background .14s ease, border-color .14s ease, color .14s ease !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti .n {
+  display: block !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  color: inherit !important;
+  font-family: inherit !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  letter-spacing: normal !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti .ic {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 22px !important;
+  width: 22px !important;
+  min-width: 22px !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .62) !important;
+  border-radius: 6px !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .72) !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  box-shadow: none !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti .ic > svg {
+  display: block !important;
+  width: 15px !important;
+  height: 15px !important;
+  flex: 0 0 15px !important;
+  stroke-width: 1.8 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti:hover:not(:disabled) {
+  border-color: rgb(var(--hudby-border-rgb) / .7) !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .78) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti.on {
+  border-color: rgb(var(--hudby-accent-rgb) / .28) !important;
+  background: rgb(var(--hudby-accent-rgb) / .09) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti.on .ic {
+  border-color: rgb(var(--hudby-accent-rgb) / .28) !important;
+  background: rgb(var(--hudby-accent-rgb) / .13) !important;
+  color: rgb(var(--hudby-accent-bright-rgb)) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti:disabled {
+  opacity: .42 !important;
+  cursor: not-allowed !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti em {
+  flex: 0 0 auto;
+  font-family: inherit !important;
+  font-size: 9px !important;
+  font-weight: 550 !important;
+  line-height: 1.2 !important;
+}
+
