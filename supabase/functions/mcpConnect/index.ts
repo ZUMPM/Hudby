@@ -1370,7 +1370,7 @@ async function entry_default(req) {
           docs_url: override.docs_url ?? provider.docs_url, setup_instructions: override.setup_instructions ?? provider.setup_instructions, domain };
       }
     }
-    const serverUrl = String(provider_url || provider?.mcp_url || "").trim();
+    const serverUrl = String(provider ? (provider.mcp_url || provider_url || "") : (provider_url || "")).trim();
     const name = provider?.name || display_name || "Custom connector";
     const docsUrl = provider?.docs_url || "";
     const instructions = provider?.setup_instructions || "";
