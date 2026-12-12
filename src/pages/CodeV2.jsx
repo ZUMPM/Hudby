@@ -107,7 +107,7 @@ export default function Code() {
     messagesRef.current = nextMessages;
     setMessages(nextMessages);
     const saved = await base44.entities.CodeProject.update(targetProject.id, { repo_name: nextRepoName, description: nextPrompt, messages: nextMessages.slice(-80) });
-    const updatedProject = { ...targetProject, ...saved, repo_name: nextRepoName, description: nextPrompt };
+    const updatedProject = { ...targetProject, ...saved, repo_name: nextRepoName, description: nextPrompt, setup_retry_count: suffix };
     setProject(updatedProject);
     busyRef.current = false;
     setBusy(false);
@@ -141,6 +141,9 @@ export default function Code() {
       if (isNew && (!liveConnections?.github || !liveConnections?.[p.hosting_provider || hosting])) {
         stopSetupForConnectionIssue(!liveConnections?.github ? "github" : (p.hosting_provider || hosting), "GitHub or the selected hosting MCP is disconnected. Please reconnect both integrations and start a new project.", p);
         return;
+      }
+      if (isNew && p.setup_retry_count) {
+        const retryPrompt = "GitHub reported that the repository name " + p.repo_name + " already exists. Create a new repository using the next available unique name " + slug(p.repo_name + "-" + p.setup_retry_count) + ". Do not modify the existing repository. Use this new name in all setup steps.";
       }
       const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: tier === "plan" ? "high" : "high", active_connectors: connectorIds, model_supports_tools: tier !== "plan", web_tools_enabled: tier !== "plan" && webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body, setActivityStatus);
