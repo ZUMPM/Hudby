@@ -13,6 +13,7 @@ import ModelPicker from "@/components/hudby/ModelPicker";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import { providerLogo } from "@/components/hudby/ChatComposer";
 import "./Image.css";
+import "./StudioWorkspace.css";
 
 const invokeImage = async (body) => {
   const { data, error } = await supabase.functions.invoke("imageStudio", { body });
