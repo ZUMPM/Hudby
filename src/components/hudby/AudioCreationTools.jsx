@@ -120,7 +120,6 @@ export default function AudioCreationTools({ toolId, onGeneration, settingsTarge
   const [modelsLoading, setModelsLoading] = useState(true);
   const [modelsError, setModelsError] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [composerCollapsed, setComposerCollapsed] = useState(false);
   const [estimate, setEstimate] = useState(null);
   const [estimateLoading, setEstimateLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -277,14 +276,7 @@ export default function AudioCreationTools({ toolId, onGeneration, settingsTarge
   return (
     <>
       {settingsPortal}
-      <div className={"composer voice-audio__creation-composer" + (composerCollapsed ? " is-collapsed" : "")} id="cbot">
-        <div className="composer__handle-row">
-          <span className="composer__handle-line" />
-          <button type="button" className="composer__toggle" onClick={() => setComposerCollapsed((current) => !current)} aria-expanded={!composerCollapsed} aria-controls="voice-audio-creation-composer-body" title={composerCollapsed ? "Open prompt composer" : "Collapse prompt composer"}>
-            <span className="composer__toggle-icon" aria-hidden="true">⌄</span><span>{composerCollapsed ? "Expand" : "Collapse"}</span>
-          </button>
-          <span className="composer__handle-line" />
-        </div>
+      <div className="composer voice-audio__creation-composer" id="cbot">
         <div className="composer__body" id="voice-audio-creation-composer-body">
         <div className="cbox">
           <textarea className="pr" id="pr" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={3000} disabled={submitting} placeholder={placeholder} aria-label="Describe the audio to generate" />
