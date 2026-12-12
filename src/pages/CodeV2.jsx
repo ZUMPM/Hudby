@@ -44,7 +44,7 @@ const withSetupCompletionContract = (messages) => {
   if (messages[0]?.role === "system") return [{ ...messages[0], content: String(messages[0].content || "") + "\n\n" + contract }, ...messages.slice(1)];
   return [{ role: "system", content: contract }, ...messages];
 };
-const setupPrompt = (name, provider) => "Please create a new GitHub repository named \"" + name + "\" in my connected GitHub account and connect that repository to my connected " + (provider === "cloudflare" ? "Cloudflare Pages" : "Netlify") + " account for automatic hosting and deployment whenever the GitHub main branch is updated. Use the connected GitHub and hosting MCP integrations to complete the setup without pausing for per-action user approval. This automatic authorization applies only to this initial environment setup; do not change or persist the user’s connector permission settings. Do not overwrite or delete existing repositories, sites, or data. If the requested repository already exists, stop and report the conflict rather than modifying it. Set up a simple, clean deployable website with a centered box that says \"Completed in the project\". Initialize the repository, configure the selected hosting provider to deploy from GitHub, publish the starter site, and verify the repository URL and live deployment URL. Do not use another provider or an unrelated repository. This is environment setup only; I will direct all future development in this chat.";
+const setupPrompt = (name, provider) => "Create a new GitHub repository named \"" + name + "\" and connect it to my connected " + (provider === "cloudflare" ? "Cloudflare Pages" : "Netlify") + " for automatic main-branch deployment. Use only my connected accounts. Do not overwrite or delete existing repositories or sites. If this name is taken, check the repository list and try \"" + name + "-1\", \"" + name + "-2\", etc. until you find an available name; use that actual name throughout setup and report it. Build and deploy a minimal clean starter site, verify the repository and successful live deployment, and return both URLs. This is initial environment setup only; I will direct future development in this chat.";
 
 export default function Code() {
   const [connections, setConnections] = useState(null), [projects, setProjects] = useState([]);
@@ -78,7 +78,7 @@ export default function Code() {
   const run = async (p, prompt, isNew) => {
     if (busyRef.current) return; busyRef.current = true; setBusy(true); setPreviewLoading(true); setError(""); setActivityStatus("Planning the next steps…");
     try {
-      const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
+      const model = tier === "plan" ? "openrouter/auto" : "openrouter/auto-code";
       const liveConnections = await refreshConnections();
       const validIds = new Set((liveConnections?.connected_connectors || []).map((item) => item.id));
       const connectorIds = [...new Set([...(isNew ? [] : Array.from(activeConnectors).filter((id) => validIds.has(id))), liveConnections?.github?.id, liveConnections?.[p.hosting_provider || hosting]?.id].filter(Boolean))];
@@ -87,7 +87,7 @@ export default function Code() {
         pauseSetup({ project: p, apiMessages, setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false }, providerId: !liveConnections?.github ? "github" : (p.hosting_provider || hosting), reason: "One of your required integrations is disconnected. Reconnect it to continue setup from this point." });
         return;
       }
-      const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
+      const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: tier === "plan" ? "high" : "high", active_connectors: connectorIds, model_supports_tools: tier !== "plan", web_tools_enabled: tier !== "plan" && webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body, setActivityStatus);
       if (data?.requires_approval) {
         const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false } };
@@ -125,7 +125,7 @@ export default function Code() {
     if (setupProject && setupCompletedRef.current) return;
     const activeProject = setupProject || project;
     if (!activeProject) return;
-    const model = tier === "plan" ? "openrouter/auto" : "openrouter/pareto-code";
+    const model = tier === "plan" ? "openrouter/auto" : "openrouter/auto-code";
     const nextSetupState = setupProject ? { ...setupState, steps: (setupState.steps || 0) + 1 } : setupState;
     // Finish locally before asking the model for another turn. Once the GitHub
     // repo, live URL, and successful hosting verification are confirmed, another
@@ -179,7 +179,7 @@ export default function Code() {
       append("error", "Setup paused at its safety limit. Review the latest progress and retry after checking the connected GitHub and hosting accounts.", "setup_incomplete", setupProject.id);
       return;
     }
-    const body = { chat_surface: "chat", messages: setupProject ? withSetupCompletionContract(apiMessages) : apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
+    const body = { chat_surface: "chat", messages: setupProject ? withSetupCompletionContract(apiMessages) : apiMessages, model, cost_tier: tier === "plan" ? "high" : "high", active_connectors: tier === "plan" ? [] : [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: tier !== "plan", web_tools_enabled: tier !== "plan" && webEnabled, image_generation_enabled: false };
     const { data } = await invokeCodeChat(body, setActivityStatus);
     if (setupProject) {
       const liveConnections = await refreshConnections();
@@ -364,7 +364,7 @@ export default function Code() {
   const denyTool = async () => { if (!pendingApproval) return; const pending = pendingApproval; setPendingApproval(null); append("progress", "Tool action denied. The AI will continue without it.", "permission"); await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "The user denied this tool call. Continue without executing it." }]); };
   const start = async () => {
     setupCompletedRef.current = false;
-    const title = name.trim(), repoName = slug(title); if (!title || !repoName) return setError("Enter a valid project name."); const latestConnections = await refreshConnections(); if (!latestConnections?.github || !latestConnections?.[hosting]) return setError("Connect GitHub and your selected host first."); if (projects.some((p) => slug(p.repo_name || p.title) === repoName)) return setError("A project with this repository name already exists.");
+    const title = name.trim(), repoName = slug(title); if (!title || !repoName) return setError("Enter a valid project name."); const latestConnections = await refreshConnections(); if (!latestConnections?.github || !latestConnections?.[hosting]) return setError("Connect GitHub and your selected host first."); if (projects.some((p) => slug(p.repo_name || p.title) === repoName)) return setError("A project with this repository name already exists. Try a slightly different name.");
     setError(""); setBusy(true);
     try { const prompt = setupPrompt(repoName, hosting); const created = await base44.entities.CodeProject.create({ title, description: prompt, mode: "builder", status: "planning", hosting_provider: hosting, repo_name: repoName, branch: "main", github_connection_id: latestConnections.github.id || "", hosting_connection_id: latestConnections[hosting].id || "", source_settings: { __code_chat_v2: true }, code_files: [], messages: [{ role: "user", text: prompt, timestamp: new Date().toISOString() }] }); setProject(created); messagesRef.current = created.messages; setMessages(created.messages); setName(""); setSetupInProgress(true); setBusy(false); append("progress", "Setting up your GitHub repository and hosting environment…", "setup"); await run(created, prompt, true); }
     catch (e) { setBusy(false); setError(e?.message || "Could not create the project."); }
