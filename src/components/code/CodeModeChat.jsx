@@ -32,6 +32,11 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
   ]);
   const [connectors, setConnectors] = useState([]);
   const [mention, setMention] = useState(null);
+  // Build mode keeps the transcript quiet while tools run: users see a simple
+  // working indicator, then the final assistant summary. Plan remains conversational.
+  const displayMessages = costTier === "plan"
+    ? messages
+    : messages.filter((message) => (message.role === "assistant" && !message.tool_calls && !message.connector_id) || message.role === "error");
 
   useEffect(() => {
     base44.entities.ConnectorConnection.filter(
@@ -102,7 +107,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
   return (
     <div className="hudby-code-chat-panel hudby-border flex h-full flex-col border-r">
       <div ref={scrollRef} className="hudby-scroll flex-1 overflow-y-auto px-4 py-4">
-        {messages.length === 0 ? (
+        {displayMessages.length === 0 && !busy ? (
           <div className="flex h-full flex-col items-center justify-center px-2 text-center">
             <motion.div
               initial={{ scale: 0.85, opacity: 0 }}
@@ -135,7 +140,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
         ) : (
           <div className="space-y-3">
             <AnimatePresence>
-              {messages.map((m, i) => (
+              {displayMessages.map((m, i) => (
                 <ChatMessage key={i} message={m} onRetry={!busy && i === messages.length - 1 ? onRetry : undefined} />
               ))}
             </AnimatePresence>
