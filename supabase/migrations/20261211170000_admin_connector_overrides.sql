@@ -1,7 +1,7 @@
 -- Persistent administrator overrides for platform-managed connectors.
 -- Soft deletion hides a connector globally without touching user connection or credential rows.
 create table if not exists public.admin_connector_overrides (
-  provider_id text primary key check (provider_id ~ '^[a-z0-9][a-z0-9-]{0,99}$' and provider_id <> 'github'),
+  provider_id text primary key check (provider_id ~ '^[a-z0-9][a-z0-9-]{0,99}$' and lower(provider_id) <> 'github'),
   name text not null check (char_length(btrim(name)) between 1 and 100),
   description text not null default '' check (char_length(description) <= 500),
   category text not null default 'Other' check (char_length(btrim(category)) between 1 and 60),
