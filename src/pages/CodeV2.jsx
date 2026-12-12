@@ -111,7 +111,7 @@ export default function Code() {
       const connectorIds = [...new Set([...(isNew ? [] : Array.from(activeConnectors).filter((id) => validIds.has(id))), liveConnections?.github?.id, liveConnections?.[p.hosting_provider || hosting]?.id].filter(Boolean))];
       const apiMessages = isNew ? withSetupCompletionContract(apiHistory(p)) : apiHistory(p);
       if (isNew && (!liveConnections?.github || !liveConnections?.[p.hosting_provider || hosting])) {
-        pauseSetup({ project: p, apiMessages, setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false }, providerId: !liveConnections?.github ? "github" : (p.hosting_provider || hosting), reason: "One of your required integrations is disconnected. Reconnect it to continue setup from this point." });
+        stopSetupForConnectionIssue(!liveConnections?.github ? "github" : (p.hosting_provider || hosting), "GitHub or the selected hosting MCP is disconnected. Please reconnect both integrations and start a new project.", p);
         return;
       }
       const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: tier === "plan" ? "high" : "high", active_connectors: connectorIds, model_supports_tools: tier !== "plan", web_tools_enabled: tier !== "plan" && webEnabled, image_generation_enabled: false };
@@ -211,7 +211,7 @@ export default function Code() {
     if (setupProject) {
       const liveConnections = await refreshConnections();
       if (!liveConnections?.github || !liveConnections?.[setupProject.hosting_provider || hosting]) {
-        pauseSetup({ project: setupProject, apiMessages, setupState: nextSetupState, providerId: !liveConnections?.github ? "github" : (setupProject.hosting_provider || hosting), reason: "GitHub or your hosting connection dropped during setup. Reconnect to continue without restarting." });
+        stopSetupForConnectionIssue(!liveConnections?.github ? "github" : (setupProject.hosting_provider || hosting), "A connection dropped during setup. Please disconnect and reconnect GitHub and Cloudflare/your hosting MCP, then start a new project.", setupProject);
         return;
       }
     }
@@ -293,7 +293,7 @@ export default function Code() {
       setActivityStatus("Recovering from a tool error…");
       append("error", pending.provider_name + ": " + msg, "tool_failed", targetProject?.id);
       if (autoApproveSetup && isConnectorConnectionError(msg)) {
-        pauseSetup({ project: targetProject, apiMessages: pending.api_messages, setupState: { ...setupState, actions: (setupState.actions || 0) + 1 }, pendingTool: pending, providerId: pending.provider_id || (pending.connection_id === targetProject.github_connection_id ? "github" : (targetProject.hosting_provider || hosting)), reason: pending.provider_name + " could not be reached. Reconnect and resume; your setup history and pending action are preserved." });
+        stopSetupForConnectionIssue(pending.provider_id || (pending.connection_id === targetProject.github_connection_id ? "github" : (targetProject.hosting_provider || hosting)), pending.provider_name + " could not connect. Please disconnect and reconnect GitHub and Cloudflare/your hosting MCP, then start a new project.", targetProject);
         return;
       }
       await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Inspect current project state, correct the failed action safely, and continue the initial setup. Do not stop after describing the error." }], autoApproveSetup ? targetProject : null, { ...setupState, actions: (setupState.actions || 0) + 1 });
@@ -371,7 +371,7 @@ export default function Code() {
       }
     } catch (e) {
       const msg = e?.response?.data?.error || e?.message || "Could not resume setup.";
-      if (isConnectorConnectionError(msg)) pauseSetup({ ...paused, reason: msg });
+      if (isConnectorConnectionError(msg)) stopSetupForConnectionIssue(paused.providerId, "Connection failed while resuming. Please disconnect and reconnect GitHub and your hosting MCP, then start a new project.", paused.project);
       else { setError(msg); setSetupInProgress(false); }
     } finally {
       busyRef.current = false;
