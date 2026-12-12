@@ -160,7 +160,6 @@ export default function ImageStudio() {
   const [analysisPendingId, setAnalysisPendingId] = useState(null);
   const [pendingRequestId, setPendingRequestId] = useState(null);
   const [now, setNow] = useState(Date.now());
-  const [composerCollapsed, setComposerCollapsed] = useState(false);
   const fileRef = useRef(null);
   const markupFileRef = useRef(null);
   const previewUrlsRef = useRef([]);
@@ -369,11 +368,11 @@ export default function ImageStudio() {
 
   useEffect(() => {
     if (!activeGeneration) {
-      setComposerCollapsed(false);
+
       return;
     }
     if (activeImages.length && ["completed", "completed_settlement_pending"].includes(activeGeneration.status)) {
-      setComposerCollapsed(true);
+
     }
   }, [activeGeneration?.id, activeGeneration?.status, activeImages.length]);
 
@@ -639,7 +638,7 @@ export default function ImageStudio() {
       preview_url: image.url,
     }]);
     setShowReferences(true);
-    setComposerCollapsed(false);
+
     toast.success("Added as a temporary reference.");
   };
 
@@ -711,7 +710,7 @@ export default function ImageStudio() {
     setActiveWorkspace("ANALYZE");
     setSelectedTool("understanding");
     setShowReferences(true);
-    setComposerCollapsed(false);
+
   };
 
   const startImageFollowup = (tool, nextPrompt) => {
@@ -740,7 +739,7 @@ export default function ImageStudio() {
     setPrompt(nextPrompt);
     setAnalysisResult(null);
     setShowReferences(true);
-    setComposerCollapsed(false);
+
   };
 
   const reconcileGeneration = async (generation) => {
@@ -932,7 +931,7 @@ export default function ImageStudio() {
               <span className="sp" />
               {selectedToolConfig?.requiresReference && <span className="need"><ImagePlus size={13} />Needs image</span>}
               {activeGeneration && <span className="need">{activeImageExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
-              {(activeGeneration || analysisResult) && <button type="button" className="ab" onClick={() => { setActiveId(null); setActiveImageIndex(0); setAnalysisResult(null); setPrompt(""); setComposerCollapsed(false); }}><Sparkles size={14} />New image</button>}
+              {(activeGeneration || analysisResult) && <button type="button" className="ab" onClick={() => { setActiveId(null); setActiveImageIndex(0); setAnalysisResult(null); setPrompt(""); }}><Sparkles size={14} />New image</button>}
             </div>
 
             <div className="steps" role="list" aria-label="Image workflow steps">
@@ -1079,17 +1078,7 @@ export default function ImageStudio() {
               </div>
             </div>
 
-            <div className={"composer" + (composerCollapsed ? " is-collapsed" : "")} data-component="PromptBar">
-              <div className="composer__handle-row">
-                <span className="composer__handle-line" />
-                <button type="button" className="composer__toggle" onClick={() => setComposerCollapsed((current) => !current)}
-                  aria-expanded={!composerCollapsed} aria-controls="image-studio-composer-body"
-                  title={composerCollapsed ? "Open prompt composer" : "Collapse prompt composer"}>
-                  {composerCollapsed ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                  <span>{composerCollapsed ? "Open prompt" : "Hide prompt"}</span>
-                </button>
-                <span className="composer__handle-line" />
-              </div>
+            <div className="composer" data-component="PromptBar">
               <div className="composer__body" id="image-studio-composer-body">
                   <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
                     {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
