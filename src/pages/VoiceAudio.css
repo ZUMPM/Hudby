@@ -760,3 +760,8 @@
 .voice-audio-scope .composer__handle-line { width: min(100%, 72px); }
 .voice-audio-scope .composer__toggle { min-height: 24px; font-size: 10px; }
 .voice-audio-scope .side .sec { border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .42); }
+
+.voice-audio-scope .side .sec { margin: 0; border: 0; border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .42); border-radius: 0; background: transparent; box-shadow: none; }
+.voice-audio-scope .canvas .chead p,
+.voice-audio-scope .canvas #intro .banner .bn p { display: none; }
+.voice-audio-scope .canvas .gmed audio { width: 100%; }
