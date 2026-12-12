@@ -477,7 +477,7 @@ Deno.serve(async (req: Request) => {
       }, { onConflict: "provider_id" }).select("provider_id,name,description,category,server_url,docs_url,setup_instructions,is_deleted").single();
       if (error) throw error;
       await service.from("audit_logs").insert({
-        severity: "info", category: "admin", action: is_deleted ? "connector.builtin_restored" : "connector.builtin_updated",
+        severity: "info", category: "admin", action: is_deleted ? "connector.builtin_deleted" : "connector.builtin_updated",
         description: `Administrator ${is_deleted ? "removed" : "updated"} built-in connector: ${provider_id}`,
         target_type: "platform_connector", target_id: provider_id, actor_id: authData.user.id,
         metadata: { server_url },
