@@ -382,7 +382,8 @@ export default function Code() {
       const requiredToolsReady = (connectionsState) => {
         const githubNames = new Set((connectionsState?.github?.tools || []).map((tool) => tool.name));
         const hostNames = new Set((connectionsState?.[hosting]?.tools || []).map((tool) => tool.name));
-        return githubNames.has("create_repository") && githubNames.has("push_files") && hostNames.has("search") && hostNames.has("execute");
+        const hostReady = hosting === "cloudflare" ? hostNames.has("search") && hostNames.has("execute") : hostNames.size > 0;
+        return githubNames.has("create_repository") && githubNames.has("push_files") && hostReady;
       };
       if (!requiredToolsReady(latestConnections)) {
         try {
