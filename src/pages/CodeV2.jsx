@@ -95,7 +95,6 @@ export default function Code() {
     if (busyRef.current) return; busyRef.current = true; setBusy(true); setPreviewLoading(true); setError(""); setActivityStatus("Planning the next steps…");
     if (tier === "plan" && !isNew) {
       try {
-        const state = await refreshConnections();
         const { data } = await invokeCodeChat({ chat_surface: "chat", messages: apiHistory(p), model: "openrouter/auto", cost_tier: "high", active_connectors: [], model_supports_tools: false, web_tools_enabled: webEnabled, image_generation_enabled: false }, setActivityStatus);
         const reply = String(data?.reply || "I couldn't produce a response. Please try again.");
         append("assistant", reply, undefined, p.id);
@@ -397,7 +396,7 @@ export default function Code() {
     try { const prompt = setupPrompt(repoName, hosting); const created = await base44.entities.CodeProject.create({ title, description: prompt, mode: "builder", status: "planning", hosting_provider: hosting, repo_name: repoName, branch: "main", github_connection_id: latestConnections.github.id || "", hosting_connection_id: latestConnections[hosting].id || "", source_settings: { __code_chat_v2: true }, code_files: [], messages: [{ role: "user", text: prompt, timestamp: new Date().toISOString() }] }); setProject(created); messagesRef.current = created.messages; setMessages(created.messages); setName(""); setSetupInProgress(true); setBusy(false); append("progress", "Setting up your GitHub repository and hosting environment…", "setup"); await run(created, prompt, true); }
     catch (e) { setBusy(false); setError(e?.message || "Could not create the project."); }
   };
-  const send = async () => { const prompt = input.trim(); if (!prompt || busy || setupInProgress || !project) return; const state = await refreshConnections(); if (!state?.github || !state?.[project.hosting_provider || hosting]) { append("error", "Reconnect GitHub and this project's hosting provider to continue. Your project is saved."); return; } setInput(""); append("user", prompt); await run(project, prompt, false); };
+  const send = async () => { const prompt = input.trim(); if (!prompt || busy || setupInProgress || !project) return; if (tier !== "plan") { const state = await refreshConnections(); if (!state?.github || !state?.[project.hosting_provider || hosting]) { append("error", "Reconnect GitHub and this project's hosting provider before Build mode can make changes."); return; } } setInput(""); append("user", prompt); await run(project, prompt, false); };
   const rename = async (p, title) => { const saved = await base44.entities.CodeProject.update(p.id, { title }); setProjects((v) => v.map((x) => x.id === p.id ? { ...x, ...saved, title } : x)); if (project?.id === p.id) setProject((v) => ({ ...v, title })); };
   const remove = async (p) => { await base44.entities.CodeProject.delete(p.id); setProjects((v) => v.filter((x) => x.id !== p.id)); if (project?.id === p.id) newProject(); };
   const toggleConnector = (id) => setActiveConnectors((v) => { const n = new Set(v); n.has(id) ? n.delete(id) : n.add(id); return n; });
