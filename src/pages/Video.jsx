@@ -115,7 +115,6 @@ export default function Video() {
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [extractingCaptions, setExtractingCaptions] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [composerCollapsed, setComposerCollapsed] = useState(false);
   const [toolSearch, setToolSearch] = useState("");
   const [settingsTab, setSettingsTab] = useState("settings");
@@ -958,8 +957,8 @@ export default function Video() {
                   <div className="sw">
                     <div><b>Generate audio</b><small>{audioControlNote}</small></div>
                     <button type="button" role="switch" className={"tg " + (generateAudio && selectedModel?.generate_audio === true ? "on" : "")} aria-checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable || activeTool.forceAudio} onClick={() => setGenerateAudio((value) => !value)} />
-                  </div></div>
-                </details>}
+                  </div>
+                </section>}
               </> : <>
                 <div className="lh"><b>Your videos</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}
