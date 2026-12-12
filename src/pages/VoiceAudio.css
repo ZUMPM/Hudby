@@ -469,3 +469,131 @@
 
 /* A single verified format is informational, not a one-option segmented control. */
 .voice-audio-scope .voice-audio__format-single{display:inline-flex;min-height:34px;align-items:center;justify-content:center;padding:0 13px;border:1px solid rgb(var(--hudby-accent-rgb)/.32);border-radius:8px;background:rgb(var(--hudby-accent-rgb)/.09);color:rgb(var(--hudby-text-bright-rgb));font-size:11px;font-weight:700;letter-spacing:.035em}
+
+
+/* Voice & Audio Studio — full-height workspace presentation.
+   Styling only: retain the existing audio workflows, generation and settings components. */
+@media (min-width: 901px) {
+  .voice-audio-scope {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+  .voice-audio-scope .studio {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+  }
+  .voice-audio-scope > .studio > .top { display: none !important; }
+  .voice-audio-scope .body {
+    display: grid;
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: minmax(205px, 232px) minmax(0, 1fr) minmax(310px, 344px);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+    overflow: hidden;
+  }
+  .voice-audio-scope .card {
+    min-width: 0;
+    min-height: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .voice-audio-scope .tools {
+    grid-column: 1;
+    grid-row: 1;
+    border: 0;
+    border-right: 1px solid rgb(var(--hudby-border-rgb) / .78);
+    background: rgb(var(--hudby-surface-2-rgb) / .42);
+  }
+  .voice-audio-scope .tools .srch {
+    display: flex;
+    width: auto;
+    flex: 0 0 auto;
+    margin: 14px 12px 8px;
+    border-radius: 8px;
+    background: rgb(var(--hudby-bg-rgb) / .58);
+  }
+  .voice-audio-scope .tools .tl {
+    display: block;
+    min-height: 0;
+    padding: 4px 10px 18px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .voice-audio-scope .tools .tgh {
+    display: flex;
+    padding: 16px 9px 7px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .075em;
+    text-transform: uppercase;
+  }
+  .voice-audio-scope .tools .ti {
+    display: flex;
+    width: 100%;
+    min-height: 37px;
+    flex: 0 0 auto;
+    margin: 1px 0;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 5px 9px;
+    white-space: normal;
+  }
+  .voice-audio-scope .tools .ti:hover {
+    border-color: rgb(var(--hudby-border-rgb) / .72);
+    background: rgb(var(--hudby-surface-3-rgb) / .65);
+  }
+  .voice-audio-scope .tools .ti.on {
+    border-color: rgb(var(--hudby-accent-rgb) / .28);
+    background: rgb(var(--hudby-accent-rgb) / .09);
+  }
+  .voice-audio-scope .canvas {
+    grid-column: 2;
+    grid-row: 1;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .voice-audio-scope .chead {
+    border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .58);
+    border-radius: 0;
+    background: transparent;
+  }
+  .voice-audio-scope .stage { background: transparent; }
+  .voice-audio-scope .side {
+    grid-column: 3;
+    grid-row: 1;
+    border: 0;
+    border-left: 1px solid rgb(var(--hudby-border-rgb) / .78);
+    background: rgb(var(--hudby-surface-2-rgb) / .42);
+  }
+  .voice-audio-scope .side .tabs {
+    flex: 0 0 auto;
+    border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .72);
+    background: transparent;
+  }
+  .voice-audio-scope .side .sb {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 14px 15px 18px;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+}
+@media (max-width: 900px) {
+  .voice-audio-scope > .studio > .top { display: none !important; }
+}
