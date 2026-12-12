@@ -4251,3 +4251,14 @@
 .image-studio--reference .side .image-studio__additional-settings > .lab { margin-bottom: 10px; }
 .image-studio--reference .side .image-studio__additional-settings .image-control { margin-top: 10px; }
 .image-studio--reference .side .hint { margin-top: 6px; }
+
+/* Make the generated image and its action/meta rail read as one full-width result. */
+.image-studio--reference .image-studio__result-feed { width: 100%; min-width: 0; }
+.image-studio--reference .image-studio__result-wrap { width: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.image-studio--reference .image-studio__main-image { width: 100%; min-height: min(42vh, 420px); max-height: min(68vh, 760px); border: 0; border-radius: 0; background: transparent; }
+.image-studio--reference .image-studio__main-image img { display: block; width: 100%; max-width: 100%; max-height: min(68vh, 760px); object-fit: contain; }
+.image-studio--reference .image-studio__result-meta { width: 100%; max-width: none; border-right: 0; border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .48); border-left: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.image-studio--reference .side .sec { margin: 0; border: 0; border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .42); border-radius: 0; background: transparent; box-shadow: none; }
+.image-studio--reference .side .image-studio__additional-settings { border: 0; border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .42); }
+.image-studio--reference .canvas .chead p,
+.image-studio--reference .canvas #intro .banner .bn p { display: none; }
