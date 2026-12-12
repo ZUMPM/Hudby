@@ -420,10 +420,70 @@ Deno.serve(async (req: Request) => {
       if (!isAdmin || body.include_inactive !== true) query = query.eq("is_active", true);
       const { data, error } = await query;
       if (error) throw error;
-      return response({ success: true, servers: data || [] });
+      let overridesQuery = service.from("admin_connector_overrides")
+        .select("provider_id,name,description,category,server_url,docs_url,setup_instructions,is_deleted");
+      if (!isAdmin) overridesQuery = overridesQuery.eq("is_deleted", false);
+      const { data: overrides, error: overridesError } = await overridesQuery.order("provider_id", { ascending: true });
+      if (overridesError) throw overridesError;
+      return response({ success: true, servers: data || [], builtin_overrides: overrides || [] });
     }
 
     if (!isAdmin) return response({ error: "Administrator access required." }, 403);
+
+    if (action === "update_builtin" || action === "delete_builtin") {
+      const provider_id = typeof body.provider_id === "string" ? body.provider_id.trim() : "";
+      if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(provider_id)) {
+        return response({ error: "A valid built-in connector ID is required." }, 400);
+      }
+      if (provider_id.toLowerCase() === "github") {
+        return response({ error: "GitHub is permanently protected and cannot be modified or deleted." }, 403);
+      }
+
+      const overridesTable = service.from("admin_connector_overrides");
+      if (action === "delete_builtin") {
+        const { data, error } = await overridesTable.upsert({
+          provider_id,
+          name: cleanText(body.name, 100, "Name", true),
+          description: cleanText(body.description, 500, "Description"),
+          category: cleanText(body.category || "Other", 60, "Category", true),
+          server_url: body.server_url === "" ? "" : (validateServerUrl(body.server_url) || (() => { throw validationError("Enter a valid HTTPS MCP server URL, or leave it blank."); })()),
+          docs_url: optionalHttpsUrl(body.docs_url, "Documentation URL"),
+          setup_instructions: cleanText(body.setup_instructions, 2000, "Setup instructions"),
+          is_deleted: true,
+          updated_by: authData.user.id,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "provider_id" }).select("provider_id,is_deleted").single();
+        if (error) throw error;
+        await service.from("audit_logs").insert({
+          severity: "warning", category: "admin", action: "connector.builtin_deleted",
+          description: `Administrator removed built-in connector: ${provider_id}`,
+          target_type: "platform_connector", target_id: provider_id, actor_id: authData.user.id,
+        });
+        return response({ success: true, override: data });
+      }
+
+      const name = cleanText(body.name, 100, "Name", true);
+      const description = cleanText(body.description, 500, "Description");
+      const category = cleanText(body.category || "Other", 60, "Category", true);
+      const server_url = body.server_url === "" ? "" : validateServerUrl(body.server_url);
+      if (body.server_url !== "" && !server_url) return response({ error: "Enter a valid HTTPS MCP server URL, or leave it blank." }, 400);
+      const docs_url = optionalHttpsUrl(body.docs_url, "Documentation URL");
+      const setup_instructions = cleanText(body.setup_instructions, 2000, "Setup instructions");
+      const is_deleted = body.is_deleted === true;
+      const { data, error } = await overridesTable.upsert({
+        provider_id, name, description, category, server_url: server_url || "",
+        docs_url, setup_instructions, is_deleted,
+        updated_by: authData.user.id, updated_at: new Date().toISOString(),
+      }, { onConflict: "provider_id" }).select("provider_id,name,description,category,server_url,docs_url,setup_instructions,is_deleted").single();
+      if (error) throw error;
+      await service.from("audit_logs").insert({
+        severity: "info", category: "admin", action: is_deleted ? "connector.builtin_deleted" : "connector.builtin_updated",
+        description: `Administrator ${is_deleted ? "removed" : "updated"} built-in connector: ${provider_id}`,
+        target_type: "platform_connector", target_id: provider_id, actor_id: authData.user.id,
+        metadata: { server_url },
+      });
+      return response({ success: true, override: data });
+    }
 
     if (action === "inspect") {
       if (!isAdmin) return response({ error: "Administrator access required." }, 403);

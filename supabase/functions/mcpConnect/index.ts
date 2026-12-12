@@ -22,6 +22,9 @@ function createClientFromRequest(req) {
   });
 }
 
+// base44/functions/mcpConnect/entry.ts
+import { createClient as createAdminClient } from "npm:@supabase/supabase-js@2.118.0";
+
 // base44/shared/mfa.ts
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 function httpError(message, status, code) {
@@ -1346,9 +1349,44 @@ async function entry_default(req) {
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
     await requireMfaForRequest(user.id, req);
     const { provider_id, provider_url, display_name, description, api_key, reset_oauth_registration } = await req.json();
-    const provider = provider_id ? getProviderById(provider_id) : void 0;
+    let provider = provider_id ? getProviderById(provider_id) : void 0;
     if (provider_id && !provider) return Response.json({ error: "Unknown provider" }, { status: 400 });
-    const serverUrl = String(provider_url || provider?.mcp_url || "").trim();
+    if (provider && provider.id !== "github") {
+      const supabaseUrl = Deno.env.get("SUPABASE_URL");
+      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (!supabaseUrl || !serviceRoleKey) {
+        return Response.json({ error: "Connector settings are temporarily unavailable." }, { status: 503 });
+      }
+      const adminDb = createAdminClient(supabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      });
+      const { data: override, error: overrideError } = await adminDb.from("admin_connector_overrides").select("name,description,category,server_url,docs_url,setup_instructions,is_deleted").eq("provider_id", provider.id).maybeSingle();
+      if (overrideError) {
+        console.error("[mcpConnect] Unable to load platform connector settings:", overrideError);
+        return Response.json({ error: "Connector settings are temporarily unavailable." }, { status: 503 });
+      }
+      if (override?.is_deleted) {
+        return Response.json({ error: "This integration is currently unavailable." }, { status: 410 });
+      }
+      if (override) {
+        let domain = provider.domain;
+        try {
+          if (override.server_url) domain = new URL(override.server_url).hostname;
+        } catch {
+        }
+        provider = {
+          ...provider,
+          name: override.name || provider.name,
+          description: override.description ?? provider.description,
+          category: override.category || provider.category,
+          mcp_url: override.server_url || null,
+          docs_url: override.docs_url ?? provider.docs_url,
+          setup_instructions: override.setup_instructions ?? provider.setup_instructions,
+          domain
+        };
+      }
+    }
+    const serverUrl = String(provider ? provider.mcp_url || provider_url || "" : provider_url || "").trim();
     const name = provider?.name || display_name || "Custom connector";
     const docsUrl = provider?.docs_url || "";
     const instructions = provider?.setup_instructions || "";
