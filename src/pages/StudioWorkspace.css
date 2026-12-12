@@ -1154,3 +1154,81 @@
   line-height: 1.45 !important;
 }
 
+/* Desktop studio shell: flat, edge-to-edge side rails with a transparent workspace.
+   Keep one authoritative grid so page switches cannot change the settings rail width. */
+@media (min-width: 901px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) > .studio {
+    width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) > .studio > .top {
+    display: none !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    display: grid !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    grid-template-columns: 232px minmax(0, 1fr) 344px !important;
+    gap: 0 !important;
+    align-items: stretch !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools,
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: rgb(var(--hudby-surface-rgb)) !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools {
+    border-right: 1px solid rgb(var(--hudby-border-rgb) / .78) !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+    border-left: 1px solid rgb(var(--hudby-border-rgb) / .78) !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage {
+    background: transparent !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side > .sb {
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1200px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    grid-template-columns: 200px minmax(0, 1fr) 280px !important;
+  }
+}
+
