@@ -435,7 +435,7 @@ Deno.serve(async (req: Request) => {
       if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(provider_id)) {
         return response({ error: "A valid built-in connector ID is required." }, 400);
       }
-      if (provider_id === "github") {
+      if (provider_id.toLowerCase() === "github") {
         return response({ error: "GitHub is permanently protected and cannot be modified or deleted." }, 403);
       }
 
