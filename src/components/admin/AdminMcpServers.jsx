@@ -253,7 +253,7 @@ export default function AdminMcpServers() {
             <input required maxLength={100} value={form.name} onChange={(e) => updateField("name", e.target.value)} placeholder="My MCP server" className={inputClass}/>
           </label>
           <label className="space-y-1.5 text-xs hudby-muted">MCP server URL
-            <input required type="url" maxLength={2048} value={form.server_url} onChange={(e) => updateField("server_url", e.target.value)} placeholder="https://example.com/mcp" className={inputClass}/>
+            <input required={!editingBuiltinId} type="url" maxLength={2048} value={form.server_url} onChange={(e) => updateField("server_url", e.target.value)} placeholder="https://example.com/mcp" className={inputClass}/>
           </label>
           <label className="space-y-1.5 text-xs hudby-muted">Category
             <input required maxLength={60} value={form.category} onChange={(e) => updateField("category", e.target.value)} placeholder="Developer Tools" className={inputClass}/>
@@ -337,7 +337,7 @@ export default function AdminMcpServers() {
                       : <span className={server.is_active ? "text-[10px] text-emerald-400" : "text-[10px] text-amber-400"}>{server.is_active ? "Visible" : "Hidden"}</span>}
                     {item.id === "github" && <span className="rounded-md border border-amber-500/25 bg-amber-500/5 px-2 py-0.5 text-[10px] text-amber-400">Protected integration</span>}
                   </div>
-                  <p className="hudby-muted mt-1 truncate text-[11px]">{isBuiltIn ? (item.domain || item.id) : server.server_url}</p>
+                  <p className="hudby-muted mt-1 truncate text-[11px]">{isBuiltIn ? (item.mcp_url || item.domain || item.id) : server.server_url}</p>
                   {item.description && <p className="hudby-muted mt-1 line-clamp-2 text-xs">{item.description}</p>}
                   {!isBuiltIn && server.server_info?.name && <p className="hudby-muted mt-1 text-[11px]">MCP: {server.server_info.name}{server.server_info.version ? ` · v${server.server_info.version}` : ""}</p>}
                   {!isBuiltIn && Array.isArray(server.discovered_tools) && server.discovered_tools.length > 0 && <p className="hudby-muted mt-1 line-clamp-2 text-[11px]" title={server.discovered_tools.map((tool) => tool.name).join(", ")}>{server.discovered_tools.length} tools: {server.discovered_tools.slice(0, 5).map((tool) => tool.name).join(", ")}{server.discovered_tools.length > 5 ? ", …" : ""}</p>}
