@@ -321,6 +321,8 @@ export default function Code() {
       setActivityStatus("Recovering from a tool error…");
       append("error", pending.provider_name + ": " + msg, "tool_failed", targetProject?.id);
       if (autoApproveSetup && isGithubRepositoryConflict(msg)) {
+        busyRef.current = false;
+        setBusy(false);
         await retryProjectWithSuffix(targetProject, slug(targetProject.repo_name || targetProject.title), 1);
         return;
       }
