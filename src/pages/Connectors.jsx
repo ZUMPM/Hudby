@@ -325,6 +325,7 @@ export default function Connectors() {
   const [audits, setAudits] = useState({});
   const [isAdmin, setIsAdmin] = useState(false);
   const [managedServers, setManagedServers] = useState([]);
+  const [builtinOverrides, setBuiltinOverrides] = useState([]);
   const awaitingTab = useRef(false);
 
   const loadManagedServers = useCallback(async () => {
@@ -334,6 +335,7 @@ export default function Connectors() {
       if (invocationError) throw invocationError;
       const data = response.data ?? response;
       setManagedServers(Array.isArray(data.servers) ? data.servers : []);
+      setBuiltinOverrides(Array.isArray(data.builtin_overrides) ? data.builtin_overrides.filter((item) => item.provider_id !== "github") : []);
     } catch {
       setManagedServers([]);
     }
@@ -433,7 +435,26 @@ export default function Connectors() {
     };
   });
 
-  const filteredCatalog = [...ONE_CLICK.map((provider) => ({ ...provider, managed: false })), ...managedCatalog].filter((p) => {
+  const overrideById = new Map(builtinOverrides.map((item) => [item.provider_id, item]));
+  const platformCatalog = ONE_CLICK.map((provider) => {
+    const override = provider.id === "github" ? null : overrideById.get(provider.id);
+    let domain = provider.domain;
+    try { if (override?.server_url) domain = new URL(override.server_url).hostname; } catch {}
+    return {
+      ...provider,
+      ...(override ? {
+        name: override.name || provider.name,
+        description: override.description ?? provider.description,
+        category: override.category || provider.category,
+        mcp_url: override.server_url || null,
+        docs_url: override.docs_url ?? provider.docs_url,
+        setup_instructions: override.setup_instructions ?? provider.setup_instructions,
+      } : {}),
+      domain,
+      managed: false,
+    };
+  }).filter((provider) => !overrideById.get(provider.id)?.is_deleted);
+  const filteredCatalog = [...platformCatalog, ...managedCatalog].filter((p) => {
     if (category !== "All categories" && getBroadConnectorCategory(p.category) !== category) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
