@@ -146,7 +146,7 @@ export default function Code() {
       const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: "low", active_connectors: connectorIds, model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body, setActivityStatus);
       if (data?.requires_approval) {
-        const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false } };
+        const pending = { project_id: p.id, tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false } };
         if (isNew) {
           // Start Project explicitly authorizes the initial GitHub/hosting setup actions.
           // This is a one-time execution approval; saved connector permissions are untouched.
@@ -164,17 +164,18 @@ export default function Code() {
         await continueChat([...apiMessages, { role: "assistant", content: reply }, { role: "user", content: "That was a progress update, not completion. Continue the initial setup immediately. Execute the next required GitHub or selected hosting MCP action now. Do not stop to describe the next step. Continue until the starter files are committed, hosting is configured, the site is deployed, and the deployment is verified." }], p, { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false });
         return;
       }
-      append("assistant", reply);
-      const urls = extractUrls(reply);
-      const repoUrl = urls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
-      const liveUrl = urls.find((url) => /pages\.dev|netlify\.app/i.test(url));
-      const repoFullName = repoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
-      const patch = { messages: messagesRef.current.slice(-80), status: "active", ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
+      append("assistant", reply, undefined, p.id);
+      const resources = isNew ? extractSetupResources(reply, p) : {};
+      const repoUrl = resources.repoUrl || "";
+      const liveUrl = resources.liveUrl || "";
+      const repoFullName = resources.repoFullName || "";
+      const repoName = resources.repoName || "";
+      const patch = { messages: messagesRef.current.slice(-80), status: "active", ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName, ...(repoName ? { repo_name: repoName } : {}) } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
       const saved = await base44.entities.CodeProject.update(p.id, patch);
       setProject((current) => current?.id === p.id ? { ...current, ...saved, ...patch } : current);
       if (liveUrl) setPreviewUrl(liveUrl);
       setPreviewKey((v) => v + 1); await refreshProjects();
-    } catch (e) { if (isNew) setSetupInProgress(false); const msg = e?.response?.data?.error || e?.message || "The chat request failed. Your project remains saved."; setError(msg); append("error", msg, e?.code); }
+    } catch (e) { if (isNew) setSetupInProgress(false); const msg = e?.response?.data?.error || e?.message || "The chat request failed. Your project remains saved."; setError(msg); append("error", msg, e?.code, p.id); }
     finally { busyRef.current = false; setBusy(false); setPreviewLoading(false); setActivityStatus(""); }
   };
   const continueChat = async (apiMessages, setupProject = null, setupState = { turns: 0, verificationRequested: false }) => {
@@ -193,10 +194,10 @@ export default function Code() {
         ),
         ...messagesRef.current.map((message) => String(message?.text || ""))
       ].join("\n");
-      const setupUrls = extractUrls(setupHistoryText);
-      const confirmedRepoUrl = activeProject.repo_url || setupUrls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
-      const confirmedLiveUrl = activeProject.deployment_url || setupUrls.find((url) => /pages\.dev|netlify\.app/i.test(url));
-      const confirmedRepoName = activeProject.repo_full_name || confirmedRepoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
+      const setupResources = extractSetupResources([setupHistoryText, activeProject.repo_url, activeProject.deployment_url], activeProject);
+      const confirmedRepoUrl = setupResources.repoUrl;
+      const confirmedLiveUrl = setupResources.liveUrl;
+      const confirmedRepoName = setupResources.repoFullName;
       const repoReady = Boolean(nextSetupState.repoConfirmed || confirmedRepoUrl || confirmedRepoName);
       const liveReady = Boolean(nextSetupState.liveConfirmed || nextSetupState.deploymentUrlConfirmed || confirmedLiveUrl);
       const assistantConfirmedSetup = [...(Array.isArray(apiMessages) ? apiMessages : []), ...messagesRef.current].some((message) => message?.role === "assistant" && /\bHUDBY_SETUP_VERIFIED:\s*true\b/.test(String(message?.content || message?.text || "")));
@@ -220,8 +221,7 @@ export default function Code() {
         const completionPatch = {
           messages: completedMessages.slice(-80),
           status: "active",
-          ...(confirmedRepoUrl ? { repo_url: confirmedRepoUrl } : {}),
-          ...(confirmedRepoName ? { repo_full_name: confirmedRepoName } : {}),
+          ...(confirmedRepoUrl ? { repo_url: confirmedRepoUrl, repo_full_name: confirmedRepoName, ...(setupResources.repoName ? { repo_name: setupResources.repoName } : {}) } : {}),
           ...(confirmedLiveUrl ? { deployment_url: confirmedLiveUrl } : {})
         };
         const saved = await base44.entities.CodeProject.update(activeProject.id, completionPatch);
@@ -238,7 +238,7 @@ export default function Code() {
     const body = { chat_surface: "chat", messages: setupProject ? withSetupCompletionContract(apiMessages) : apiMessages, model, cost_tier: "low", active_connectors: [...new Set([...(setupProject ? [] : Array.from(activeConnectors)), activeProject.github_connection_id, activeProject.hosting_connection_id].filter(Boolean))], model_supports_tools: true, web_tools_enabled: webEnabled, image_generation_enabled: false };
     const { data } = await invokeCodeChat(body, setActivityStatus);
     if (data?.requires_approval) {
-      const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: nextSetupState };
+      const pending = { project_id: activeProject.id, tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: nextSetupState };
       if (setupProject) {
         await executeSetupTool(pending, setupProject);
         return;
@@ -250,17 +250,18 @@ export default function Code() {
     }
     const reply = String(data?.reply || "");
     const setupText = [...apiMessages.map((message) => typeof message?.content === "string" ? message.content : ""), reply].join("\n");
-    const urls = extractUrls(setupText);
-    const repoUrl = urls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
-    const liveUrl = urls.find((url) => /pages\.dev|netlify\.app/i.test(url));
-    const repoFullName = repoUrl?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
+    const setupResources = setupProject ? extractSetupResources([setupText, activeProject.repo_url, activeProject.deployment_url], activeProject) : {};
+    const repoUrl = setupResources.repoUrl || "";
+    const liveUrl = setupResources.liveUrl || "";
+    const repoFullName = setupResources.repoFullName || "";
+    const repoName = setupResources.repoName || "";
     if (setupProject) {
-      const hasRepo = Boolean(repoUrl || activeProject.repo_url || activeProject.repo_full_name || nextSetupState.repoConfirmed);
-      const hasLive = Boolean(liveUrl || activeProject.deployment_url || nextSetupState.liveConfirmed || nextSetupState.deploymentUrlConfirmed);
+      const hasRepo = Boolean(repoUrl || nextSetupState.repoConfirmed);
+      const hasLive = Boolean(liveUrl || nextSetupState.liveConfirmed || nextSetupState.deploymentUrlConfirmed);
       const serverConfirmedSetup = /\bHUDBY_SETUP_VERIFIED:\s*true\b/.test(reply);
       const verified = Boolean(nextSetupState.verificationToolExecuted || nextSetupState.deploymentUrlConfirmed || serverConfirmedSetup);
       if (repoUrl || liveUrl) {
-        const milestonePatch = { ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
+        const milestonePatch = { ...(repoUrl ? { repo_url: repoUrl, repo_full_name: repoFullName, ...(repoName ? { repo_name: repoName } : {}) } : {}), ...(liveUrl ? { deployment_url: liveUrl } : {}) };
         const saved = await base44.entities.CodeProject.update(activeProject.id, milestonePatch);
         setProject((current) => current?.id === activeProject.id ? { ...current, ...saved, ...milestonePatch } : current);
         if (liveUrl) { setPreviewUrl(liveUrl); setPreviewKey((v) => v + 1); }
@@ -320,12 +321,12 @@ export default function Code() {
 
     const raw = exec.data || exec;
     const resultText = typeof raw.result === "string" ? raw.result : JSON.stringify(raw.result ?? raw) || "The connector returned an empty result.";
-    const foundUrls = extractUrls(resultText);
-    const foundRepo = foundUrls.find((url) => /github\.com\/[^/]+\/[^/]+/i.test(url));
-    const foundLive = foundUrls.find((url) => /pages\.dev|netlify\.app/i.test(url));
-    const foundName = foundRepo?.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").split(/[?#]/)[0];
+    const resources = extractSetupResources(resultText, targetProject);
+    const foundRepo = resources.repoUrl;
+    const foundLive = resources.liveUrl;
+    const foundName = resources.repoFullName;
     if (foundRepo || foundLive) {
-      const patch = { ...(foundRepo ? { repo_url: foundRepo, repo_full_name: foundName } : {}), ...(foundLive ? { deployment_url: foundLive } : {}) };
+      const patch = { ...(foundRepo ? { repo_url: foundRepo, repo_full_name: foundName, ...(resources.repoName ? { repo_name: resources.repoName } : {}) } : {}), ...(foundLive ? { deployment_url: foundLive } : {}) };
       const saved = await base44.entities.CodeProject.update(targetProject.id, patch);
       setProject((current) => current?.id === targetProject.id ? { ...current, ...saved, ...patch } : current);
       if (foundLive) setPreviewUrl(foundLive);
@@ -362,13 +363,16 @@ export default function Code() {
       await executeSetupTool(pending, project, false);
     } finally { busyRef.current = false; setBusy(false); setPreviewLoading(false); setActivityStatus(""); }
   };
-  const denyTool = async () => { if (!pendingApproval) return; const pending = pendingApproval; setPendingApproval(null); append("progress", "Tool action denied. The AI will continue without it.", "permission"); await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "The user denied this tool call. Continue without executing it." }]); };
+  const denyTool = async () => { if (!pendingApproval) return; const pending = pendingApproval; setPendingApproval(null); append("progress", "Tool action denied. The AI will continue without it.", "permission", pending.project_id); await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "The user denied this tool call. Continue without executing it." }]); };
   const start = async () => {
+    if (startingRef.current || busyRef.current) return;
+    startingRef.current = true;
     setupCompletedRef.current = false;
     const title = name.trim(), repoName = slug(title); if (!title || !repoName) return setError("Enter a valid project name."); const latestConnections = await refreshConnections(); if (!latestConnections?.github || !latestConnections?.[hosting]) return setError("Connect GitHub and your selected host first."); if (projects.some((p) => slug(p.repo_name || p.title) === repoName)) return setError("A project with this repository name already exists.");
     setError(""); setBusy(true);
-    try { const prompt = setupPrompt(repoName, hosting); const created = await base44.entities.CodeProject.create({ title, description: prompt, mode: "builder", status: "planning", hosting_provider: hosting, repo_name: repoName, branch: "main", github_connection_id: latestConnections.github.id || "", hosting_connection_id: latestConnections[hosting].id || "", source_settings: { __code_chat_v2: true }, code_files: [], messages: [{ role: "user", text: prompt, timestamp: new Date().toISOString() }] }); setProject(created); messagesRef.current = created.messages; setMessages(created.messages); setName(""); setSetupInProgress(true); setBusy(false); append("progress", "Setting up your GitHub repository and hosting environment…", "setup"); await run(created, prompt, true); }
+    try { const prompt = setupPrompt(repoName, hosting); const created = await base44.entities.CodeProject.create({ title, description: prompt, mode: "builder", status: "planning", hosting_provider: hosting, repo_name: repoName, branch: "main", github_connection_id: latestConnections.github.id || "", hosting_connection_id: latestConnections[hosting].id || "", source_settings: { __code_chat_v2: true }, code_files: [], messages: [{ role: "user", text: prompt, timestamp: new Date().toISOString() }] }); projectIdRef.current = created.id; setProject(created); setProjects((current) => [created, ...current.filter((item) => item.id !== created.id)]); messagesRef.current = created.messages || []; setMessages(messagesRef.current); setName(""); setSetupInProgress(true); append("progress", "Setting up your GitHub repository and hosting environment…", "setup", created.id); await run(created, prompt, true); }
     catch (e) { setBusy(false); setError(e?.message || "Could not create the project."); }
+    finally { startingRef.current = false; }
   };
   const send = async () => { const prompt = input.trim(); if (!prompt || busy || setupInProgress || !project) return; const state = await refreshConnections(); if (!state?.github || !state?.[project.hosting_provider || hosting]) { append("error", "Reconnect GitHub and this project's hosting provider to continue. Your project is saved."); return; } setInput(""); append("user", prompt); await run(project, prompt, false); };
   const rename = async (p, title) => { const saved = await base44.entities.CodeProject.update(p.id, { title }); setProjects((v) => v.map((x) => x.id === p.id ? { ...x, ...saved, title } : x)); if (project?.id === p.id) setProject((v) => ({ ...v, title })); };
