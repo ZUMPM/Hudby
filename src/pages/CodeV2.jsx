@@ -125,7 +125,7 @@ export default function Code() {
     } catch { setConnections({ connected_connectors: [] }); return null; }
   }, [hosting]);
   const refreshProjects = useCallback(async () => {
-    try { const page = await base44.entities.CodeProject.filter({ mode: "builder" }, { sort: "-updated_date", limit: 200 }); const list = (page.items || []).filter((p) => p.source_settings?.__code_chat_v2 === true); setProjects(list); return list; } catch { setProjects([]); return []; }
+    try { const page = await base44.entities.CodeProject.filter({ mode: "builder" }, { sort: "-updated_date", limit: 200 }); const list = (page.items || []).filter((p) => p.source_settings?.__code_chat_v2 === true).map((p) => { const resources = extractSetupResources([p.repo_url, p.repo_full_name ? "https://github.com/" + p.repo_full_name : "", p.deployment_url], p); return { ...p, repo_url: resources.repoUrl || "", repo_full_name: resources.repoFullName || "", deployment_url: resources.liveUrl || "" }; }); setProjects(list); return list; } catch { setProjects([]); return []; }
   }, []);
   useEffect(() => { void refreshConnections(); void refreshProjects(); }, [refreshConnections, refreshProjects]);
   const append = (role, text, type, targetProjectId = projectIdRef.current) => { const next = [...messagesRef.current, { role, text: String(text || ""), type, timestamp: new Date().toISOString() }]; messagesRef.current = next; setMessages(next); if (targetProjectId) void base44.entities.CodeProject.update(targetProjectId, { messages: next.slice(-80) }).catch(() => {}); };
