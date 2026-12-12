@@ -235,86 +235,8 @@ async function readMcpJsonRpc(response: Response) {
   return JSON.parse(text);
 }
 
-async function readTextLimited(response: Response, maxBytes: number) {
-  const reader = response.body?.getReader();
-  if (!reader) return "";
-  const decoder = new TextDecoder();
-  let text = "";
-  try {
-    while (text.length < maxBytes) {
-      const { value, done } = await reader.read();
-      if (value) text += decoder.decode(value, { stream: true });
-      if (done) break;
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-  return text.slice(0, maxBytes);
-}
-
-function getBaseDomain(hostname: string) {
-  const host = hostname.toLowerCase().replace(/^www\./, "");
-  if (host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return host;
-  const parts = host.split(".").filter(Boolean);
-  if (parts.length <= 2) return host;
-  const compoundSuffixes = new Set(["co.uk", "org.uk", "ac.uk", "com.au", "net.au", "org.au", "co.nz", "com.br", "com.mx", "co.jp", "co.in", "com.sg", "com.tr", "com.cn", "com.hk", "com.tw", "com.my", "co.za"]);
-  const suffix = parts.slice(-2).join(".");
-  return parts.slice(compoundSuffixes.has(suffix) ? -3 : -2).join(".");
-}
-
-async function discoverFaviconUrl(serverUrl: string) {
-  const baseDomain = getBaseDomain(new URL(serverUrl).hostname);
-  const origin = `https://${baseDomain}`;
-  const fallback = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(baseDomain)}&sz=64`;
-  const candidates = new Set<string>([
-    new URL("/favicon.ico", origin).toString(),
-    new URL("/favicon.png", origin).toString(),
-    new URL("/apple-touch-icon.png", origin).toString(),
-  ]);
-
-  try {
-    const page = await safeMcpFetch(new URL("/", origin).toString(), {
-      method: "GET",
-      headers: { Accept: "text/html,application/xhtml+xml" },
-      signal: AbortSignal.timeout(5000),
-    });
-    const type = page.headers.get("content-type") || "";
-    if (page.ok && type.includes("text/html")) {
-      const html = await readTextLimited(page, 256 * 1024);
-      const tags = html.match(/<link\b[^>]*>/gi) || [];
-      for (const tag of tags) {
-        const rel = /\brel\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1] || "";
-        if (!/(^|\s)(icon|shortcut icon|apple-touch-icon|mask-icon)(\s|$)/i.test(rel)) continue;
-        const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
-        if (!href) continue;
-        try {
-          const candidate = new URL(href, origin).toString();
-          if (candidate.startsWith("https://")) candidates.add(candidate);
-        } catch { /* ignore malformed icon links */ }
-      }
-    } else {
-      page.body?.cancel().catch(() => {});
-    }
-  } catch { /* MCP hosts often do not serve a website at their root */ }
-
-  for (const candidate of candidates) {
-    try {
-      const icon = await safeMcpFetch(candidate, {
-        method: "GET",
-        headers: { Accept: "image/*", Range: "bytes=0-0" },
-        signal: AbortSignal.timeout(4000),
-      });
-      const contentType = icon.headers.get("content-type") || "";
-      const valid = icon.ok && contentType.toLowerCase().startsWith("image/");
-      icon.body?.cancel().catch(() => {});
-      if (valid) return candidate;
-    } catch { /* try the next public icon candidate */ }
-  }
-  return fallback;
-}
-
 async function inspectMcpServer(serverUrl: string) {
-  const faviconPromise = discoverFaviconUrl(serverUrl);
+  const faviconUrl = new URL("/favicon.ico", serverUrl).toString();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "Accept": "application/json, text/event-stream",
@@ -332,8 +254,7 @@ async function inspectMcpServer(serverUrl: string) {
     signal: AbortSignal.timeout(12000),
   });
   if (initResponse.status === 401 || initResponse.status === 403) {
-    initResponse.body?.cancel().catch(() => {});
-    return { favicon_url: await faviconPromise, needs_auth: true, server_info: {}, instructions: "", capabilities: {}, tools: [] };
+    return { favicon_url: faviconUrl, needs_auth: true, server_info: {}, instructions: "", capabilities: {}, tools: [] };
   }
   if (!initResponse.ok) {
     initResponse.body?.cancel().catch(() => {});
@@ -376,7 +297,7 @@ async function inspectMcpServer(serverUrl: string) {
   } catch (error) { toolsError = error instanceof Error ? error.message.slice(0, 300) : "Tool discovery failed."; }
 
   return {
-    favicon_url: await faviconPromise,
+    favicon_url: faviconUrl,
     needs_auth: false,
     server_info: {
       name: String(result.serverInfo?.name || "").slice(0, 120),
@@ -420,70 +341,10 @@ Deno.serve(async (req: Request) => {
       if (!isAdmin || body.include_inactive !== true) query = query.eq("is_active", true);
       const { data, error } = await query;
       if (error) throw error;
-      let overridesQuery = service.from("admin_connector_overrides")
-        .select("provider_id,name,description,category,server_url,docs_url,setup_instructions,is_deleted");
-      if (!isAdmin) overridesQuery = overridesQuery.eq("is_deleted", false);
-      const { data: overrides, error: overridesError } = await overridesQuery.order("provider_id", { ascending: true });
-      if (overridesError) throw overridesError;
-      return response({ success: true, servers: data || [], builtin_overrides: overrides || [] });
+      return response({ success: true, servers: data || [] });
     }
 
     if (!isAdmin) return response({ error: "Administrator access required." }, 403);
-
-    if (action === "update_builtin" || action === "delete_builtin") {
-      const provider_id = typeof body.provider_id === "string" ? body.provider_id.trim() : "";
-      if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(provider_id)) {
-        return response({ error: "A valid built-in connector ID is required." }, 400);
-      }
-      if (provider_id.toLowerCase() === "github") {
-        return response({ error: "GitHub is permanently protected and cannot be modified or deleted." }, 403);
-      }
-
-      const overridesTable = service.from("admin_connector_overrides");
-      if (action === "delete_builtin") {
-        const { data, error } = await overridesTable.upsert({
-          provider_id,
-          name: cleanText(body.name, 100, "Name", true),
-          description: cleanText(body.description, 500, "Description"),
-          category: cleanText(body.category || "Other", 60, "Category", true),
-          server_url: body.server_url === "" ? "" : (validateServerUrl(body.server_url) || (() => { throw validationError("Enter a valid HTTPS MCP server URL, or leave it blank."); })()),
-          docs_url: optionalHttpsUrl(body.docs_url, "Documentation URL"),
-          setup_instructions: cleanText(body.setup_instructions, 2000, "Setup instructions"),
-          is_deleted: true,
-          updated_by: authData.user.id,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: "provider_id" }).select("provider_id,is_deleted").single();
-        if (error) throw error;
-        await service.from("audit_logs").insert({
-          severity: "warning", category: "admin", action: "connector.builtin_deleted",
-          description: `Administrator removed built-in connector: ${provider_id}`,
-          target_type: "platform_connector", target_id: provider_id, actor_id: authData.user.id,
-        });
-        return response({ success: true, override: data });
-      }
-
-      const name = cleanText(body.name, 100, "Name", true);
-      const description = cleanText(body.description, 500, "Description");
-      const category = cleanText(body.category || "Other", 60, "Category", true);
-      const server_url = body.server_url === "" ? "" : validateServerUrl(body.server_url);
-      if (body.server_url !== "" && !server_url) return response({ error: "Enter a valid HTTPS MCP server URL, or leave it blank." }, 400);
-      const docs_url = optionalHttpsUrl(body.docs_url, "Documentation URL");
-      const setup_instructions = cleanText(body.setup_instructions, 2000, "Setup instructions");
-      const is_deleted = body.is_deleted === true;
-      const { data, error } = await overridesTable.upsert({
-        provider_id, name, description, category, server_url: server_url || "",
-        docs_url, setup_instructions, is_deleted,
-        updated_by: authData.user.id, updated_at: new Date().toISOString(),
-      }, { onConflict: "provider_id" }).select("provider_id,name,description,category,server_url,docs_url,setup_instructions,is_deleted").single();
-      if (error) throw error;
-      await service.from("audit_logs").insert({
-        severity: "info", category: "admin", action: is_deleted ? "connector.builtin_deleted" : "connector.builtin_updated",
-        description: `Administrator ${is_deleted ? "removed" : "updated"} built-in connector: ${provider_id}`,
-        target_type: "platform_connector", target_id: provider_id, actor_id: authData.user.id,
-        metadata: { server_url },
-      });
-      return response({ success: true, override: data });
-    }
 
     if (action === "inspect") {
       if (!isAdmin) return response({ error: "Administrator access required." }, 403);
@@ -522,7 +383,7 @@ Deno.serve(async (req: Request) => {
         discovered_tools: Array<{ name: string; description: string }>;
         inspected_at: string;
       } = {
-        favicon_url: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(new URL(server_url).hostname)}&sz=64`,
+        favicon_url: new URL("/favicon.ico", server_url).toString(),
         server_info: {}, discovered_tools: [], inspected_at: new Date().toISOString(),
       };
       try {

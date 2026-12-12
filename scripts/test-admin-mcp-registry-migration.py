@@ -117,84 +117,8 @@ with connection:
         )
         assert cursor.fetchone(), "Registry server URLs must be unique."
 
-        # Platform-managed connector overrides are additive and remain server-only.
-        overrides_migration = Path(
-            "supabase/migrations/20261212002335_admin_connector_overrides.sql"
-        ).read_text()
-        cursor.execute(overrides_migration)
-
-        cursor.execute(
-            """
-            SELECT relrowsecurity, relforcerowsecurity
-            FROM pg_class
-            WHERE oid = 'public.admin_connector_overrides'::regclass
-            """
-        )
-        assert cursor.fetchone() == (True, False), "Connector override RLS must be enabled."
-
-        cursor.execute(
-            """
-            SELECT count(*)
-            FROM pg_policies
-            WHERE schemaname = 'public' AND tablename = 'admin_connector_overrides'
-            """
-        )
-        assert cursor.fetchone()[0] == 0, "Connector overrides must not expose direct client RLS policies."
-
-        cursor.execute(
-            """
-            SELECT
-              has_table_privilege('anon', 'public.admin_connector_overrides', 'SELECT'),
-              has_table_privilege('authenticated', 'public.admin_connector_overrides', 'SELECT'),
-              has_table_privilege('service_role', 'public.admin_connector_overrides', 'SELECT'),
-              has_table_privilege('service_role', 'public.admin_connector_overrides', 'INSERT'),
-              has_table_privilege('service_role', 'public.admin_connector_overrides', 'UPDATE'),
-              has_table_privilege('service_role', 'public.admin_connector_overrides', 'DELETE')
-            """
-        )
-        assert cursor.fetchone() == (False, False, True, True, True, True), (
-            "Connector overrides must be service-role-only."
-        )
-
-        cursor.execute("SET ROLE service_role")
-        cursor.execute(
-            """
-            INSERT INTO public.admin_connector_overrides
-              (provider_id, name, category, server_url)
-            VALUES ('ci-connector', 'CI connector', 'Testing', 'https://example.test/mcp')
-            """
-        )
-        cursor.execute(
-            """
-            UPDATE public.admin_connector_overrides
-            SET description = 'Updated in CI', is_deleted = true
-            WHERE provider_id = 'ci-connector'
-            """
-        )
-        cursor.execute(
-            "SELECT is_deleted FROM public.admin_connector_overrides WHERE provider_id = 'ci-connector'"
-        )
-        assert cursor.fetchone() == (True,), "Connector overrides must support persistent soft deletion."
-        cursor.execute("DELETE FROM public.admin_connector_overrides WHERE provider_id = 'ci-connector'")
-
-        cursor.execute("SAVEPOINT github_override_guard")
-        try:
-            cursor.execute(
-                """
-                INSERT INTO public.admin_connector_overrides
-                  (provider_id, name, category, server_url)
-                VALUES ('github', 'GitHub', 'Developer Tools', 'https://example.test/mcp')
-                """
-            )
-            raise AssertionError("GitHub must be impossible to manage through connector overrides.")
-        except psycopg2.errors.CheckViolation:
-            cursor.execute("ROLLBACK TO SAVEPOINT github_override_guard")
-        cursor.execute("RELEASE SAVEPOINT github_override_guard")
-        cursor.execute("RESET ROLE")
-
 connection.close()
 print(
     "Admin MCP registry migration passed: RLS enabled, no direct client policies, "
-    "service-role-only access, CRUD operations, and unique server URL index; "
-    "platform override RLS, service-role-only access, soft deletion, and GitHub protection."
+    "service-role-only access, CRUD operations, and unique server URL index."
 )
