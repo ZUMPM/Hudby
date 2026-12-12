@@ -116,7 +116,6 @@ export default function Video() {
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [extractingCaptions, setExtractingCaptions] = useState(false);
-  const [composerCollapsed, setComposerCollapsed] = useState(false);
   const [toolSearch, setToolSearch] = useState("");
   const [settingsTab, setSettingsTab] = useState("settings");
   const fileRef = useRef(null);
@@ -855,14 +854,7 @@ export default function Video() {
               </div>
             </div>
 
-            <div className={"composer" + (composerCollapsed ? " is-collapsed" : "")} data-component="PromptBar">
-              <div className="composer__handle-row">
-                <span className="composer__handle-line" />
-                <button type="button" className="composer__toggle" onClick={() => setComposerCollapsed((current) => !current)} aria-expanded={!composerCollapsed} aria-controls="video-studio-composer-body" title={composerCollapsed ? "Open prompt composer" : "Collapse prompt composer"}>
-                  <span className="composer__toggle-icon" aria-hidden="true">⌄</span><span>{composerCollapsed ? "Open prompt" : "Hide prompt"}</span>
-                </button>
-                <span className="composer__handle-line" />
-              </div>
+            <div className="composer" data-component="PromptBar">
               <div className="composer__body" id="video-studio-composer-body">
               <div className="pre"><span className="prel">{activeTool.analysis ? "Try asking" : "Quick add"}</span>
                 {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[,\s]+$/, "") + ", " + value : value)}>{!activeTool.analysis && <Plus size={12} />}{value}</button>)}
