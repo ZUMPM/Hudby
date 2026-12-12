@@ -301,3 +301,147 @@
 @media (max-width: 900px) {
   .video-studio--reference > .studio > .top { display: none !important; }
 }
+
+
+/* Video Studio — component alignment and low-noise control treatment. */
+.video-studio--reference .side .sec {
+  min-width: 0;
+  padding: 13px 15px;
+}
+.video-studio--reference .side .lab {
+  min-height: 18px;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.35;
+}
+.video-studio--reference .side .fi,
+.video-studio--reference .side select,
+.video-studio--reference .side textarea,
+.video-studio--reference .side .fld {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.video-studio--reference .side .seg {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 3px;
+}
+.video-studio--reference .side .seg button {
+  min-width: 0;
+  flex: 1 1 42px;
+  padding-inline: 7px;
+}
+.video-studio--reference .side .sw {
+  min-width: 0;
+  align-items: center;
+}
+.video-studio--reference .side .sw > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.video-studio--reference .side .sw small {
+  display: block;
+  line-height: 1.4;
+}
+.video-studio--reference .side .tg {
+  flex: 0 0 40px;
+}
+.video-studio--reference .side button:focus-visible,
+.video-studio--reference .side input:focus-visible,
+.video-studio--reference .side select:focus-visible,
+.video-studio--reference .side textarea:focus-visible,
+.video-studio--reference .composer button:focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .8);
+  outline-offset: 2px;
+}
+.video-studio--reference details.adv {
+  margin: 9px 13px 13px;
+  overflow: hidden;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .68);
+  border-radius: 9px;
+  background: rgb(var(--hudby-surface-2-rgb) / .24);
+}
+.video-studio--reference details.adv > summary {
+  min-height: 42px;
+  padding: 10px 13px;
+}
+.video-studio--reference details.adv[open] > summary {
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .48);
+  background: rgb(var(--hudby-surface-2-rgb) / .36);
+}
+.video-studio--reference details.adv .sec {
+  padding: 12px 13px;
+  border: 0;
+}
+.video-studio--reference .composer {
+  padding: 0 14px 12px;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .55);
+  background: transparent;
+}
+.video-studio--reference .composer__handle-row {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.video-studio--reference .composer__handle-line {
+  display: block;
+  width: min(100%, 110px);
+  height: 1px;
+  background: rgb(var(--hudby-border-rgb) / .75);
+}
+.video-studio--reference .composer__toggle {
+  display: inline-flex;
+  min-height: 27px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+  font-weight: 600;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.video-studio--reference .composer__toggle:hover {
+  border-color: rgb(var(--hudby-border-rgb) / .7);
+  background: rgb(var(--hudby-surface-2-rgb) / .55);
+  color: rgb(var(--hudby-text-bright-rgb));
+}
+.video-studio--reference .composer__toggle-icon {
+  display: inline-block;
+  font-size: 17px;
+  line-height: 10px;
+  transition: transform .16s ease;
+}
+.video-studio--reference .composer.is-collapsed .composer__toggle-icon {
+  transform: rotate(180deg);
+}
+.video-studio--reference .composer__body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.video-studio--reference .composer.is-collapsed {
+  padding-bottom: 2px;
+}
+.video-studio--reference .composer.is-collapsed .composer__handle-row {
+  min-height: 35px;
+}
+.video-studio--reference .composer.is-collapsed .composer__handle-line {
+  width: min(100%, 170px);
+}
+.video-studio--reference .composer.is-collapsed .composer__body {
+  display: none;
+}
+@media (max-width: 900px) {
+  .video-studio--reference .composer {
+    padding: 0 12px 10px;
+  }
+}
