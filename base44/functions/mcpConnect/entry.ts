@@ -65,7 +65,7 @@ export default async function(req) {
       }
     }
 
-    const serverUrl = String(provider_url || provider?.mcp_url || '').trim();
+    const serverUrl = String(provider ? (provider.mcp_url || provider_url || '') : (provider_url || '')).trim();
     const name = provider?.name || display_name || 'Custom connector';
     const docsUrl = provider?.docs_url || '';
     const instructions = provider?.setup_instructions || '';
