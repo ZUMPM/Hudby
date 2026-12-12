@@ -146,7 +146,6 @@ export default function ImageStudio() {
   const [historyError, setHistoryError] = useState("");
   const [loadingEndpoints, setLoadingEndpoints] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [showReferences, setShowReferences] = useState(true);
   const [settingsTab, setSettingsTab] = useState("settings");
   const [toolSearch, setToolSearch] = useState("");
