@@ -4151,3 +4151,29 @@
     display: none !important;
   }
 }
+
+@media (min-width: 1101px) {
+  /* Restore the vertical tool rail above the old tablet breakpoint. */
+  .image-studio--reference .tools {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .image-studio--reference .tools .srch {
+    width: auto;
+    flex: 0 0 auto;
+    margin: 14px 12px 8px;
+  }
+  .image-studio--reference .tools .tl {
+    display: block;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .image-studio--reference .tools .tgh {
+    display: flex;
+  }
+  .image-studio--reference .tools .ti {
+    width: 100%;
+    flex: 0 0 auto;
+    white-space: normal;
+  }
+}
