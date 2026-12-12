@@ -119,7 +119,7 @@ export default function Code() {
       setProject((current) => current?.id === p.id ? { ...current, ...saved, ...patch } : current);
       if (liveUrl) setPreviewUrl(liveUrl);
       setPreviewKey((v) => v + 1); await refreshProjects();
-    } catch (e) { if (isNew) setSetupInProgress(false); const msg = e?.response?.data?.error || e?.message || "The chat request failed. Your project remains saved."; setError(msg); append("error", msg, e?.code); }
+    } catch (e) { if (isNew) setSetupInProgress(false); const rawMsg = e?.response?.data?.error || e?.message || "The chat request failed. Your project remains saved."; const msg = tier === "plan" ? rawMsg : "HUDBY couldn't finish this request. Your project progress is saved. Please try again."; setError(msg); append("error", msg, e?.code); }
     finally { busyRef.current = false; setBusy(false); setPreviewLoading(false); setActivityStatus(""); }
   };
   const continueChat = async (apiMessages, setupProject = null, setupState = { turns: 0, verificationRequested: false }) => {
@@ -174,7 +174,7 @@ export default function Code() {
         return;
       }
     }
-    if (setupProject && nextSetupState.steps > 40) {
+    if (setupProject && nextSetupState.steps > 12) {
       setSetupInProgress(false);
       setError("Initial setup reached its safe continuation limit before deployment verification. Your repository and progress are saved; no successful deployment is being claimed.");
       append("error", "Setup paused at its safety limit. Review the latest progress and retry after checking the connected GitHub and hosting accounts.", "setup_incomplete", setupProject.id);
@@ -215,7 +215,7 @@ export default function Code() {
         setProject((current) => current?.id === activeProject.id ? { ...current, ...saved, ...milestonePatch } : current);
         if (liveUrl) { setPreviewUrl(liveUrl); setPreviewKey((v) => v + 1); }
       }
-      if (nextSetupState.turns >= 24) {
+      if (nextSetupState.turns >= 10) {
         setSetupInProgress(false);
         setError("Initial setup could not complete within its safe continuation limit. Your progress is saved; no successful deployment is being claimed.");
         append("error", "Setup paused before all required milestones were verified. Check the connected accounts and latest setup progress before retrying.", "setup_incomplete", setupProject.id);
@@ -249,7 +249,14 @@ export default function Code() {
       throw new Error("Automatic setup is limited to this project’s connected GitHub and hosting accounts.");
     }
     const setupState = pending.setupState || { steps: 0, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false };
-    if (autoApproveSetup && (setupState.actions || 0) >= 20) {
+    const actionKey = String(pending.tool_call.name || "") + ":" + JSON.stringify(pending.tool_call.arguments || {});
+    const actionCounts = { ...(setupState.actionCounts || {}), [actionKey]: ((setupState.actionCounts || {})[actionKey] || 0) + 1 };
+    if (autoApproveSetup && actionCounts[actionKey] > 2) {
+      const friendly = "Setup stopped because HUDBY detected the same connector action repeating. Your project and completed actions are saved. Reconnect GitHub and Cloudflare (or your selected hosting MCP) if needed, then start a new project.";
+      setSetupInProgress(false); setError(friendly); append("error", "Setup stopped to prevent a repeated action loop. Your progress is saved.", "setup_loop_detected", targetProject.id);
+      return;
+    }
+    if (autoApproveSetup && (setupState.actions || 0) >= 10) {
       setSetupInProgress(false);
       setError("Initial setup reached its safe MCP action limit. Your progress is saved; no successful deployment is being claimed.");
       append("error", "Setup paused at its safe MCP action limit. Review the connected accounts and current project state before retrying.", "setup_incomplete", targetProject.id);
@@ -302,6 +309,7 @@ export default function Code() {
     const nextSetupState = {
       ...setupState,
       actions: (setupState.actions || 0) + 1,
+      actionCounts,
       repoConfirmed: Boolean(setupState.repoConfirmed || foundRepo),
       liveConfirmed: Boolean(setupState.liveConfirmed || foundLive),
       verificationToolExecuted: Boolean(setupState.verificationToolExecuted || hostingStatusVerified),
