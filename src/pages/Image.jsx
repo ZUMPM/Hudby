@@ -1080,6 +1080,87 @@ export default function ImageStudio() {
               </div>
             </div>
 
+            <StudioPromptBar id="image-studio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
+            <div className="composer" data-component="PromptBar">
+              <div className="composer__body" id="image-studio-composer-body">
+                  <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
+                    {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
+                    {!isAnalyze && <button type="button" className="pp" onClick={() => improvePrompt("detail")}><WandSparkles size={12} />Improve prompt</button>}
+                  </div>
+                {showReferences && (isAnalyze || maxReferences > 0) && <div className="slots">
+                  {Array.from({ length: isAnalyze ? 1 : Math.max(1, Math.min(4, effectiveMaxReferences || maxReferences)) }).map((_, index) => {
+                    const item = references[index];
+                    const label = isAnalyze ? "Image to analyze" : activeWorkspace === "EDIT" ? "Source image" : "Reference " + (index + 1);
+                    return <div key={index} className={"slot " + (item ? "has" : "")}>
+                      {item ? <><img src={item.preview_url} alt={item.name} /><span className="nm">{item.name}</span><button type="button" className="sx" title={"Remove " + label} aria-label={"Remove " + label} onClick={() => removeReference(item)}><X size={11} /></button></>
+                        : <button type="button" onClick={() => fileRef.current?.click()} disabled={references.length >= effectiveMaxReferences || (!isAnalyze && loadingEndpoints)}><ImagePlus size={17} /><span>{label}</span><i className={index === 0 && (isAnalyze || selectedToolConfig?.requiresReference) ? "rq" : ""}>{index === 0 && (isAnalyze || selectedToolConfig?.requiresReference) ? "required" : "optional"}</i></button>}
+                    </div>;
+                  })}
+                  <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple={!isAnalyze} onChange={onSelectReferences} className="hidden" />
+                </div>}
+                {references.length > 0 && !isAnalyze && supportsMarkup && selectedTool === "inpainting" && <div className="image-studio__markup">
+                  {markupReference ? <div className="image-studio__markup-preview"><img src={markupReference.preview_url} alt="Markup overlay preview" /><span>{markupReference.name}</span><button type="button" onClick={removeMarkup} title="Remove markup"><X size={12} /></button></div>
+                    : <button type="button" className="image-studio__markup-upload" onClick={() => markupFileRef.current?.click()}><Upload size={13} />Upload transparent PNG markup</button>}
+                  <input ref={markupFileRef} type="file" accept="image/png" onChange={onSelectMarkup} className="hidden" />
+                  <p className="hint">Transparent PNG overlay · dimensions should match the source image.</p>
+                </div>}
+                {markupReference && (!supportsMarkup || isAnalyze) && <div className="image-studio__notice"><AlertCircle size={13} /><span className="flex-1">This model or workflow does not support markup overlays.</span><button type="button" onClick={removeMarkup} className="underline">Remove</button></div>}
+                <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the subject, composition, camera, lighting, materials and visual style…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
+                <div className="crow">
+                {activeImages.length > 0 && activeGeneration && (
+                  <div
+                    className="image-studio__quick-actions"
+                    aria-label="Image actions"
+                    onMouseOver={(event) => {
+                      const trigger = event.target instanceof Element ? event.target.closest("[data-tooltip]") : null;
+                      if (!(trigger instanceof HTMLElement)) return;
+                      const rect = trigger.getBoundingClientRect();
+                      trigger.style.setProperty("--quick-tooltip-x", `${rect.left + rect.width / 2}px`);
+                      trigger.style.setProperty("--quick-tooltip-y", `${Math.max(12, rect.top - 7)}px`);
+                    }}
+                    onFocus={(event) => {
+                      const trigger = event.target instanceof Element ? event.target.closest("[data-tooltip]") : null;
+                      if (!(trigger instanceof HTMLElement)) return;
+                      const rect = trigger.getBoundingClientRect();
+                      trigger.style.setProperty("--quick-tooltip-x", `${rect.left + rect.width / 2}px`);
+                      trigger.style.setProperty("--quick-tooltip-y", `${Math.max(12, rect.top - 7)}px`);
+                    }}
+                  >
+                    <button type="button" title="Use as reference" aria-label="Use as reference" data-tooltip="Use as reference" aria-pressed={references.some((item) => item.generation_id === activeGeneration.id && Number(item.image_index || 0) === Number(activeImageIndex || 0))} className={references.some((item) => item.generation_id === activeGeneration.id && Number(item.image_index || 0) === Number(activeImageIndex || 0)) ? "is-active" : ""} onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}><ImagePlus size={15} /></button>
+                    <button type="button" title="Edit image" aria-label="Edit image" data-tooltip="Edit image" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "image-editing"} className={activeWorkspace === "EDIT" && selectedTool === "image-editing" ? "is-active" : ""} onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")} disabled={activeImageExpired || !activeImage?.url}><Pencil size={15} /></button>
+                    <button type="button" title="Download image" aria-label="Download image" data-tooltip="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={15} /></button>
+                    <button type="button" title="Animate in Video Studio" aria-label="Animate in Video Studio" data-tooltip="Animate in Video Studio" onClick={animateImageInVideo} disabled={activeImageExpired || !activeImage?.url || activeImage?.hosted_by !== "supabase"}><Film size={15} /></button>
+                    <button type="button" title={outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"} aria-label="Create variation" data-tooltip={outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"} aria-pressed={activeWorkspace === "EDIT" && selectedTool === "image-to-image"} className={activeWorkspace === "EDIT" && selectedTool === "image-to-image" ? "is-active" : ""} onClick={() => {
+                      startImageFollowup("image-to-image", "Create a visually distinct variation of this image while preserving the core subject and visual identity.");
+                      if (outputRange && Number(outputRange.max) >= 2) setSettings((current) => ({ ...current, n: Math.max(2, Number(outputRange.min || 1)) }));
+                    }} disabled={activeImageExpired || !activeImage?.url}><Images size={15} /></button>
+                    <button type="button" title="Change style" aria-label="Change style" data-tooltip="Change style" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "style-transfer"} className={activeWorkspace === "EDIT" && selectedTool === "style-transfer" ? "is-active" : ""} onClick={() => startImageFollowup("style-transfer", "Apply a new visual style while retaining the subject, composition and important details.")} disabled={activeImageExpired || !activeImage?.url}><Sparkles size={15} /></button>
+                    <button type="button" title="Change background" aria-label="Change background" data-tooltip="Change background" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "background"} className={activeWorkspace === "EDIT" && selectedTool === "background" ? "is-active" : ""} onClick={() => startImageFollowup("background", "Replace the background with a refined scene while preserving the subject, edge detail, scale and realistic contact shadows.")} disabled={activeImageExpired || !activeImage?.url}><ImageIcon size={15} /></button>
+                    <button type="button" title="Improve lighting" aria-label="Improve lighting" data-tooltip="Improve lighting" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "enhancer"} className={activeWorkspace === "EDIT" && selectedTool === "enhancer" ? "is-active" : ""} onClick={() => startImageFollowup("enhancer", "Improve lighting, clarity, tonal balance and fine detail without changing the subject identity.")} disabled={activeImageExpired || !activeImage?.url}><WandSparkles size={15} /></button>
+                    <button type="button" title="Analyze image" aria-label="Analyze image" data-tooltip="Analyze image" aria-pressed={activeWorkspace === "ANALYZE" && selectedTool === "understanding"} className={activeWorkspace === "ANALYZE" && selectedTool === "understanding" ? "is-active" : ""} onClick={() => analyzeThisImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Eye size={15} /></button>
+                    {activeImage?.url && !activeImageExpired && <a href={activeImage.url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" title="Open image in new tab" aria-label="Open image in new tab"><ExternalLink size={15} /></a>}
+                    {["completed", "completed_output_unavailable", "failed", "completed_settlement_pending"].includes(activeGeneration.status) &&
+                      <button type="button" title="Remove from history" aria-label="Remove from history" className="is-danger" onClick={() => deleteGeneration(activeGeneration)}><Trash2 size={15} /></button>}
+                  </div>
+                )}
+
+                  <div className="sum">
+                    {canSubmit
+                      ? <>{selectedModel && <span className="sc">{selectedModel.name}</span>}{isAnalyze && <span className="sc">{visionModels.find((item) => item.id === visionModelId)?.name || "Vision model"}</span>}{currentSettings.resolution && <span className="sc">{currentSettings.resolution}</span>}{currentSettings.aspect_ratio && <span className="sc">{currentSettings.aspect_ratio}</span>}{currentSettings.output_format && <span className="sc">{String(currentSettings.output_format).toUpperCase()}</span>}</>
+                      : <span className="why">{loading ? "Loading verified models…" : isAnalyze && !references.length ? "Add an image to analyze." : !isAnalyze && selectedToolConfig?.requiresReference && !references.length ? "Add a reference image to continue." : !isAnalyze && !selectedModel ? "No verified image model is available." : !prompt.trim() && !isAnalyze ? "Describe the image you want to create." : "Choose valid settings to continue."}</span>}
+                  </div>
+                  <span className="cnt">{prompt.length}/{isAnalyze ? 3000 : 4000}</span>
+                  <button type="button" className="gen" onClick={isAnalyze ? runAnalysis : createImage} disabled={!canSubmit}>
+                    {submitting ? <Loader2 size={14} className="animate-spin" /> : isAnalyze ? <Eye size={14} /> : <Sparkles size={14} />}
+                    {submitting ? (isAnalyze ? "Analyzing…" : "Generating…") : isAnalyze ? "Analyze image" : "Generate image"}
+                  </button>
+                </div>
+                {pendingRequestId && <p className="hint">A previous submission is uncertain. Check history and reconcile before generating again.</p>}
+                {analysisPendingId && <p className="hint">Analysis submission is uncertain. <button type="button" className="underline" onClick={checkAnalysisRequest}>Check analysis status</button></p>}
+              </div>
+            </div>
+            </StudioPromptBar>
+
           </section>
 
           <aside className="card side" data-component="SettingsPanel">
@@ -1169,86 +1250,7 @@ export default function ImageStudio() {
           </aside>
         </div>
 
-            <StudioPromptBar id="image-studio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
-            <div className="composer" data-component="PromptBar">
-              <div className="composer__body" id="image-studio-composer-body">
-                  <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
-                    {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
-                    {!isAnalyze && <button type="button" className="pp" onClick={() => improvePrompt("detail")}><WandSparkles size={12} />Improve prompt</button>}
-                  </div>
-                {showReferences && (isAnalyze || maxReferences > 0) && <div className="slots">
-                  {Array.from({ length: isAnalyze ? 1 : Math.max(1, Math.min(4, effectiveMaxReferences || maxReferences)) }).map((_, index) => {
-                    const item = references[index];
-                    const label = isAnalyze ? "Image to analyze" : activeWorkspace === "EDIT" ? "Source image" : "Reference " + (index + 1);
-                    return <div key={index} className={"slot " + (item ? "has" : "")}>
-                      {item ? <><img src={item.preview_url} alt={item.name} /><span className="nm">{item.name}</span><button type="button" className="sx" title={"Remove " + label} aria-label={"Remove " + label} onClick={() => removeReference(item)}><X size={11} /></button></>
-                        : <button type="button" onClick={() => fileRef.current?.click()} disabled={references.length >= effectiveMaxReferences || (!isAnalyze && loadingEndpoints)}><ImagePlus size={17} /><span>{label}</span><i className={index === 0 && (isAnalyze || selectedToolConfig?.requiresReference) ? "rq" : ""}>{index === 0 && (isAnalyze || selectedToolConfig?.requiresReference) ? "required" : "optional"}</i></button>}
-                    </div>;
-                  })}
-                  <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple={!isAnalyze} onChange={onSelectReferences} className="hidden" />
-                </div>}
-                {references.length > 0 && !isAnalyze && supportsMarkup && selectedTool === "inpainting" && <div className="image-studio__markup">
-                  {markupReference ? <div className="image-studio__markup-preview"><img src={markupReference.preview_url} alt="Markup overlay preview" /><span>{markupReference.name}</span><button type="button" onClick={removeMarkup} title="Remove markup"><X size={12} /></button></div>
-                    : <button type="button" className="image-studio__markup-upload" onClick={() => markupFileRef.current?.click()}><Upload size={13} />Upload transparent PNG markup</button>}
-                  <input ref={markupFileRef} type="file" accept="image/png" onChange={onSelectMarkup} className="hidden" />
-                  <p className="hint">Transparent PNG overlay · dimensions should match the source image.</p>
-                </div>}
-                {markupReference && (!supportsMarkup || isAnalyze) && <div className="image-studio__notice"><AlertCircle size={13} /><span className="flex-1">This model or workflow does not support markup overlays.</span><button type="button" onClick={removeMarkup} className="underline">Remove</button></div>}
-                <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the subject, composition, camera, lighting, materials and visual style…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
-                <div className="crow">
-                {activeImages.length > 0 && activeGeneration && (
-                  <div
-                    className="image-studio__quick-actions"
-                    aria-label="Image actions"
-                    onMouseOver={(event) => {
-                      const trigger = event.target instanceof Element ? event.target.closest("[data-tooltip]") : null;
-                      if (!(trigger instanceof HTMLElement)) return;
-                      const rect = trigger.getBoundingClientRect();
-                      trigger.style.setProperty("--quick-tooltip-x", `${rect.left + rect.width / 2}px`);
-                      trigger.style.setProperty("--quick-tooltip-y", `${Math.max(12, rect.top - 7)}px`);
-                    }}
-                    onFocus={(event) => {
-                      const trigger = event.target instanceof Element ? event.target.closest("[data-tooltip]") : null;
-                      if (!(trigger instanceof HTMLElement)) return;
-                      const rect = trigger.getBoundingClientRect();
-                      trigger.style.setProperty("--quick-tooltip-x", `${rect.left + rect.width / 2}px`);
-                      trigger.style.setProperty("--quick-tooltip-y", `${Math.max(12, rect.top - 7)}px`);
-                    }}
-                  >
-                    <button type="button" title="Use as reference" aria-label="Use as reference" data-tooltip="Use as reference" aria-pressed={references.some((item) => item.generation_id === activeGeneration.id && Number(item.image_index || 0) === Number(activeImageIndex || 0))} className={references.some((item) => item.generation_id === activeGeneration.id && Number(item.image_index || 0) === Number(activeImageIndex || 0)) ? "is-active" : ""} onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}><ImagePlus size={15} /></button>
-                    <button type="button" title="Edit image" aria-label="Edit image" data-tooltip="Edit image" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "image-editing"} className={activeWorkspace === "EDIT" && selectedTool === "image-editing" ? "is-active" : ""} onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")} disabled={activeImageExpired || !activeImage?.url}><Pencil size={15} /></button>
-                    <button type="button" title="Download image" aria-label="Download image" data-tooltip="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={15} /></button>
-                    <button type="button" title="Animate in Video Studio" aria-label="Animate in Video Studio" data-tooltip="Animate in Video Studio" onClick={animateImageInVideo} disabled={activeImageExpired || !activeImage?.url || activeImage?.hosted_by !== "supabase"}><Film size={15} /></button>
-                    <button type="button" title={outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"} aria-label="Create variation" data-tooltip={outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"} aria-pressed={activeWorkspace === "EDIT" && selectedTool === "image-to-image"} className={activeWorkspace === "EDIT" && selectedTool === "image-to-image" ? "is-active" : ""} onClick={() => {
-                      startImageFollowup("image-to-image", "Create a visually distinct variation of this image while preserving the core subject and visual identity.");
-                      if (outputRange && Number(outputRange.max) >= 2) setSettings((current) => ({ ...current, n: Math.max(2, Number(outputRange.min || 1)) }));
-                    }} disabled={activeImageExpired || !activeImage?.url}><Images size={15} /></button>
-                    <button type="button" title="Change style" aria-label="Change style" data-tooltip="Change style" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "style-transfer"} className={activeWorkspace === "EDIT" && selectedTool === "style-transfer" ? "is-active" : ""} onClick={() => startImageFollowup("style-transfer", "Apply a new visual style while retaining the subject, composition and important details.")} disabled={activeImageExpired || !activeImage?.url}><Sparkles size={15} /></button>
-                    <button type="button" title="Change background" aria-label="Change background" data-tooltip="Change background" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "background"} className={activeWorkspace === "EDIT" && selectedTool === "background" ? "is-active" : ""} onClick={() => startImageFollowup("background", "Replace the background with a refined scene while preserving the subject, edge detail, scale and realistic contact shadows.")} disabled={activeImageExpired || !activeImage?.url}><ImageIcon size={15} /></button>
-                    <button type="button" title="Improve lighting" aria-label="Improve lighting" data-tooltip="Improve lighting" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "enhancer"} className={activeWorkspace === "EDIT" && selectedTool === "enhancer" ? "is-active" : ""} onClick={() => startImageFollowup("enhancer", "Improve lighting, clarity, tonal balance and fine detail without changing the subject identity.")} disabled={activeImageExpired || !activeImage?.url}><WandSparkles size={15} /></button>
-                    <button type="button" title="Analyze image" aria-label="Analyze image" data-tooltip="Analyze image" aria-pressed={activeWorkspace === "ANALYZE" && selectedTool === "understanding"} className={activeWorkspace === "ANALYZE" && selectedTool === "understanding" ? "is-active" : ""} onClick={() => analyzeThisImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Eye size={15} /></button>
-                    {activeImage?.url && !activeImageExpired && <a href={activeImage.url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" title="Open image in new tab" aria-label="Open image in new tab"><ExternalLink size={15} /></a>}
-                    {["completed", "completed_output_unavailable", "failed", "completed_settlement_pending"].includes(activeGeneration.status) &&
-                      <button type="button" title="Remove from history" aria-label="Remove from history" className="is-danger" onClick={() => deleteGeneration(activeGeneration)}><Trash2 size={15} /></button>}
-                  </div>
-                )}
 
-                  <div className="sum">
-                    {canSubmit
-                      ? <>{selectedModel && <span className="sc">{selectedModel.name}</span>}{isAnalyze && <span className="sc">{visionModels.find((item) => item.id === visionModelId)?.name || "Vision model"}</span>}{currentSettings.resolution && <span className="sc">{currentSettings.resolution}</span>}{currentSettings.aspect_ratio && <span className="sc">{currentSettings.aspect_ratio}</span>}{currentSettings.output_format && <span className="sc">{String(currentSettings.output_format).toUpperCase()}</span>}</>
-                      : <span className="why">{loading ? "Loading verified models…" : isAnalyze && !references.length ? "Add an image to analyze." : !isAnalyze && selectedToolConfig?.requiresReference && !references.length ? "Add a reference image to continue." : !isAnalyze && !selectedModel ? "No verified image model is available." : !prompt.trim() && !isAnalyze ? "Describe the image you want to create." : "Choose valid settings to continue."}</span>}
-                  </div>
-                  <span className="cnt">{prompt.length}/{isAnalyze ? 3000 : 4000}</span>
-                  <button type="button" className="gen" onClick={isAnalyze ? runAnalysis : createImage} disabled={!canSubmit}>
-                    {submitting ? <Loader2 size={14} className="animate-spin" /> : isAnalyze ? <Eye size={14} /> : <Sparkles size={14} />}
-                    {submitting ? (isAnalyze ? "Analyzing…" : "Generating…") : isAnalyze ? "Analyze image" : "Generate image"}
-                  </button>
-                </div>
-                {pendingRequestId && <p className="hint">A previous submission is uncertain. Check history and reconcile before generating again.</p>}
-                {analysisPendingId && <p className="hint">Analysis submission is uncertain. <button type="button" className="underline" onClick={checkAnalysisRequest}>Check analysis status</button></p>}
-              </div>
-            </div>
-            </StudioPromptBar>
       </div>
     </div>
   );
