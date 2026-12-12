@@ -239,6 +239,7 @@ export default function VoiceAudio() {
   const [settingsTab, setSettingsTab] = useState("set");
   const [creationSettingsTarget, setCreationSettingsTarget] = useState(null);
   const [toolGuideOpen, setToolGuideOpen] = useState(false);
+  const [composerCollapsed, setComposerCollapsed] = useState(false);
   const [toolId, setToolId] = useState("text-to-speech");
   const [models, setModels] = useState([]);
   const [transcriptionModels, setTranscriptionModels] = useState([]);
@@ -1149,7 +1150,15 @@ export default function VoiceAudio() {
             </div>
 
             {categoryId==="creation" && currentToolIsReady && <AudioCreationTools toolId={toolId} settingsTarget={creationSettingsTarget} onGeneration={(generation)=>{setGenerations((current)=>[generation,...current.filter((item)=>item.id!==generation.id)]);setActiveId(generation.id);}}/>}
-            {categoryId!=="creation" && <div className="composer" id="cbot">
+            {categoryId!=="creation" && <div className={"composer" + (composerCollapsed ? " is-collapsed" : "")} id="cbot">
+              <div className="composer__handle-row">
+                <span className="composer__handle-line" />
+                <button type="button" className="composer__toggle" onClick={() => setComposerCollapsed((current) => !current)} aria-expanded={!composerCollapsed} aria-controls="voice-audio-composer-body" title={composerCollapsed ? "Open prompt composer" : "Collapse prompt composer"}>
+                  <span className="composer__toggle-icon" aria-hidden="true">⌄</span><span>{composerCollapsed ? "Open prompt" : "Hide prompt"}</span>
+                </button>
+                <span className="composer__handle-line" />
+              </div>
+              <div className="composer__body" id="voice-audio-composer-body">
               {categoryId==="understanding"&&toolId==="audio-understanding"&&<div className="pre"><span className="prel">Try asking</span>{["Summarize this recording","List the action items","Who is speaking, and when?","What is the overall tone?"].map((value)=><button key={value} type="button" className="pp" onClick={()=>setUnderstandingQuestion(value)}>{value}</button>)}</div>}
               <div className={"cbox"+(draggingFile?" dz":"")} onDragOver={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(true);}}} onDragLeave={()=>setDraggingFile(false)} onDrop={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(false);chooseAudioFile(event.dataTransfer.files?.[0]);}}}>
                 {(categoryId==="processing"||categoryId==="understanding")&&<div className="slots"><button type="button" className={audioFile?"slot has":"slot"} onClick={()=>!audioFile&&fileInputRef.current?.click()}>{audioFile?<><FileAudio size={17}/><span className="nm">{audioFile.name}</span><span className="sx" role="button" tabIndex={0} onClick={(event)=>{event.stopPropagation();setAudioFile(null);setSourceVideoGenerationId(null);setTranscriptResult(null);setUnderstandingResult(null);}}>×</span></>:<><FileAudio size={17}/><span>Audio file</span><i className="rq">required</i></>}</button><input ref={fileInputRef} type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" hidden onChange={(event)=>{chooseAudioFile(event.target.files?.[0]);event.target.value="";}}/></div>}
@@ -1158,6 +1167,7 @@ export default function VoiceAudio() {
                 <div className="crow"><div className="sum">{categoryId==="voice"?<><span className="sc">{prompt.length.toLocaleString()} / {(isLongFormTool?200000:isScriptedTool?2000:selectedModel?.max_input_characters||2000).toLocaleString()} characters</span>{isLongFormTool&&<span className="sc">{prompt.trim()?prompt.trim().split(/\s+/).filter(Boolean).length.toLocaleString():0} words</span>}</>:categoryId==="processing"?<span className="sc">{audioFile?formatDuration(audioDuration):"WAV · MP3 · FLAC · M4A · OGG · WebM · AAC"}</span>:<span className="sc">{audioFile?"Recording attached":"Upload up to 5 MB"}</span>}</div><span className="cnt">{categoryId==="voice"?prompt.length.toLocaleString()+" chars":""}</span>
                   {categoryId==="voice"?<button className="gen" id="gen" type="button" onClick={generate} disabled={!canGenerate}>{submitting?"Generating…":toolId==="audiobook"?"Create audiobook":toolId==="narrator"?"Generate narration":toolId==="podcast"?"Generate podcast":toolId==="conversation"?"Generate conversation":"Generate audio"}<span className="gc2"><Sparkles size={13}/>{estimatedCredits}</span></button>:categoryId==="processing"?<button className="gen" id="gen" type="button" onClick={processAudio} disabled={!canTranscribe}>{transcriptionSubmitting?"Processing…":toolId==="captioning"?"Generate captions":toolId==="translation"?"Translate audio":"Transcribe audio"}<span className="gc2"><Sparkles size={13}/>{estimatedCredits}</span></button>:<button className="gen" id="gen" type="button" onClick={processUnderstanding} disabled={!canUnderstand}>{understandingSubmitting?"Analyzing…":toolId==="audio-summary"?"Summarize audio":"Analyze recording"}<span className="gc2"><Sparkles size={13}/>{estimatedCredits}</span></button>}
                 </div>
+              </div>
               </div>
             </div>}
           </section>
