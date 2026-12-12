@@ -1182,9 +1182,6 @@ export default function ImageStudio() {
                     : <select className="fld" value={visionModelId} onChange={(event) => setVisionModelId(event.target.value)} disabled={visionLoading || !visionModels.length}>
                         {visionModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
                       </select>}
-                  <p className="hint">{isAnalyze ? "Vision models support image input and text output with published token pricing." : activeWorkspace === "EDIT" ? "Only models and provider routes verified for reference-image input are shown." : "Only verified image-generation models and provider routes are shown."}</p>
-                  {modelsError && !isAnalyze && <p className="hint">{modelsError}</p>}
-                  {selectedModel?.description && <p className="hint">{selectedModel.description}</p>}
                 </section>
                 {!isAnalyze && <section className="sec" data-sec="output-settings">
                   <div className="lab">Output settings <span>Based on model capabilities</span></div>
