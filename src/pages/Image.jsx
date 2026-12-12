@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import { providerLogo } from "@/components/hudby/ChatComposer";
+import StudioPromptBar from "@/components/hudby/StudioPromptBar";
 import "./Image.css";
 import "./StudioWorkspace.css";
 
@@ -136,6 +137,7 @@ export default function ImageStudio() {
   const [activeId, setActiveId] = useState(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [prompt, setPrompt] = useState("");
+  const [composerExpanded, setComposerExpanded] = useState(true);
   const [settings, setSettings] = useState({});
   const [providerOptionsText, setProviderOptionsText] = useState("{}");
   const [providerSort, setProviderSort] = useState("price");
@@ -1078,6 +1080,7 @@ export default function ImageStudio() {
               </div>
             </div>
 
+            <StudioPromptBar id="image-studio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
             <div className="composer" data-component="PromptBar">
               <div className="composer__body" id="image-studio-composer-body">
                   <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
@@ -1156,6 +1159,7 @@ export default function ImageStudio() {
                 {analysisPendingId && <p className="hint">Analysis submission is uncertain. <button type="button" className="underline" onClick={checkAnalysisRequest}>Check analysis status</button></p>}
               </div>
             </div>
+            </StudioPromptBar>
           </section>
 
           <aside className="card side" data-component="SettingsPanel">
