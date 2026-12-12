@@ -246,7 +246,7 @@ export default function AdminMcpServers() {
             <h2 className="hudby-text-bright font-semibold">{editingBuiltinId ? "Edit platform connector" : editingId ? "Edit MCP server" : "Add MCP server"}</h2>
             <p className="hudby-muted mt-1 text-xs">{editingBuiltinId ? "Update the platform connector listing and MCP endpoint for all users." : "Register a server once. HUDBY adds it to Discover and uses the existing MCP connection flow."}</p>
           </div>
-          {editingId && <button type="button" onClick={reset} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs">Cancel edit</button>}
+          {(editingId || editingBuiltinId) && <button type="button" onClick={reset} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs">Cancel edit</button>}
         </div>
         <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
           <label className="space-y-1.5 text-xs hudby-muted">Display name
@@ -275,7 +275,7 @@ export default function AdminMcpServers() {
           {notice && <div className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-emerald-400 md:col-span-2"><Check size={14}/>{notice}</div>}
           <div className="flex flex-wrap gap-2 md:col-span-2">
             <button type="submit" disabled={saving} className="hudby-glass-btn flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold disabled:opacity-50">
-              {saving ? <Loader2 size={14} className="animate-spin"/> : editingId ? <Check size={14}/> : <Plus size={14}/>}
+              {saving ? <Loader2 size={14} className="animate-spin"/> : editingBuiltinId || editingId ? <Check size={14}/> : <Plus size={14}/>}
               {saving ? "Saving…" : editingBuiltinId || editingId ? "Save changes" : "Add MCP server"}
             </button>
             <button type="button" onClick={load} disabled={loading} className="hudby-glass-btn flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs disabled:opacity-50"><RefreshCw size={13}/> Refresh</button>
