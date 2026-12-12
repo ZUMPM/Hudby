@@ -5182,3 +5182,126 @@
     min-height: 18px;
   }
 }
+
+
+/* Image Studio: true edge-to-edge prompt dock and one-line action rail.
+   These rules intentionally supersede the older responsive composer overrides above. */
+.image-studio--reference > .studio > .studio-prompt-wrap {
+  width: 100%;
+  max-width: none;
+  align-self: stretch;
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .72);
+  background: rgb(var(--hudby-surface-2-rgb) / .58);
+}
+
+.image-studio--reference > .studio > .studio-prompt-wrap .composer {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.image-studio--reference > .studio > .studio-prompt-wrap .composer__body {
+  width: 100%;
+  border-radius: 0;
+}
+
+.image-studio--reference > .studio > .studio-prompt-wrap .composer .crow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "actions details count generate";
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: nowrap;
+  padding: 7px clamp(12px, 1.5vw, 24px) 9px;
+}
+
+.image-studio--reference > .studio > .studio-prompt-wrap .composer .image-studio__quick-actions {
+  grid-area: actions;
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 2px 4px;
+  border: 0;
+  scrollbar-width: none;
+}
+
+.image-studio--reference > .studio > .studio-prompt-wrap .composer .image-studio__quick-actions::-webkit-scrollbar {
+  display: none;
+}
+
+.image-studio--reference > .studio > .studio-prompt-wrap .composer .image-studio__quick-actions button,
+.image-studio--reference > .studio > .studio-prompt-wrap .composer .image-studio__quick-actions a {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+}
+
+.image-studio--reference > .studio > .studio-prompt-wrap .composer .sum {
+  grid-area: details;
+  flex: none;
+  flex-wrap: nowrap;
+  max-width: min(28vw, 360px);
+  overflow: hidden;
+}
+
+.image-studio--reference > .studio > .studio-prompt-wrap .composer .cnt {
+  grid-area: count;
+}
+
+.image-studio--reference > .studio > .studio-prompt-wrap .composer .gen {
+  grid-area: generate;
+  justify-self: end;
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .image-studio--reference > .studio > .studio-prompt-wrap .composer .crow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "actions generate";
+    gap: 8px;
+    padding: 7px 10px 9px;
+  }
+
+  .image-studio--reference > .studio > .studio-prompt-wrap .composer .sum,
+  .image-studio--reference > .studio > .studio-prompt-wrap .composer .cnt {
+    display: none;
+  }
+
+  .image-studio--reference > .studio > .studio-prompt-wrap .composer .image-studio__quick-actions {
+    width: 100%;
+    min-width: 0;
+    padding: 2px 0;
+    border: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .image-studio--reference > .studio > .studio-prompt-wrap .composer .crow {
+    gap: 6px;
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .image-studio--reference > .studio > .studio-prompt-wrap .composer .gen {
+    min-height: 35px;
+    gap: 6px;
+    padding: 0 10px;
+    font-size: 10px;
+  }
+}
