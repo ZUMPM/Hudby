@@ -105,7 +105,7 @@ const withSetupCompletionContract = (messages) => {
   if (messages[0]?.role === "system") return [{ ...messages[0], content: String(messages[0].content || "") + "\n\n" + contract }, ...messages.slice(1)];
   return [{ role: "system", content: contract }, ...messages];
 };
-const setupPrompt = (name, provider) => "Please create a new GitHub repository named \"" + name + "\" in my connected GitHub account and connect that repository to my connected " + (provider === "cloudflare" ? "Cloudflare Pages" : "Netlify") + " account for automatic hosting and deployment whenever the GitHub main branch is updated. Use the connected GitHub and hosting MCP integrations to complete the setup without pausing for per-action user approval. This automatic authorization applies only to this initial environment setup; do not change or persist the user’s connector permission settings. Do not overwrite or delete existing repositories, sites, or data. If the requested repository already exists, check the next numeric suffix (name-1, name-2, etc.) and create a new repository under the first available name without modifying any existing repository. Use the actual created name throughout setup. Never reuse an existing repository or hosting project just because it appears in an account listing. Set up a simple, clean deployable website with a centered box that says \"Completed in the project\". Initialize the repository, configure the selected hosting provider to deploy from GitHub, publish the starter site, and verify the repository URL and live deployment URL. Do not use another provider or an unrelated repository. This is environment setup only; I will direct all future development in this chat.";
+const setupPrompt = (name, provider) => "Please create a new GitHub repository named \"" + name + "\" in my connected GitHub account and connect that repository to my connected " + (provider === "cloudflare" ? "Cloudflare Pages" : "Netlify") + " account for automatic hosting and deployment whenever the GitHub main branch is updated. Use the connected GitHub and hosting MCP integrations to complete the setup without pausing for per-action user approval. Follow this order: first create the new repository with GitHub's create_repository tool; second commit the starter files to that exact repository on main with GitHub's push_files tool; third create a new Cloudflare Pages or Netlify project explicitly connected to that exact owner/repository and main branch; fourth trigger and verify its deployment. Do not begin hosting setup until the new repository has been created and its exact owner/repository name is confirmed. This automatic authorization applies only to this initial environment setup; do not change or persist the user’s connector permission settings. Do not overwrite or delete existing repositories, sites, or data. If the requested repository already exists, check the next numeric suffix (name-1, name-2, etc.) and create a new repository under the first available name without modifying any existing repository. Use the actual created name throughout setup. Never reuse an existing repository or hosting project just because it appears in an account listing. Set up a simple, clean deployable website with a centered box that says \"Completed in the project\". Initialize the repository, configure the selected hosting provider to deploy from GitHub, publish the starter site, and verify the repository URL and live deployment URL. Do not use another provider or an unrelated repository. This is environment setup only; I will direct all future development in this chat.";
 
 export default function Code() {
   const [connections, setConnections] = useState(null), [projects, setProjects] = useState([]);
@@ -377,8 +377,23 @@ export default function Code() {
       setupCompletedRef.current = false;
       const title = name.trim(), repoName = slug(title);
       if (!title || !repoName) { setError("Enter a valid project name."); return; }
-      const latestConnections = await refreshConnections();
+      let latestConnections = await refreshConnections();
       if (!latestConnections?.github || !latestConnections?.[hosting]) { setError("Connect GitHub and your selected host first."); return; }
+      const requiredToolsReady = (connectionsState) => {
+        const githubNames = new Set((connectionsState?.github?.tools || []).map((tool) => tool.name));
+        const hostNames = new Set((connectionsState?.[hosting]?.tools || []).map((tool) => tool.name));
+        return githubNames.has("create_repository") && githubNames.has("push_files") && hostNames.has("search") && hostNames.has("execute");
+      };
+      if (!requiredToolsReady(latestConnections)) {
+        try {
+          await Promise.all([latestConnections.github, latestConnections[hosting]].map((connection) => base44.functions.invoke("mcpManage", { action: "discover", connection_id: connection.id })));
+          latestConnections = await refreshConnections();
+        } catch {
+          setError("A required GitHub or hosting MCP could not refresh its tools. Disconnect and reconnect both services, then start a new project.");
+          return;
+        }
+      }
+      if (!requiredToolsReady(latestConnections)) { setError("GitHub repository creation or hosting tools are missing. Disconnect and reconnect GitHub and your selected hosting MCP, then try again."); return; }
       if (projects.some((p) => slug(p.repo_name || p.title) === repoName)) { setError("A project with this repository name already exists."); return; }
       setError("");
       setBusy(true);
