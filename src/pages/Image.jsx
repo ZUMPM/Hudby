@@ -868,7 +868,6 @@ export default function ImageStudio() {
     : activeWorkspace === "EDIT"
       ? ["Preserve the subject", "Change the visual mood", "Replace the background", "Improve lighting and detail"]
       : ["Photorealistic", "Cinematic lighting", "Editorial composition", "Premium product photography", "Minimalist design"];
-  const generationTitle = isAnalyze ? "Understand your image" : activeWorkspace === "EDIT" ? "Transform your image" : "Create your first image";
 
   return (
     <div className="image-studio image-studio--reference" data-workspace={activeWorkspace.toLowerCase()} data-tool-id={selectedTool}>
@@ -944,12 +943,6 @@ export default function ImageStudio() {
 
             <div className="stage">
               {!activeGeneration && !analysisResult && <div id="intro">
-                <div className="banner" style={{ backgroundImage: "linear-gradient(110deg, rgb(25 18 48 / .96), rgb(73 43 111 / .78), rgb(24 38 69 / .72))" }}>
-                  <div className="bn"><span className="bn-ic"><ActiveToolIcon size={22} /></span><div>
-                    <span className="eyebrow">{activeWorkspace === "CREATE" ? "Create" : activeWorkspace === "EDIT" ? "Edit" : "Understand"}</span>
-                    <h3>{generationTitle}</h3><p>{selectedToolConfig?.description} Describe the result you want in the prompt bar below.</p>
-                  </div></div>
-                </div>
                 {!isAnalyze && !selectedToolConfig?.requiresReference && <>
                   <div className="exh">Start with an idea</div>
                   <div className="exl">{["A sculptural glass perfume bottle on a warm studio set", "A cinematic portrait in soft window light", "A minimal architectural scene at golden hour", "A detailed editorial still life with rich textures"].map((example) => <button key={example} type="button" className="exr" onClick={() => setPrompt(example)}><span>{example}</span></button>)}</div>
