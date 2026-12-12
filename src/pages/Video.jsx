@@ -11,6 +11,7 @@ import { supabase } from "@/lib/supabaseClient";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import { extractAudioFromVideo } from "@/lib/videoAudioExtraction";
+import StudioPromptBar from "@/components/hudby/StudioPromptBar";
 import {
   VIDEO_STUDIO_TOOLS,
   VIDEO_STUDIO_TOOL_MAP,
@@ -105,6 +106,7 @@ export default function Video() {
   const [generations, setGenerations] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [prompt, setPrompt] = useState("");
+  const [composerExpanded, setComposerExpanded] = useState(true);
   const [mode, setMode] = useState("text");
   const [duration, setDuration] = useState("");
   const [resolution, setResolution] = useState("");
@@ -854,6 +856,7 @@ export default function Video() {
               </div>
             </div>
 
+            <StudioPromptBar id="video-studio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
             <div className="composer" data-component="PromptBar">
               <div className="composer__body" id="video-studio-composer-body">
               <div className="pre"><span className="prel">{activeTool.analysis ? "Try asking" : "Quick add"}</span>
@@ -886,6 +889,7 @@ export default function Video() {
               </div>
               </div>
             </div>
+            </StudioPromptBar>
           </section>
 
           <aside className="card side" data-component="SettingsPanel">
