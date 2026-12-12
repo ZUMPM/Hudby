@@ -32,6 +32,12 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
   ]);
   const [connectors, setConnectors] = useState([]);
   const [mention, setMention] = useState(null);
+  const displayMessages = costTier === "plan"
+    ? messages
+    : messages.filter((message) =>
+        (message.role === "assistant" && !message.tool_calls?.length && !message.connector_id && !message.approval_status)
+        || message.role === "error"
+      );
 
   useEffect(() => {
     base44.entities.ConnectorConnection.filter(
@@ -102,7 +108,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
   return (
     <div className="hudby-code-chat-panel hudby-border flex h-full flex-col border-r">
       <div ref={scrollRef} className="hudby-scroll flex-1 overflow-y-auto px-4 py-4">
-        {messages.length === 0 ? (
+        {displayMessages.length === 0 && !busy ? (
           <div className="flex h-full flex-col items-center justify-center px-2 text-center">
             <motion.div
               initial={{ scale: 0.85, opacity: 0 }}
@@ -135,8 +141,8 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
         ) : (
           <div className="space-y-3">
             <AnimatePresence>
-              {messages.map((m, i) => (
-                <ChatMessage key={i} message={m} onRetry={!busy && i === messages.length - 1 ? onRetry : undefined} />
+              {displayMessages.map((m, i) => (
+                <ChatMessage key={i} message={m} onRetry={!busy && i === displayMessages.length - 1 ? onRetry : undefined} />
               ))}
             </AnimatePresence>
             {busy && (
@@ -214,11 +220,11 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
           <div className="relative z-10 flex items-center justify-between gap-2 px-3 pb-2 pt-1">
             <div className="flex items-center gap-1">
               <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
-              
+              <button type="button" disabled={busy} onClick={onToggleWeb} title={webEnabled ? "Web search enabled" : "Web search disabled"} aria-pressed={webEnabled} className={`rounded-md p-1.5 text-[10px] font-medium ${webEnabled ? "hudby-text-bright" : "hudby-muted"}`}><Globe size={14}/></button>
             </div>
             <div className="flex items-center gap-2">
-              <VoiceButton value={input} onChange={setInput} />\n              <button type="button" disabled={busy} onClick={onToggleWeb} title={webEnabled ? "Web search enabled" : "Web search disabled"} className={`rounded-md p-1.5 text-[10px] font-medium ${webEnabled ? "hudby-text-bright" : "hudby-muted"}`}><Globe size={14}/></button>
-              <div role="group" aria-label="Code routing tier" className="hudby-border flex items-center gap-1 rounded-lg border p-1"><button type="button" disabled={busy} onClick={() => onCostTierChange?.("low")} className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "low" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Low</button><button type="button" disabled={busy} onClick={() => onCostTierChange?.("plan")} className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "plan" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Plan</button></div>
+              <VoiceButton value={input} onChange={setInput} />
+              <div role="group" aria-label="Code mode" className="hudby-border flex items-center gap-1 rounded-lg border p-1"><button type="button" disabled={busy} onClick={() => onCostTierChange?.("low")} className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "low" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Build</button><button type="button" disabled={busy} onClick={() => onCostTierChange?.("plan")} className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "plan" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Plan</button></div>
             </div>
           </div>
         </div>
