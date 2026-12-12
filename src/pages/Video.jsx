@@ -19,6 +19,7 @@ import {
   getVideoStudioModelPool,
 } from "@/lib/videoStudioTools";
 import "./Video.css";
+import "./StudioWorkspace.css";
 
 const VIDEO_TOOL_ICONS = {
   "text-to-video": Film, "image-to-video": ImagePlus, "first-last-frame": Images, "product-video": Package,
