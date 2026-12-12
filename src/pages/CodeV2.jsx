@@ -46,24 +46,24 @@ const collectStructuredObjects = (value, output = [], depth = 0) => {
 };
 const matchesProjectResourceName = (candidate, expected) => {
   const name = slug(candidate);
-  return Boolean(name && expected && (name === expected || (name.startsWith(expected + "-") && /^\\d+$/.test(name.slice(expected.length + 1)))));
+  return Boolean(name && expected && (name === expected || (name.startsWith(expected + "-") && /^\d+$/.test(name.slice(expected.length + 1)))));
 };
 const extractSetupResources = (value, project) => {
   const expected = slug(project?.repo_name || project?.title);
   const objects = collectStructuredObjects(value);
-  const text = Array.isArray(value) ? value.map((item) => String(item || "")).join("\\n") : String(value || "");
+  const text = Array.isArray(value) ? value.map((item) => String(item || "")).join("\n") : String(value || "");
   let repoUrl = "";
   let repoFullName = "";
   let repoName = "";
   let liveUrl = "";
   for (const url of extractUrls(text)) {
-    const repo = url.match(/^https?:\\/\\/github\\.com\\/([^/]+)\\/([^/?#]+)/i);
-    if (repo && matchesProjectResourceName(repo[2].replace(/\\.git$/i, ""), expected)) {
-      repoName = repo[2].replace(/\\.git$/i, "");
+    const repo = url.match(/^https?:\/\/github\.com\/([^/]+)\/([^/?#]+)/i);
+    if (repo && matchesProjectResourceName(repo[2].replace(/\.git$/i, ""), expected)) {
+      repoName = repo[2].replace(/\.git$/i, "");
       repoFullName = repo[1] + "/" + repoName;
       repoUrl = "https://github.com/" + repoFullName;
     }
-    const host = url.match(/^https?:\\/\\/([^/]+)/i)?.[1]?.toLowerCase() || "";
+    const host = url.match(/^https?:\/\/([^/]+)/i)?.[1]?.toLowerCase() || "";
     const labels = host.split(".");
     const resourceLabel = host.endsWith(".pages.dev") ? labels[labels.length - 3] : host.endsWith(".netlify.app") ? labels[0] : "";
     if (resourceLabel && matchesProjectResourceName(resourceLabel, expected)) liveUrl = url;
@@ -82,7 +82,7 @@ const extractSetupResources = (value, project) => {
     const candidateSite = item.name || item.project_name || item.site_name;
     const subdomain = item.subdomain || item.default_domain;
     if (candidateSite && subdomain && matchesProjectResourceName(candidateSite, expected)) {
-      const domain = String(subdomain).replace(/^https?:\\/\\//i, "");
+      const domain = String(subdomain).replace(/^https?:\/\//i, "");
       const labels = domain.toLowerCase().split(".");
       const resourceLabel = domain.toLowerCase().endsWith(".pages.dev") ? labels[labels.length - 3] : domain.toLowerCase().endsWith(".netlify.app") ? labels[0] : "";
       if (resourceLabel && matchesProjectResourceName(resourceLabel, expected)) liveUrl = "https://" + domain;
