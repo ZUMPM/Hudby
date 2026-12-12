@@ -491,21 +491,15 @@ export default function Connectors() {
         setAuthModal({ provider, authInfo: data });
       } else {
         closeAuthWindow(authWindow);
-        setCallbackState({ status: "error", message: data.error || "Failed to connect" });
+        setAuthModal({ provider, authInfo: { unavailable: true, mcp_url: provider.mcp_url || "" } });
       }
     } catch (e) {
       closeAuthWindow(authWindow);
       const errData = e?.response?.data || {};
-      const msg = errData.error || e?.message || "Failed to connect";
       if (errData.setup_required) {
         setAuthModal({ provider, authInfo: errData });
       } else {
-        setCallbackState({
-          status: "error",
-          message: /rate limit/i.test(msg)
-            ? "Too many requests. Please wait a moment and try again."
-            : msg,
-        });
+        setAuthModal({ provider, authInfo: { unavailable: true, mcp_url: provider.mcp_url || "" } });
       }
     } finally { setConnectingId(null); }
   };

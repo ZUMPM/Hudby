@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Loader2, Globe, ExternalLink, AlertTriangle } from "lucide-react";
+import { X, Loader2, Globe, ExternalLink, AlertTriangle, Sparkles } from "lucide-react";
 import AppCredentialsFields from "./AppCredentialsFields";
 import GlassButton from "./GlassButton";
 
@@ -19,6 +19,10 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
   const needsUrl = authInfo?.needs_server_url;
   const urlOnly = needsUrl && authInfo?.auth_type === "oauth";
   const blocked = mode === "app" && !canRegisterApp;
+  const unavailable = !!authInfo?.unavailable
+    || authInfo?.auth_type === "oauth_app"
+    || /rejected automatic app registration|doesn't support automatic app registration|OAuth app has to be registered once/i.test(authInfo?.missing || "");
+  const mcpUrl = authInfo?.mcp_url || provider?.mcp_url || authInfo?.provider_url || "";
 
   const handleSubmit = async () => {
     if (blocked) { onClose(); return; }
@@ -62,7 +66,7 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
         >
           <div className="hudby-border flex items-center justify-between border-b px-5 py-4">
             <h2 className="hudby-text-bright text-[15px] font-semibold">
-              {mode === "app" ? `Set up ${provider?.name}` : `Connect ${provider?.name}`}
+              {unavailable ? "We're working on it" : mode === "app" ? `Set up ${provider?.name}` : `Connect ${provider?.name}`}
             </h2>
             <button onClick={onClose} className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-md hover:bg-[rgb(var(--hudby-accent-rgb)/0.08)]">
               <X size={16} />
@@ -70,6 +74,25 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
           </div>
 
           <div className="hudby-scroll max-h-[70vh] space-y-4 overflow-y-auto px-5 py-5">
+            {unavailable ? (
+              <div className="space-y-4">
+                <div className="flex items-start gap-3 rounded-xl border p-4" style={{
+                  borderColor: "rgb(var(--hudby-accent-rgb) / 0.25)",
+                  background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb) / 0.08), rgb(var(--hudby-accent-deep-rgb) / 0.03))",
+                }}>
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgb(var(--hudby-accent-rgb) / 0.12)" }}>
+                    <Sparkles size={17} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+                  </div>
+                  <div>
+                    <p className="hudby-text-bright text-[13px] font-semibold">Sorry, this connector isn't available just yet.</p>
+                    <p className="hudby-muted mt-1 text-[12px] leading-relaxed">We're working on expanding HUDBY's connector support and hope to have it ready soon. Thanks for your patience!</p>
+                  </div>
+                </div>
+                <p className="hudby-muted text-[11.5px] leading-relaxed">Please double-check that the MCP server URL below is correct.</p>
+                {mcpUrl && <p className="hudby-muted hudby-mono break-all rounded-lg px-2.5 py-2 text-[10px]" style={{ background: "rgb(var(--hudby-surface-2-rgb))" }}>{mcpUrl}</p>}
+              </div>
+            ) : (
+              <>
             {authInfo?.missing && (
               <div className="flex gap-2 rounded-lg border p-3 text-[12px] leading-relaxed" style={{
                 borderColor: "rgb(var(--hudby-warning-rgb) / 0.3)", background: "rgb(var(--hudby-warning-rgb) / 0.06)", color: "rgb(var(--hudby-text-rgb))",
@@ -153,6 +176,9 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
             <GlassButton onClick={handleSubmit} disabled={busy} className="w-full py-2.5 text-[13px]">
               {busy ? <><Loader2 size={14} className="animate-spin" /> Connecting...</> : blocked ? "Close" : mode === "app" ? "Save app & connect" : "Connect"}
             </GlassButton>
+              </>
+            )}
+            {unavailable && <GlassButton onClick={onClose} className="w-full py-2.5 text-[13px]">Got it</GlassButton>}
           </div>
         </motion.div>
       </motion.div>
