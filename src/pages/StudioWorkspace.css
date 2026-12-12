@@ -528,3 +528,175 @@
     transition: none;
   }
 }
+
+/* Canonical three-column geometry and typography shared by all studio pages.
+   Keep this last so page-specific legacy rules cannot make the rails drift. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+  display: grid !important;
+  grid-template-columns: 220px minmax(0, 1fr) 320px !important;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 14px !important;
+  min-width: 0;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+  width: auto !important;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  box-sizing: border-box;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools {
+  grid-column: 1;
+  grid-row: 1;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas {
+  grid-column: 2;
+  grid-row: 1;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+/* Left workflow rail: one type scale, row height and inset on every studio. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch {
+  min-height: 38px;
+  margin: 10px 10px 8px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch input {
+  font-size: 11px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .tgh {
+  min-height: 29px;
+  padding: 7px 10px 5px;
+  font-size: 9px;
+  line-height: 1.35;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti {
+  min-height: 35px;
+  padding: 5px 9px;
+  gap: 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti .n {
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 500;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti .ic {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+}
+
+/* Right settings rail: identical labels, controls, tabs and section rhythm. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .tabs {
+  margin: 10px 12px 8px;
+  padding: 3px;
+  gap: 4px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .tabs button {
+  min-height: 36px;
+  height: 36px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 550;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sb {
+  margin: 0;
+  padding: 0;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec {
+  margin: 0;
+  padding: 14px 17px;
+  border-radius: 0;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .lab {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 620;
+  line-height: 1.4;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .lab span {
+  font-size: 9px;
+  font-weight: 450;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side :is(.fi, .fld, select, input:not([type="checkbox"]):not([type="range"]), textarea) {
+  min-height: 37px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .hint,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side small {
+  font-size: 10px;
+  line-height: 1.4;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .seg {
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .seg button {
+  min-height: 28px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .hudby-studio-model-picker button {
+  min-height: 38px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+@media (min-width: 1600px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    grid-template-columns: 225px minmax(0, 1fr) 360px !important;
+    gap: 16px !important;
+  }
+}
+@media (max-width: 1180px) and (min-width: 921px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    grid-template-columns: 190px minmax(0, 1fr) 270px !important;
+    gap: 10px !important;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec {
+    padding: 13px 15px;
+  }
+}
+@media (max-width: 920px) and (min-width: 681px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    grid-template-columns: minmax(0, 1fr) minmax(245px, 34%) !important;
+    grid-template-rows: auto minmax(520px, auto);
+    gap: 10px !important;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+@media (max-width: 680px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    display: flex !important;
+    flex-direction: column;
+    gap: 9px !important;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > :is(.tools, .canvas, .side) {
+    width: 100% !important;
+    max-width: none;
+  }
+}
+
