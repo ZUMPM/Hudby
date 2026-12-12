@@ -38,6 +38,7 @@ const reportsSuccessfulDeployment = (value) => {
 };
 const SETUP_VERIFICATION_MARKER = "HUDBY_SETUP_VERIFIED: true";
 const isUnusableAIReply = (value) => /couldn't produce a clean answer|could not produce a clean answer|couldn't produce a response|could not produce a response/i.test(String(value || ""));
+const isConnectorConnectionError = (value) => /\b(?:disconnected|not connected|connection (?:failed|lost|closed|refused)|connect(?:ion)? (?:error|failed|timed? out)|authentication failed|unauthorized|invalid token|expired token|mcp (?:server )?(?:unavailable|offline)|network error|fetch failed|econn(?:refused|reset|timedout))\b/i.test(String(value || ""));
 const withSetupCompletionContract = (messages) => {
   const contract = "INITIAL ENVIRONMENT SETUP COMPLETION CONTRACT: GitHub and hosting MCP actions may execute internally under the user’s existing approve-all permissions. Use the actual tool results. Do not claim completion until the repository exists, starter files are committed, automatic deployment from main is configured, and the hosting provider reports a successful production deployment with its live URL. Only after all those facts are confirmed by tool results, include this exact standalone line in your final response: " + SETUP_VERIFICATION_MARKER + ". Never emit it for partial, failed, or unverified setup.";
   if (messages[0]?.role === "system" && String(messages[0].content || "").includes(SETUP_VERIFICATION_MARKER)) return messages;
@@ -261,8 +262,13 @@ export default function Code() {
       exec = await base44.functions.invoke("mcpManage", { action: "execute", connection_id: pending.connection_id, tool_name: pending.tool_call.name, arguments: pending.tool_call.arguments, approved: true });
     } catch (e) {
       const msg = e?.response?.data?.error || e?.message || "MCP action failed.";
-      setActivityStatus("Recovering from a tool error…");
-      append("error", pending.provider_name + ": " + msg, "tool_failed", targetProject?.id);
+      if (autoApproveSetup && isConnectorConnectionError(msg)) {
+        const friendly = "Setup stopped because a required connection failed. Disconnect and reconnect GitHub and Cloudflare (or your selected hosting MCP), then start a new project. Completed actions are saved.";
+        setSetupInProgress(false); setError(friendly); append("error", "Connection interrupted. Please reconnect the required services and start a new project.", "setup_connection", targetProject.id);
+        return;
+      }
+      setActivityStatus("Writing code…");
+      append("progress", "A connected service returned an error. HUDBY is checking the project state and attempting a safe recovery…", "setup", targetProject?.id);
       await continueChat([...pending.api_messages, { role: "tool", tool_call_id: pending.tool_call.id, content: "Error from " + pending.provider_name + ": " + msg + ". Inspect current project state, correct the failed action safely, and continue the initial setup. Do not stop after describing the error." }], autoApproveSetup ? targetProject : null, { ...setupState, actions: (setupState.actions || 0) + 1 });
       return;
     }
