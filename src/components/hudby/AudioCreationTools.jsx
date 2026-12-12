@@ -281,7 +281,7 @@ export default function AudioCreationTools({ toolId, onGeneration, settingsTarge
         <div className="composer__handle-row">
           <span className="composer__handle-line" />
           <button type="button" className="composer__toggle" onClick={() => setComposerCollapsed((current) => !current)} aria-expanded={!composerCollapsed} aria-controls="voice-audio-creation-composer-body" title={composerCollapsed ? "Open prompt composer" : "Collapse prompt composer"}>
-            <span className="composer__toggle-icon" aria-hidden="true">⌄</span><span>{composerCollapsed ? "Open prompt" : "Hide prompt"}</span>
+            <span className="composer__toggle-icon" aria-hidden="true">⌄</span><span>{composerCollapsed ? "Expand" : "Collapse"}</span>
           </button>
           <span className="composer__handle-line" />
         </div>
