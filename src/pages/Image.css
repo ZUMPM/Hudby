@@ -5279,13 +5279,16 @@ prompt
 
 /* Final focus/surface correction for the Image Studio prompt.
    One perimeter only; no nested focus halo or browser outline. */
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content > .composer,
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content > .composer:focus-within {
+.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content > .composer {
   border: 1px solid rgb(var(--hudby-border-rgb) / .86) !important;
   border-radius: 15px !important;
   background: rgb(var(--hudby-surface-rgb) / .78) !important;
   box-shadow: 0 5px 18px -15px rgb(0 0 0 / .42) !important;
   outline: none !important;
+}
+.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content > .composer:focus-within {
+  border-color: rgb(var(--hudby-accent-rgb) / .5) !important;
+  box-shadow: 0 0 0 2px rgb(var(--hudby-accent-rgb) / .09), 0 5px 18px -14px rgb(0 0 0 / .42) !important;
 }
 
 .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer__body,
