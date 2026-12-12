@@ -316,6 +316,10 @@ export default function Code() {
       const msg = e?.response?.data?.error || e?.message || "MCP action failed.";
       setActivityStatus("Recovering from a tool error…");
       append("error", pending.provider_name + ": " + msg, "tool_failed", targetProject?.id);
+      if (autoApproveSetup && isGithubRepositoryConflict(msg)) {
+        await retryProjectWithSuffix(targetProject, slug(targetProject.repo_name || targetProject.title), 1);
+        return;
+      }
       if (autoApproveSetup && isConnectorConnectionError(msg)) {
         handleConnectionFailure(pending.provider_id || (pending.connection_id === targetProject.github_connection_id ? "github" : (targetProject.hosting_provider || hosting)), pending.provider_name + " could not connect. Please disconnect and reconnect GitHub and Cloudflare/your hosting MCP, then start a new project.", targetProject);
         return;
