@@ -617,14 +617,14 @@
   min-width: 0;
   max-width: 100%;
 }
-.voice-audio-scope .side .seg {
+.voice-audio-scope .side .seg:not(.voice-audio__format-options) {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: stretch;
   gap: 3px;
 }
-.voice-audio-scope .side .seg button {
+.voice-audio-scope .side .seg:not(.voice-audio__format-options) button {
   min-width: 0;
   flex: 1 1 42px;
   padding-inline: 7px;
