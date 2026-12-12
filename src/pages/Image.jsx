@@ -1081,7 +1081,7 @@ export default function ImageStudio() {
             </div>
 
             <StudioPromptBar id="image-studio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
-            <div className="composer" data-component="PromptBar">
+            <div className="composer" data-component="PromptBar" data-has-image-actions={activeImages.length > 0 && Boolean(activeGeneration) ? "true" : "false"}>
               <div className="composer__body" id="image-studio-composer-body">
                   <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
                     {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
