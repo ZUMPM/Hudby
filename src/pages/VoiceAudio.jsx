@@ -12,6 +12,7 @@ import ModelPicker from "@/components/hudby/ModelPicker";
 import AudioCreationTools from "@/components/hudby/AudioCreationTools";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import "./VoiceAudio.css";
+import "./StudioWorkspace.css";
 
 const invokeAudio = async (body) => {
   const { data, error } = await supabase.functions.invoke("audioStudio", { body });
