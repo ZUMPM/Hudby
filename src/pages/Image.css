@@ -4177,3 +4177,56 @@
     white-space: normal;
   }
 }
+
+
+/* Final component polish: consistent alignment, calmer controls and clearer focus. */
+.image-studio--reference .side .sec,
+.image-studio--reference .composer .sec {
+  min-width: 0;
+}
+.image-studio--reference .side .lab,
+.image-studio--reference .side .image-control-label {
+  display: flex;
+  min-height: 18px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  line-height: 1.35;
+}
+.image-studio--reference .side .fi,
+.image-studio--reference .side select,
+.image-studio--reference .side textarea {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.image-studio--reference .side .seg,
+.image-studio--reference .side [role="group"] {
+  min-width: 0;
+}
+.image-studio--reference .side button:focus-visible,
+.image-studio--reference .side input:focus-visible,
+.image-studio--reference .side select:focus-visible,
+.image-studio--reference .side textarea:focus-visible,
+.image-studio--reference .composer button:focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .8);
+  outline-offset: 2px;
+}
+.image-studio--reference details.adv {
+  margin: 8px 12px 12px;
+  overflow: hidden;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .68);
+  border-radius: 9px;
+  background: rgb(var(--hudby-surface-2-rgb) / .28);
+}
+.image-studio--reference details.adv > summary {
+  min-height: 42px;
+  padding: 10px 13px;
+}
+.image-studio--reference details.adv[open] > summary {
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .48);
+  background: rgb(var(--hudby-surface-2-rgb) / .36);
+}
+.image-studio--reference details.adv .sec {
+  padding: 12px 13px;
+}
