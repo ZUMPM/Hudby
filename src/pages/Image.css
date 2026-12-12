@@ -5335,3 +5335,114 @@ prompt
     min-height: 70px !important;
   }
 }
+
+/* Match Image Studio's settings rail to the shared Video / Voice & Audio scale. */
+.image-studio--reference .studio > .body > .side .tabs {
+  margin: 10px 12px 8px;
+  gap: 4px;
+  padding: 3px;
+  border: 0;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .55);
+  border-radius: 0;
+  background: transparent;
+}
+.image-studio--reference .studio > .body > .side .tabs button {
+  min-height: 36px;
+  height: 36px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 550;
+}
+.image-studio--reference .studio > .body > .side .tabs button.on {
+  background: rgb(var(--hudby-surface-2-rgb) / .8);
+  box-shadow: none;
+}
+.image-studio--reference .studio > .body > .side .sb {
+  margin-top: 0;
+  padding: 0;
+}
+.image-studio--reference .studio > .body > .side .sec {
+  margin: 0;
+  padding: 14px 17px;
+  border: 0;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .48);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.image-studio--reference .studio > .body > .side .sec:last-child {
+  border-bottom: 0;
+}
+.image-studio--reference .studio > .body > .side .lab {
+  align-items: baseline;
+  margin: 0 0 8px;
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 11px;
+  font-weight: 620;
+  line-height: 1.4;
+}
+.image-studio--reference .studio > .body > .side .lab span {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 9px;
+  font-weight: 450;
+}
+.image-studio--reference .studio > .body > .side .image-control {
+  gap: 6px;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+.image-studio--reference .studio > .body > .side .image-control > span {
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 10.5px;
+  font-weight: 560;
+  letter-spacing: 0;
+}
+.image-studio--reference .studio > .body > .side :is(.fld, .fi, select, input:not([type="checkbox"]):not([type="range"]), textarea) {
+  min-height: 37px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+.image-studio--reference .studio > .body > .side textarea.fi {
+  min-height: 76px;
+  line-height: 1.5;
+}
+.image-studio--reference .studio > .body > .side .image-control small,
+.image-studio--reference .studio > .body > .side .hint {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+  line-height: 1.4;
+}
+.image-studio--reference .studio > .body > .side .seg {
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+}
+.image-studio--reference .studio > .body > .side .seg button {
+  min-height: 28px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+.image-studio--reference .studio > .body > .side .pt b {
+  font-size: 12px;
+}
+.image-studio--reference .studio > .body > .side .pt small {
+  font-size: 10px;
+}
+.image-studio--reference .studio > .body > .side .pr {
+  font-size: 11px;
+}
+.image-studio--reference .studio > .body > .side .pr em {
+  font-size: 9px;
+}
+.image-studio--reference .studio > .body > .side .hudby-studio-model-picker button {
+  min-height: 38px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+@media (max-width: 900px) {
+  .image-studio--reference .studio > .body > .side .sec {
+    padding: 13px 15px;
+  }
+}
+
