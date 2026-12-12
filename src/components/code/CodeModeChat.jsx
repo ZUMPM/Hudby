@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUp, Square, FileCode2, Globe } from "lucide-react";
+import { ArrowUp, Square, FileCode2, Globe, Search } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
 import ConnectorMentionDropdown from "@/components/hudby/ConnectorMentionDropdown";
@@ -217,8 +217,11 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
               
             </div>
             <div className="flex items-center gap-2">
-              <VoiceButton value={input} onChange={setInput} />\n              <button type="button" disabled={busy} onClick={onToggleWeb} title={webEnabled ? "Web search enabled" : "Web search disabled"} className={`rounded-md p-1.5 text-[10px] font-medium ${webEnabled ? "hudby-text-bright" : "hudby-muted"}`}><Globe size={14}/></button>
-              <div role="group" aria-label="Code routing tier" className="hudby-border flex items-center gap-1 rounded-lg border p-1"><button type="button" disabled={busy} onClick={() => onCostTierChange?.("low")} className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "low" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Low</button><button type="button" disabled={busy} onClick={() => onCostTierChange?.("plan")} className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "plan" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Plan</button></div>
+              <div className="flex items-center gap-1">
+                <button type="button" disabled={busy} onClick={onToggleWeb} title={webEnabled ? "Web search enabled" : "Web search disabled"} aria-pressed={webEnabled} className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium ${webEnabled ? "hudby-text-bright hudby-surface-3" : "hudby-muted"}`}><Search size={13}/><span>Search</span></button>
+                <div role="group" aria-label="Code mode" className="hudby-border flex items-center gap-1 rounded-lg border p-1"><button type="button" disabled={busy} onClick={() => onCostTierChange?.("low")} aria-pressed={costTier === "low"} title="Build and make changes to your project" className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "low" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Build</button><button type="button" disabled={busy} onClick={() => onCostTierChange?.("plan")} aria-pressed={costTier === "plan"} title="Discuss and plan without making any project changes" className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${costTier === "plan" ? "hudby-accent-bg text-white" : "hudby-muted"}`}>Plan</button></div>
+              </div>
+              <VoiceButton value={input} onChange={setInput} />
             </div>
           </div>
         </div>
