@@ -102,7 +102,7 @@ export default function Code() {
       const body = { chat_surface: "chat", messages: apiMessages, model, cost_tier: tier === "plan" ? "high" : "high", active_connectors: connectorIds, model_supports_tools: tier !== "plan", web_tools_enabled: tier !== "plan" && webEnabled, image_generation_enabled: false };
       const { data } = await invokeCodeChat(body, setActivityStatus);
       if (data?.requires_approval) {
-        const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false } };
+        const pending = { tool_call: data.tool_call, connection_id: data.connection_id, provider_id: data.provider_id || data.connection_provider_id || (data.provider_name?.toLowerCase().includes("github") ? "github" : (p.hosting_provider || hosting)), provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message, api_messages: [...apiMessages, data.assistant_message], setupState: { steps: 1, turns: 0, actions: 0, verificationRequested: false, verificationToolExecuted: false, repoConfirmed: false, liveConfirmed: false, deploymentUrlConfirmed: false } };
         if (isNew) {
           // Start Project explicitly authorizes the initial GitHub/hosting setup actions.
           // This is a one-time execution approval; saved connector permissions are untouched.
