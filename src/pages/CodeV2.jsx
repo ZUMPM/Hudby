@@ -367,12 +367,32 @@ export default function Code() {
   const start = async () => {
     if (startingRef.current || busyRef.current) return;
     startingRef.current = true;
-    setupCompletedRef.current = false;
-    const title = name.trim(), repoName = slug(title); if (!title || !repoName) return setError("Enter a valid project name."); const latestConnections = await refreshConnections(); if (!latestConnections?.github || !latestConnections?.[hosting]) return setError("Connect GitHub and your selected host first."); if (projects.some((p) => slug(p.repo_name || p.title) === repoName)) return setError("A project with this repository name already exists.");
-    setError(""); setBusy(true);
-    try { const prompt = setupPrompt(repoName, hosting); const created = await base44.entities.CodeProject.create({ title, description: prompt, mode: "builder", status: "planning", hosting_provider: hosting, repo_name: repoName, branch: "main", github_connection_id: latestConnections.github.id || "", hosting_connection_id: latestConnections[hosting].id || "", source_settings: { __code_chat_v2: true }, code_files: [], messages: [{ role: "user", text: prompt, timestamp: new Date().toISOString() }] }); projectIdRef.current = created.id; setProject(created); setProjects((current) => [created, ...current.filter((item) => item.id !== created.id)]); messagesRef.current = created.messages || []; setMessages(messagesRef.current); setName(""); setSetupInProgress(true); append("progress", "Setting up your GitHub repository and hosting environment…", "setup", created.id); await run(created, prompt, true); }
-    catch (e) { setBusy(false); setError(e?.message || "Could not create the project."); }
-    finally { startingRef.current = false; }
+    try {
+      setupCompletedRef.current = false;
+      const title = name.trim(), repoName = slug(title);
+      if (!title || !repoName) { setError("Enter a valid project name."); return; }
+      const latestConnections = await refreshConnections();
+      if (!latestConnections?.github || !latestConnections?.[hosting]) { setError("Connect GitHub and your selected host first."); return; }
+      if (projects.some((p) => slug(p.repo_name || p.title) === repoName)) { setError("A project with this repository name already exists."); return; }
+      setError("");
+      setBusy(true);
+      const prompt = setupPrompt(repoName, hosting);
+      const created = await base44.entities.CodeProject.create({ title, description: prompt, mode: "builder", status: "planning", hosting_provider: hosting, repo_name: repoName, branch: "main", github_connection_id: latestConnections.github.id || "", hosting_connection_id: latestConnections[hosting].id || "", source_settings: { __code_chat_v2: true }, code_files: [], messages: [{ role: "user", text: prompt, timestamp: new Date().toISOString() }] });
+      projectIdRef.current = created.id;
+      setProject(created);
+      setProjects((current) => [created, ...current.filter((item) => item.id !== created.id)]);
+      messagesRef.current = created.messages || [];
+      setMessages(messagesRef.current);
+      setName("");
+      setSetupInProgress(true);
+      append("progress", "Setting up your GitHub repository and hosting environment…", "setup", created.id);
+      await run(created, prompt, true);
+    } catch (e) {
+      setBusy(false);
+      setError(e?.message || "Could not create the project.");
+    } finally {
+      startingRef.current = false;
+    }
   };
   const send = async () => { const prompt = input.trim(); if (!prompt || busy || setupInProgress || !project) return; const state = await refreshConnections(); if (!state?.github || !state?.[project.hosting_provider || hosting]) { append("error", "Reconnect GitHub and this project's hosting provider to continue. Your project is saved."); return; } setInput(""); append("user", prompt); await run(project, prompt, false); };
   const rename = async (p, title) => { const saved = await base44.entities.CodeProject.update(p.id, { title }); setProjects((v) => v.map((x) => x.id === p.id ? { ...x, ...saved, title } : x)); if (project?.id === p.id) setProject((v) => ({ ...v, title })); };
