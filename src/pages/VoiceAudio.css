@@ -765,3 +765,77 @@
 .voice-audio-scope .canvas .chead p,
 .voice-audio-scope .canvas #intro .banner .bn p { display: none; }
 .voice-audio-scope .canvas .gmed audio { width: 100%; }
+
+/* Studio refresh — one quiet workspace, flat controls and a single prompt surface. */
+.voice-audio-scope .canvas { min-width: 0; }
+.voice-audio-scope .chead { min-height: 58px; padding: 12px 20px; gap: 11px; }
+.voice-audio-scope .chead .hic { width: 30px; height: 30px; flex-basis: 30px; border-radius: 9px; }
+.voice-audio-scope .chead h2 { font-size: 14px; letter-spacing: -.015em; }
+.voice-audio-scope .chead p { display: none; }
+.voice-audio-scope .steps { min-height: 38px; grid-template-columns: repeat(3,minmax(0,1fr)); background: transparent; }
+.voice-audio-scope .steps .stp1 { min-height: 38px; padding: 7px 14px; gap: 8px; background: transparent; }
+.voice-audio-scope .steps .stn { width: 18px; height: 18px; flex-basis: 18px; font-size: 10px; }
+.voice-audio-scope .steps .stp1 b { font-size: 10px; font-weight: 550; }
+.voice-audio-scope .stage { padding: 18px clamp(16px,2.5vw,34px) 18px; gap: 12px; }
+.voice-audio-scope #intro { gap: 10px; }
+.voice-audio-scope #intro .banner { display: none; }
+.voice-audio-scope .exh { margin: 2px 0 0; font-size: 10px; font-weight: 600; letter-spacing: .035em; }
+.voice-audio-scope .exl { display: flex; flex-wrap: wrap; gap: 6px; }
+.voice-audio-scope .exr { min-height: 28px; padding: 0 10px; border-radius: 999px; background: transparent; }
+.voice-audio-scope .exr span { display: block; max-width: 34ch; font-size: 10px; line-height: 1.25; -webkit-line-clamp: 1; }
+.voice-audio-scope .drop { min-height: 176px; border-radius: 13px; }
+.voice-audio-scope #feed { width: 100%; min-width: 0; flex: 1 1 auto; }
+.voice-audio-scope .gcard,
+.voice-audio-scope .gcard.fresh { width: 100%; max-width: none; min-width: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.voice-audio-scope .gmed { width: 100%; min-width: 0; padding: 0; background: transparent; }
+.voice-audio-scope .voice-audio__player { display: block; width: 100%; max-width: none; min-height: 52px; border-radius: 0; }
+.voice-audio-scope .gb { width: 100%; min-width: 0; padding: 12px 2px 6px; border-top: 1px solid rgb(var(--hudby-border-rgb)/.55); background: transparent; }
+.voice-audio-scope .gh { gap: 9px; }
+.voice-audio-scope .gh b { font-size: 11px; }
+.voice-audio-scope .gh small { font-size: 10px; }
+.voice-audio-scope .gf { gap: 5px; }
+.voice-audio-scope .ab { height: 29px; padding: 0 9px; font-size: 10px; }
+.voice-audio-scope .composer { flex: 0 0 auto; width: 100%; max-width: none; padding: 0 18px 16px; border: 0; background: transparent; box-shadow: none; }
+.voice-audio-scope .composer__handle-row { min-height: 22px; justify-content: flex-end; gap: 0; }
+.voice-audio-scope .composer__handle-line { display: none; }
+.voice-audio-scope .composer__toggle { min-height: 21px; padding: 0 6px; font-size: 9px; }
+.voice-audio-scope .composer__body { display: flex; min-width: 0; flex-direction: column; gap: 0; overflow: hidden; border: 1px solid rgb(var(--hudby-border-rgb)/.78); border-radius: 16px; background: rgb(var(--hudby-surface-rgb)/.92); box-shadow: 0 8px 28px -22px rgb(0 0 0/.65); }
+.voice-audio-scope .composer .pre { order: 2; padding: 0 14px 10px; border: 0; background: transparent; }
+.voice-audio-scope .composer .prel { display: none; }
+.voice-audio-scope .composer .pp { min-height: 26px; height: 26px; padding: 0 9px; font-size: 10px; }
+.voice-audio-scope .composer .cbox { order: 1; min-width: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.voice-audio-scope .composer .cbox:focus-within { border: 0; box-shadow: none; }
+.voice-audio-scope .composer textarea.pr { min-height: 112px; padding: 16px 17px 12px; font-size: 14px; line-height: 1.6; }
+.voice-audio-scope .composer .slots { padding: 2px 14px 12px; gap: 8px; }
+.voice-audio-scope .composer .slot { width: 54px; height: 54px; border-radius: 9px; }
+.voice-audio-scope .composer .crow { min-height: 54px; flex-wrap: wrap; gap: 9px; padding: 9px 11px 10px 14px; border-top: 1px solid rgb(var(--hudby-border-rgb)/.55); }
+.voice-audio-scope .composer .sum { gap: 5px; }
+.voice-audio-scope .composer .sc { height: 23px; padding: 0 8px; font-size: 10px; }
+.voice-audio-scope .composer .cnt { font-size: 10px; }
+.voice-audio-scope .composer .gen { height: 38px; padding: 0 7px 0 14px; border-radius: 9px; font-size: 11px; }
+.voice-audio-scope .composer.is-collapsed .composer__body { display: none; }
+.voice-audio-scope .voice-audio__creation-composer { padding: 0 18px 16px; }
+.voice-audio-scope .voice-audio__creation-composer .composer__body { border-radius: 16px; }
+.voice-audio-scope .voice-audio__creation-composer .cbox { padding: 0; }
+.voice-audio-scope .voice-audio__creation-composer textarea.pr { min-height: 112px; }
+.voice-audio-scope .side .sb { margin-top: 0; padding: 0; }
+.voice-audio-scope .side .sec { margin: 0; padding: 14px 17px; border: 0; border-bottom: 1px solid rgb(var(--hudby-border-rgb)/.48); border-radius: 0; background: transparent; box-shadow: none; }
+.voice-audio-scope .side .lab { margin-bottom: 8px; font-size: 11px; }
+.voice-audio-scope .side .hint { margin-top: 5px; font-size: 10px; line-height: 1.4; }
+.voice-audio-scope .side .fi,
+.voice-audio-scope .side select,
+.voice-audio-scope .side textarea { min-height: 37px; border-radius: 8px; font-size: 11px; }
+.voice-audio-scope .side .seg { padding: 2px; border-radius: 8px; }
+.voice-audio-scope .side .seg button { min-height: 30px; font-size: 10px; }
+.voice-audio-scope .side .tabs { margin: 10px 12px 8px; border: 0; border-bottom: 1px solid rgb(var(--hudby-border-rgb)/.55); border-radius: 0; background: transparent; }
+.voice-audio-scope .side .tabs button { height: 36px; border-radius: 7px; font-size: 11px; }
+.voice-audio-scope .side .tabs button.on { background: rgb(var(--hudby-surface-2-rgb)/.8); box-shadow: none; }
+.voice-audio-scope .costbox { padding: 10px 15px; }
+.voice-audio-scope .note { padding: 9px 15px; font-size: 10px; }
+@media (max-width: 900px) {
+ .voice-audio-scope .stage { padding: 14px 12px 16px; }
+ .voice-audio-scope .composer,
+ .voice-audio-scope .voice-audio__creation-composer { padding: 0 10px 12px; }
+ .voice-audio-scope .composer textarea.pr { min-height: 94px; }
+ .voice-audio-scope .side .sec { padding: 12px 14px; }
+}
