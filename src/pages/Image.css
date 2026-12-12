@@ -2356,8 +2356,6 @@
 /* Match the shared Voice & Audio model selector inside the Video settings rail. */
 .image-studio--reference .sec .hudby-studio-model-picker{margin-top:7px}
 .image-studio--reference .sec .hudby-studio-model-picker button{min-height:42px;width:100%;border:1px solid rgb(var(--hudby-border-rgb));border-radius:9px;padding:7px 9px;background:rgb(var(--hudby-surface-2-rgb)/.55)}
-/* Keep the Video prompt composer as comfortable to write in as Voice & Audio. */
-.image-studio--reference .composer .cbox{overflow:hidden}
 .image-studio--reference .composer textarea.pr{min-height:76px;padding:14px 16px 8px}
 
 
@@ -2389,7 +2387,6 @@
 .image-studio--reference .image-studio__controls .image-control {min-width:0}
 .image-studio--reference .sec .hudby-studio-model-picker {margin-top:7px}
 .image-studio--reference .sec .hudby-studio-model-picker button {min-height:42px;width:100%;border:1px solid rgb(var(--hudby-border-rgb));border-radius:9px;padding:7px 9px;background:rgb(var(--hudby-surface-2-rgb)/.55)}
-.image-studio--reference .composer .cbox {overflow:hidden}
 .image-studio--reference .composer textarea.pr {min-height:76px;padding:14px 16px 8px}
 .image-studio--reference .history-tile {display:flex;flex-direction:column;align-items:stretch;gap:5px;text-align:left;padding:7px;border:1px solid rgb(var(--hudby-border-rgb));border-radius:10px;overflow:hidden;min-width:0}
 .image-studio--reference .history-tile img {width:100%;aspect-ratio:1.25;object-fit:cover;border-radius:7px}
@@ -3044,21 +3041,6 @@
 .image-studio--reference .composer.is-collapsed .composer__handle-row{min-height:34px}
 .image-studio--reference .composer.is-collapsed .composer__handle-line{max-width:220px}
 .image-studio--reference .composer.is-collapsed .composer__body{display:none}
-.image-studio--reference .composer .cbox{
-  display:flex;
-  min-width:0;
-  flex-direction:column;
-  overflow:hidden;
-  border:1px solid rgb(var(--hudby-border-rgb)/.8);
-  border-radius:15px;
-  background:rgb(var(--hudby-bg-rgb)/.32);
-  box-shadow:0 8px 26px -24px rgb(0 0 0/.5),inset 0 1px 0 rgb(255 255 255/.025);
-  transition:border-color .15s ease,box-shadow .15s ease;
-}
-.image-studio--reference .composer .cbox:focus-within{
-  border-color:rgb(var(--hudby-accent-rgb)/.48);
-  box-shadow:0 0 0 3px rgb(var(--hudby-accent-rgb)/.07);
-}
 .image-studio--reference .composer .pre{
   display:flex;
   min-height:35px;
@@ -3314,10 +3296,6 @@
 .image-studio--reference .composer__body {
   min-width: 0;
 }
-.image-studio--reference .composer .cbox {
-  border-radius: 13px;
-  background: rgb(var(--hudby-bg-rgb)/.48);
-}
 .image-studio--reference .composer .pre {
   min-height: 40px;
   gap: 7px;
@@ -3489,10 +3467,10 @@
   font-size: 9px; line-height: 1.2; white-space: nowrap;
 }
 .image-studio--reference .image-studio__result-meta .hudby-retention-notice__copy { display: none !important; }
-.image-studio--reference .image-studio__result-meta .hudby-retention-notice.is-expired .hudby-retention-notice__copy { display: none !important; }
-
-/* Keep quick-add, reference previews, prompt, utility actions and submit controls on one chat surface. */
-.image-studio--reference .composer .cbox {
+.image-studio--reference .image-studio__result-meta .hudby-retention-notice.is-expired .hudby-retention-notice__copy { display: none !important; }/* Keep quick-add,
+reference previews,
+prompt
+{
   background: rgb(var(--hudby-bg-rgb)/.24);
   border-color: rgb(var(--hudby-border-rgb)/.72);
 }
@@ -3632,17 +3610,12 @@
 .image-studio--reference .composer__toggle:hover {
   border-color: transparent;
   background: rgb(var(--hudby-surface-2-rgb) / .7);
-}
-.image-studio--reference .composer__body,
-.image-studio--reference .composer .cbox {
+}.image-studio--reference .composer__body
+{
   min-width: 0;
   border: 0 !important;
   border-radius: 0;
   background: transparent !important;
-  box-shadow: none !important;
-}
-.image-studio--reference .composer .cbox:focus-within {
-  border: 0 !important;
   box-shadow: none !important;
 }
 .image-studio--reference .composer .pre,
@@ -4259,8 +4232,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 17px 9px 7px;
-    font-size: 9px;
+    padding: 15px 9px 8px;
+    font-size: 9.5px;
     font-weight: 700;
     letter-spacing: .085em;
     text-transform: uppercase;
@@ -4269,7 +4242,7 @@
   .image-studio--reference .tools .ti {
     display: flex;
     width: 100%;
-    min-height: 38px;
+    min-height: 39px;
     flex: 0 0 auto;
     align-items: center;
     gap: 10px;
@@ -4310,8 +4283,8 @@
 
   .image-studio--reference .tools .ti .n {
     min-width: 0;
-    font-size: 11px;
-    line-height: 1.3;
+    font-size: 11.5px;
+    line-height: 1.35;
   }
 
   /* Centre workspace: the canvas owns the available height; prompt stays anchored. */
@@ -4650,7 +4623,7 @@
   .image-studio--reference .side .sec {
     min-width: 0;
     margin: 0;
-    padding: 17px 17px;
+    padding: 15px 16px;
     border: 0;
     border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .48);
     border-radius: 0;
@@ -4665,12 +4638,12 @@
     justify-content: space-between;
     gap: 9px;
     margin-bottom: 9px;
-    font-size: 11px;
+    font-size: 11.5px;
     line-height: 1.35;
   }
 
   .image-studio--reference .side .lab > span {
-    font-size: 9px;
+    font-size: 9.5px;
   }
 
   .image-studio--reference .side .fld,
@@ -4680,10 +4653,10 @@
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    min-height: 38px;
+    min-height: 39px;
     box-sizing: border-box;
-    border-radius: 9px;
-    font-size: 11px;
+    border-radius: 8px;
+    font-size: 11.5px;
   }
 
   .image-studio--reference .side .image-studio__controls {
@@ -4698,7 +4671,7 @@
   }
 
   .image-studio--reference .side .image-control > span {
-    font-size: 10px;
+    font-size: 10.5px;
     line-height: 1.35;
   }
 
@@ -4775,6 +4748,11 @@
   .image-studio--reference .side .image-studio__additional-settings {
     padding-right: 13px;
     padding-left: 13px;
+  }
+
+  .image-studio--reference .side .image-studio__controls,
+  .image-studio--reference .side .image-studio__additional-settings > div:last-child {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .image-studio--reference .studio-prompt-wrap {
@@ -5171,6 +5149,14 @@
   white-space: nowrap;
 }
 
+.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content > .composer[data-has-image-actions="false"] .crow {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "details count generate";
+}
+.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content > .composer[data-has-image-actions="false"] .sum {
+  max-width: min(100%, 420px);
+}
+
 @media (max-width: 900px) {
   .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .composer .crow {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -5180,6 +5166,15 @@
   }
   .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .composer .sum,
   .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .composer .cnt { display: none; }
+
+  .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content > .composer[data-has-image-actions="false"] .crow {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "generate";
+  }
+  .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content > .composer[data-has-image-actions="false"] .gen {
+    width: 100%;
+    justify-self: stretch;
+  }
 }
 @media (max-width: 560px) {
   .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .composer .crow { gap: 6px; padding-right: 8px; padding-left: 8px; }
@@ -5324,6 +5319,10 @@
 .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content :where(button,a,input,select,textarea):focus-visible {
   outline-offset: 2px;
 }
+.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer textarea.pr:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
 
 @media (max-width: 900px) {
   .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .cbox {
@@ -5331,285 +5330,5 @@
   }
   .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer textarea.pr {
     min-height: 70px !important;
-  }
-}
-
-
-/* Image Studio detail pass — keep the visual system local to this page. */
-.image-studio--reference .tools .srch {
-  min-height: 39px;
-  border-color: rgb(var(--hudby-border-rgb) / .82);
-  transition: border-color .14s ease, background-color .14s ease, box-shadow .14s ease;
-}
-.image-studio--reference .tools .srch:focus-within {
-  border-color: rgb(var(--hudby-accent-rgb) / .48);
-  background: rgb(var(--hudby-bg-rgb) / .82);
-  box-shadow: 0 0 0 2px rgb(var(--hudby-accent-rgb) / .07);
-}
-.image-studio--reference .tools .srch input {
-  min-height: 36px;
-  font-size: 11.5px;
-}
-.image-studio--reference .tools .tgh {
-  padding-top: 15px;
-  padding-bottom: 8px;
-  color: rgb(var(--hudby-muted-rgb) / .9);
-}
-.image-studio--reference .tools .tgh + .ti {
-  margin-top: 1px;
-}
-.image-studio--reference .tools .ti {
-  min-height: 39px;
-  gap: 10px;
-  padding-right: 10px;
-  padding-left: 9px;
-  transition: background-color .14s ease, border-color .14s ease, color .14s ease;
-}
-.image-studio--reference .tools .ti .ic {
-  width: 27px;
-  height: 27px;
-  flex-basis: 27px;
-  border-radius: 8px;
-  transition: background-color .14s ease, border-color .14s ease, color .14s ease;
-}
-.image-studio--reference .tools .ti .n {
-  font-size: 11.5px;
-  line-height: 1.35;
-}
-.image-studio--reference .tools .ti:focus-visible {
-  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .72);
-  outline-offset: 1px;
-}
-.image-studio--reference .tools .ti.on {
-  box-shadow: inset 2px 0 0 rgb(var(--hudby-accent-rgb) / .9);
-}
-.image-studio--reference .canvas .chead {
-  gap: 11px;
-}
-.image-studio--reference .canvas .chead h2 {
-  line-height: 1.35;
-}
-.image-studio--reference .canvas .chead .need {
-  min-height: 24px;
-  padding: 0 8px;
-  border-radius: 7px;
-  background: rgb(var(--hudby-surface-2-rgb) / .45);
-}
-.image-studio--reference .canvas .chead .ab {
-  min-height: 32px;
-  border-radius: 8px;
-  transition: border-color .14s ease, background-color .14s ease, color .14s ease;
-}
-.image-studio--reference .canvas .chead .ab:hover {
-  border-color: rgb(var(--hudby-accent-rgb) / .4);
-  background: rgb(var(--hudby-accent-rgb) / .08);
-  color: rgb(var(--hudby-text-bright-rgb));
-}
-.image-studio--reference .canvas .steps {
-  padding-right: clamp(18px, 2.2vw, 30px);
-  padding-left: clamp(18px, 2.2vw, 30px);
-}
-.image-studio--reference .canvas .steps .stp1 {
-  position: relative;
-  color: rgb(var(--hudby-muted-rgb));
-}
-.image-studio--reference .canvas .steps .stp1.cur {
-  color: rgb(var(--hudby-text-bright-rgb));
-}
-.image-studio--reference .canvas .steps .stp1.done .stn {
-  border-color: rgb(var(--hudby-success-rgb) / .38);
-  background: rgb(var(--hudby-success-rgb) / .1);
-  color: rgb(var(--hudby-success-rgb));
-}
-.image-studio--reference .canvas .stage {
-  scrollbar-gutter: stable;
-}
-.image-studio--reference .canvas .exr {
-  transition: border-color .14s ease, background-color .14s ease, color .14s ease, transform .14s ease;
-}
-.image-studio--reference .canvas .exr:hover {
-  border-color: rgb(var(--hudby-accent-rgb) / .42);
-  background: rgb(var(--hudby-accent-rgb) / .055);
-  color: rgb(var(--hudby-text-bright-rgb));
-  transform: translateY(-1px);
-}
-.image-studio--reference .side .tabs {
-  gap: 3px;
-  padding: 3px;
-}
-.image-studio--reference .side .tabs button {
-  min-height: 32px;
-  border-radius: 7px;
-  font-size: 11px;
-  transition: color .14s ease, background-color .14s ease, box-shadow .14s ease;
-}
-.image-studio--reference .side .sec {
-  padding-top: 15px;
-  padding-bottom: 15px;
-}
-.image-studio--reference .side .lab {
-  font-size: 11.5px;
-  letter-spacing: -.01em;
-}
-.image-studio--reference .side .lab > span {
-  font-size: 9.5px;
-  text-align: right;
-}
-.image-studio--reference .side .fld,
-.image-studio--reference .side .fi,
-.image-studio--reference .side select,
-.image-studio--reference .side textarea {
-  min-height: 39px;
-  border-color: rgb(var(--hudby-border-rgb) / .86);
-  border-radius: 8px;
-  background-color: rgb(var(--hudby-bg-rgb) / .66);
-  font-size: 11.5px;
-  transition: border-color .14s ease, background-color .14s ease, box-shadow .14s ease;
-}
-.image-studio--reference .side :is(input, select, textarea):hover:not(:disabled) {
-  border-color: rgb(var(--hudby-border-rgb));
-  background-color: rgb(var(--hudby-surface-2-rgb) / .72);
-}
-.image-studio--reference .side :is(input, select, textarea):focus-visible {
-  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .55);
-  outline-offset: 1px;
-}
-.image-studio--reference .side .image-control > span {
-  font-size: 10.5px;
-  font-weight: 560;
-}
-.image-studio--reference .side .image-studio__controls {
-  column-gap: 11px;
-  row-gap: 13px;
-}
-.image-studio--reference .side .hudby-studio-model-picker button {
-  min-height: 42px;
-  border-radius: 8px;
-}
-.image-studio--reference .side .costbox {
-  gap: 6px;
-  padding: 12px 14px;
-}
-.image-studio--reference .side .note {
-  gap: 8px;
-  padding: 9px 14px 12px;
-  line-height: 1.5;
-}
-.image-studio--reference .side .hg {
-  gap: 9px;
-  padding: 12px 13px 16px;
-}
-.image-studio--reference .side .history-tile {
-  gap: 6px;
-  padding: 8px;
-  border-color: rgb(var(--hudby-border-rgb) / .76);
-  transition: border-color .14s ease, background-color .14s ease, transform .14s ease;
-}
-.image-studio--reference .side .history-tile:hover {
-  border-color: rgb(var(--hudby-accent-rgb) / .35);
-  background: rgb(var(--hudby-surface-2-rgb) / .72);
-  transform: translateY(-1px);
-}
-.image-studio--reference .side .history-tile__select > b {
-  font-size: 10.5px;
-  line-height: 1.45;
-}
-.image-studio--reference .side .history-tile__actions {
-  gap: 6px;
-}
-.image-studio--reference .side .history-tile__actions button {
-  width: 29px;
-  height: 29px;
-  flex-basis: 29px;
-  border-radius: 8px;
-}
-
-/* The Image prompt markup has no .cbox element: spacing belongs on the textarea itself. */
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content > .composer {
-  border-color: rgb(var(--hudby-border-rgb) / .9) !important;
-  border-radius: 14px !important;
-  background: rgb(var(--hudby-surface-rgb) / .96) !important;
-  box-shadow: 0 4px 16px -13px rgb(0 0 0 / .42) !important;
-}
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content > .composer:focus-within {
-  border-color: rgb(var(--hudby-accent-rgb) / .52) !important;
-  box-shadow: 0 0 0 2px rgb(var(--hudby-accent-rgb) / .09), 0 5px 18px -14px rgb(0 0 0 / .42) !important;
-}
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer__body,
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer__body:focus-within {
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: inherit !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer textarea.pr,
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer textarea.pr:focus,
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer textarea.pr:focus-visible {
-  min-height: 80px !important;
-  padding: 14px 16px 10px !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  outline: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .crow {
-  gap: 9px;
-}
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer[data-has-image-actions="false"] .crow {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: "details count generate";
-}
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer[data-has-image-actions="false"] .sum {
-  max-width: min(100%, 420px);
-}
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content :where(button, a, input, select, textarea):focus-visible {
-  outline-offset: 2px;
-}
-.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer textarea.pr:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-@media (min-width: 901px) and (max-width: 1199px) {
-  .image-studio--reference .side .image-studio__controls {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 900px) {
-  .image-studio--reference .tools .ti {
-    min-height: 36px;
-  }
-  .image-studio--reference .side .sec {
-    padding: 13px 14px;
-  }
-  .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer textarea.pr {
-    min-height: 72px !important;
-    padding: 12px 14px 9px !important;
-  }
-  .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer[data-has-image-actions="false"] .crow {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "generate";
-  }
-  .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer[data-has-image-actions="false"] .gen {
-    justify-self: stretch;
-    width: 100%;
-  }
-}
-@media (max-width: 560px) {
-  .image-studio--reference .canvas .chead .ab {
-    min-height: 29px;
-    padding: 0 7px;
-    font-size: 9px;
-  }
-  .image-studio--reference .side .hg {
-    padding-right: 10px;
-    padding-left: 10px;
-  }
-  .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer textarea.pr {
-    min-height: 68px !important;
-    padding: 11px 12px 8px !important;
   }
 }
