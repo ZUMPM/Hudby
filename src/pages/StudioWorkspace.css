@@ -1439,3 +1439,96 @@
     max-width: min(38vw, 180px);
   }
 }
+
+
+/* A quiet, consistent frame for completed results across all three studios. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .68);
+  border-radius: 14px;
+  background: rgb(var(--hudby-surface-rgb) / .58);
+  box-shadow: 0 12px 34px -28px rgb(0 0 0 / .62);
+  overflow: hidden;
+  backdrop-filter: blur(10px) saturate(115%);
+  -webkit-backdrop-filter: blur(10px) saturate(115%);
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh > .gb {
+  min-width: 0;
+  padding: 12px 15px 14px;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .48);
+  background: transparent;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh .gh {
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh .gh .gm {
+  min-width: 0;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh .gh .gm b {
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 11px;
+  font-weight: 620;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh .gh .gm small {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 9px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh .gf {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.video-studio--reference .canvas #feed > .gcard.fresh > .gmed {
+  padding: 10px 10px 0;
+  background: transparent;
+}
+.video-studio--reference .canvas #feed > .gcard.fresh .video-output {
+  border-radius: 10px;
+}
+.voice-audio-scope .canvas #feed > .gcard.fresh > .gmed {
+  padding: 14px 15px 0;
+}
+.voice-audio-scope .canvas #feed > .gcard.fresh .voice-audio__player {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .58);
+  border-radius: 10px;
+  background: rgb(var(--hudby-surface-2-rgb) / .52);
+}
+.video-studio--reference .canvas #feed > .gcard.fresh .gp {
+  margin-top: 9px;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.image-studio--reference .canvas #feed > .image-studio__result-wrap {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .68);
+  border-radius: 14px;
+  background: rgb(var(--hudby-surface-rgb) / .48);
+  box-shadow: 0 12px 34px -28px rgb(0 0 0 / .62);
+  backdrop-filter: blur(10px) saturate(115%);
+  -webkit-backdrop-filter: blur(10px) saturate(115%);
+}
+.image-studio--reference .canvas #feed > .image-studio__result-wrap .image-studio__main-image {
+  border-color: rgb(var(--hudby-border-rgb) / .62);
+  border-radius: 10px;
+  background: rgb(var(--hudby-bg-rgb) / .38);
+}
+@media (max-width: 700px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh > .gb {
+    padding: 10px 11px 12px;
+  }
+  .video-studio--reference .canvas #feed > .gcard.fresh > .gmed,
+  .voice-audio-scope .canvas #feed > .gcard.fresh > .gmed {
+    padding: 8px 8px 0;
+  }
+  .image-studio--reference .canvas #feed > .image-studio__result-wrap {
+    padding: 7px;
+  }
+}
