@@ -1687,3 +1687,161 @@
   .studio-output-toolbar { min-height: 42px; gap: 6px; padding: 5px 9px; }
   .studio-output-toolbar .studio-output-action { min-height: 31px; padding: 0 9px; font-size: 10px; }
 }
+
+
+/* Shared, centred recovery dialog for temporary studio outputs. */
+.studio-expired-overlay {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgb(4 3 9 / .72);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+}
+.studio-expired-dialog {
+  position: relative;
+  width: min(100%, 510px);
+  max-height: min(82vh, 720px);
+  overflow-y: auto;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9);
+  border-radius: 16px;
+  padding: 26px;
+  background: rgb(var(--hudby-surface-rgb));
+  color: rgb(var(--hudby-text-rgb));
+  box-shadow: 0 28px 100px rgb(0 0 0 / .56), inset 0 1px 0 rgb(255 255 255 / .045);
+}
+.studio-expired-close {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .7);
+  border-radius: 8px;
+  background: transparent;
+  color: rgb(var(--hudby-muted-rgb));
+}
+.studio-expired-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #e6ad70;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .14em;
+}
+.studio-expired-dialog h2 {
+  margin: 13px 42px 7px 0;
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -.035em;
+}
+.studio-expired-description {
+  margin: 0;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 11px;
+  line-height: 1.65;
+}
+.studio-expired-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+  margin-top: 20px;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .62);
+}
+.studio-expired-meta > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 0;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .45);
+}
+.studio-expired-meta span,
+.studio-expired-prompt__heading > span {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 9px;
+  font-weight: 550;
+}
+.studio-expired-meta strong {
+  overflow-wrap: anywhere;
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.studio-expired-prompt {
+  margin-top: 17px;
+  overflow: hidden;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .72);
+  border-radius: 10px;
+  background: rgb(var(--hudby-bg-rgb) / .42);
+}
+.studio-expired-prompt__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .58);
+}
+.studio-expired-prompt__heading button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 10px;
+  font-weight: 600;
+}
+.studio-expired-prompt__heading button:disabled { opacity: .4; cursor: not-allowed; }
+.studio-expired-prompt > p {
+  max-height: 150px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 12px;
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 10px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.studio-expired-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+}
+.studio-expired-footer > span {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 9px;
+  line-height: 1.5;
+}
+.studio-expired-done {
+  display: inline-flex;
+  min-height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid rgb(var(--hudby-accent-rgb) / .46);
+  border-radius: 8px;
+  padding: 0 12px;
+  background: rgb(var(--hudby-accent-rgb) / .16);
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 10px;
+  font-weight: 650;
+}
+@media (max-width: 520px) {
+  .studio-expired-overlay { padding: 12px; }
+  .studio-expired-dialog { padding: 22px 18px 18px; border-radius: 13px; }
+  .studio-expired-dialog h2 { font-size: 19px; }
+  .studio-expired-meta { gap: 0 12px; }
+  .studio-expired-footer { align-items: flex-end; }
+}
