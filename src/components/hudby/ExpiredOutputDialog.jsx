@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Copy, X } from "lucide-react";
+import { AlertTriangle, Copy } from "lucide-react";
 import { toast } from "sonner";
 
 const DETAIL_FIELDS = [
@@ -17,7 +17,7 @@ const DETAIL_FIELDS = [
   ["voice_id", "Voice ID"],
 ];
 
-export default function ExpiredOutputDialog({ generation, mediaType = "media", modelName, providerName, onClose }) {
+export default function ExpiredOutputDialog({ generation, mediaType = "media", modelName, providerName }) {
   if (!generation) return null;
 
   const prompt = String(generation.prompt || "");
@@ -42,7 +42,6 @@ export default function ExpiredOutputDialog({ generation, mediaType = "media", m
   return (
     <div className="studio-expired-panel-wrap">
       <section className="studio-expired-dialog" role="region" aria-labelledby="studio-expired-title">
-        <button type="button" className="studio-expired-close" onClick={onClose} aria-label="Close expired output message"><X size={17} /></button>
         <div className="studio-expired-status"><AlertTriangle size={14} /> EXPIRED</div>
         <h2 id="studio-expired-title">This {mediaType} has expired</h2>
         <p className="studio-expired-description">The temporary file is no longer available, but you can reuse the original prompt and settings to create it again.</p>
@@ -56,7 +55,7 @@ export default function ExpiredOutputDialog({ generation, mediaType = "media", m
           <div className="studio-expired-prompt__heading"><span>Original prompt</span><button type="button" onClick={copyPrompt} disabled={!prompt}><Copy size={13} /> Copy prompt</button></div>
           <p>{prompt || "No prompt was saved for this generation."}</p>
         </div>
-        <div className="studio-expired-footer"><span>You can paste this prompt into a new generation.</span><button type="button" className="studio-expired-done" onClick={onClose}><Check size={14} /> Got it</button></div>
+        <div className="studio-expired-footer"><span>You can paste this prompt into a new generation.</span></div>
       </section>
     </div>
   );
