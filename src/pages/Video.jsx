@@ -771,7 +771,6 @@ export default function Video() {
           </nav>
 
           <section className="card canvas" data-component="Canvas">
-            {!activeGeneration && <GradientASCIIBackground />}
             <div className="chead">
               <span className="hic"><ActiveToolIcon size={18} /></span>
               <div className="studio-canvas-title">
@@ -815,6 +814,8 @@ export default function Video() {
               {activeGeneration && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
               <div id="intro" className={activeGeneration ? "" : "studio-empty-state"}>
                 {!activeGeneration && <>
+                  <GradientASCIIBackground />
+                  
                   <div className="studio-empty-state__content">
                     <span className="studio-empty-state__eyebrow">VIDEO STUDIO</span>
                     <h3>{activeTool.requiresVideoUpload ? "Bring a video to work with" : activeTool.requiresImages ? "Turn images into motion" : activeTool.requiresParent ? "Continue your video project" : "Turn your idea into motion"}</h3>
