@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
-import GradientASCIIBackground from "@/components/GradientASCIIBackground";
+import DotGrid from "@/components/DotGrid";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
@@ -1121,9 +1121,10 @@ export default function VoiceAudio() {
           <section className="card canvas" data-component="Canvas">
             <div className="chead" id="ch"><span className="hic"><ActiveToolIcon size={18}/></span><div><h2>{activeTool.label}</h2><p>{activeTool.description}</p></div><span className="sp"/><span className="need"><span className="dot"/>{currentToolIsReady?"READY":"UNAVAILABLE"}</span><button type="button" className="ab" onClick={() => setToolGuideOpen((value)=>!value)} aria-expanded={toolGuideOpen}><Sparkles size={14}/>Tool guide</button></div>
             <div className="stage" id="stage">
+              <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />
               <div id="intro" className={!activeGeneration && !transcriptResult && !understandingResult ? "studio-empty-state" : ""}>
                 {!activeGeneration && !transcriptResult && !understandingResult && <>
-                  <GradientASCIIBackground />
+                  
                   <div className="studio-empty-state__content">
                     <span className="studio-empty-state__eyebrow">VOICE &amp; AUDIO STUDIO</span>
                     <h3>{categoryId === "voice" ? "Give your words a voice" : categoryId === "processing" ? "Make more of your audio" : "Understand what you hear"}</h3>
