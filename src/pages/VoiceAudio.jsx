@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
+import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
@@ -1094,15 +1095,7 @@ export default function VoiceAudio() {
   const isAudioOutput = audioOutputTools.includes(activeGeneration?.tool);
   const costEstimate = categoryId === "voice" ? estimate : categoryId === "processing" ? transcriptionEstimate : understandingCapabilities;
   const estimatedCredits = costEstimate?.estimate_available ? formatCredits(costEstimate.customer_charge_cents) : "—";
-  const focusStep = (index) => {
-    if (index === 0) (categoryId === "processing" || categoryId === "understanding") ? fileInputRef.current?.click() : document.getElementById("pr")?.focus();
-    else if (index === 1) { setSettingsTab("set"); document.getElementById("settings-panel")?.scrollIntoView({block:"nearest",behavior:"smooth"}); }
-    else document.getElementById("gen")?.focus();
-  };
-  const stepDone = (index) => categoryId === "voice"
-    ? index === 0 ? Boolean(prompt.trim()) : index === 1 ? Boolean(selectedModel && (isCloningTool ? cloneReady : isScriptedTool ? scriptedReady : voice)) : Boolean(activeGeneration && isAudioOutput)
-    : categoryId === "processing" ? index === 0 ? Boolean(audioFile) : index === 1 ? Boolean(selectedTranscriptionModel && transcriptionCapabilities) : Boolean(transcriptResult)
-      : index === 0 ? Boolean(audioFile) : index === 1 ? Boolean(understandingQuestion.trim() || toolId === "audio-summary") : Boolean(understandingResult);
+
 
   return (
     <div className="voice-audio-scope">
@@ -1127,11 +1120,17 @@ export default function VoiceAudio() {
 
           <section className="card canvas" data-component="Canvas">
             <div className="chead" id="ch"><span className="hic"><ActiveToolIcon size={18}/></span><div><h2>{activeTool.label}</h2><p>{activeTool.description}</p></div><span className="sp"/><span className="need"><span className="dot"/>{currentToolIsReady?"READY":"UNAVAILABLE"}</span><button type="button" className="ab" onClick={() => setToolGuideOpen((value)=>!value)} aria-expanded={toolGuideOpen}><Sparkles size={14}/>Tool guide</button></div>
-            <div className="steps" role="list" aria-label="Workflow steps">{(categoryId==="voice"?["Write","Choose settings","Generate"]:categoryId==="processing"?["Upload audio","Configure","Process"]:categoryId==="understanding"?["Upload audio","Ask a question","Analyze"]:["Describe","Choose settings","Create"]).map((step,index)=><button key={step} type="button" className={"stp1 "+(stepDone(index)?"done":index===0?"cur":"")} role="listitem" onClick={()=>focusStep(index)}><span className="stn">{stepDone(index)?<Check size={12}/>:index+1}</span><span className="stt"><b>{step}</b></span></button>)}</div>
             <div className="stage" id="stage">
-              <div id="intro">
+              <div id="intro" className={!activeGeneration && !transcriptResult && !understandingResult ? "studio-empty-state" : ""}>
+                {!activeGeneration && !transcriptResult && !understandingResult && <>
+                  <GradientASCIIBackground />
+                  <div className="studio-empty-state__content">
+                    <span className="studio-empty-state__eyebrow">VOICE &amp; AUDIO STUDIO</span>
+                    <h3>{categoryId === "voice" ? "Give your words a voice" : categoryId === "processing" ? "Make more of your audio" : "Understand what you hear"}</h3>
+                    <p>{categoryId === "voice" ? "Write or paste your script, choose a voice and style, then create natural-sounding audio." : categoryId === "processing" ? "Upload a recording to transcribe, translate or create accurate captions." : "Upload a recording and ask a question to summarize its content and uncover key details."}</p>
+                  </div>
+                </>}
                 {toolGuideOpen && <div className="guide"><div className="exh">How this workflow works</div><p>HUDBY loads live model information, verifies provider capabilities and checks a safe credit estimate before enabling generation.</p><p>Your generated outputs are saved to your private history where supported. Temporary audio expires after 24 hours.</p></div>}
-                {categoryId==="voice" && <><div className="exh">Start from an example</div><div className="exl col">{["Welcome back to the show. Today we’re talking about how small design choices add up to products people love.","Introducing Aurora — the fastest way to turn ideas into finished videos. Available today.","Chapter one. The lighthouse keeper woke before dawn, as he always did, and listened for the sea."].map((example,index)=><button key={index} type="button" className="exr" onClick={()=>setPrompt(example)}><span>{example}</span></button>)}</div></>}
               </div>
               <div id="feed" aria-live="polite">
                 {catalogError && categoryId==="voice" && <div className="none"><AlertCircle size={15}/>{catalogError}<button type="button" className="ab" onClick={()=>{setCatalogLoading(true);Promise.all([loadModels(),loadHistory()]).finally(()=>setCatalogLoading(false));}}><RefreshCw size={13}/>Retry</button></div>}
