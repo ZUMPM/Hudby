@@ -1246,15 +1246,15 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  flex: 1 0 auto;
+  flex: 1 1 auto;
   place-items: center;
   min-height: clamp(280px, 42vh, 520px);
-  width: 100%;
-  margin: 0;
+  width: calc(100% + 24px);
+  margin: -12px;
   padding: clamp(22px, 4vw, 44px);
-  overflow: hidden;
-  border: 1px solid rgb(168 85 247 / .12);
-  border-radius: 11px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
   background:
     radial-gradient(ellipse at 50% 48%, rgb(53 0 104 / .16), transparent 68%),
     linear-gradient(145deg, rgb(12 8 21 / .88), rgb(8 7 14 / .94));
