@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
+import DotGrid from "@/components/DotGrid";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, Captions, ChevronDown, Clock3, Mic, Music2,
@@ -762,7 +763,14 @@ export default function Video() {
           <section className="card canvas" data-component="Canvas">
             <div className="chead">
               <span className="hic"><ActiveToolIcon size={18} /></span>
-              <div><h2>{activeTool.label}</h2><p>{activeTool.description}</p></div>
+              <div className="studio-canvas-title">
+                <h2>{activeTool.label}</h2>
+                {activeGeneration ? <div className="studio-result-meta">
+                  <span className="studio-result-meta__model" title={activeGeneration.model || selectedModel?.name || "Video model"}>{activeGeneration.model || selectedModel?.name || "Video model"}</span>
+                  <span aria-hidden="true">·</span>
+                  <time dateTime={activeGeneration.created_at || undefined}>{activeGeneration.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "Time unavailable"}</time>
+                </div> : <p>{activeTool.description}</p>}
+              </div>
               <span className="sp" />
               {activeTool.requiresVideoUpload && <span className="need"><Upload size={13} />Needs video</span>}
               {activeTool.requiresImages && <span className="need"><ImagePlus size={13} />Needs images</span>}
@@ -771,9 +779,11 @@ export default function Video() {
             </div>
 
             <div className="stage">
+              {activeGeneration && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
               <div id="intro" className={activeGeneration ? "" : "studio-empty-state"}>
                 {!activeGeneration && <>
                   <GradientASCIIBackground />
+                  
                   <div className="studio-empty-state__content">
                     <span className="studio-empty-state__eyebrow">VIDEO STUDIO</span>
                     <h3>{activeTool.requiresVideoUpload ? "Bring a video to work with" : activeTool.requiresImages ? "Turn images into motion" : activeTool.requiresParent ? "Continue your video project" : "Turn your idea into motion"}</h3>
@@ -794,8 +804,8 @@ export default function Video() {
                     {activeGeneration.mode === "analysis"
                       ? <div className="tx"><div className="result-heading"><FileText size={15} />Video analysis</div><p>{analysisResult || activeGeneration.settings?.analysis_result || activeGeneration.error_message || "Analysis result is not available."}</p></div>
                       : previewUrl
-                        ? <video src={previewUrl} controls playsInline className="tile video-output" />
-                        : <div className="tile video-output video-output--empty">
+                        ? <video src={previewUrl} controls playsInline className="video-output" />
+                        : <div className="video-output video-output--empty">
                             {previewLoading || busy
                               ? <div><Loader2 size={28} className="animate-spin" /><b>{previewLoading ? "Loading your video" : "Your video is being created"}</b><span>This can take a few minutes. You can safely leave this page.</span></div>
                               : activeOutputExpired || activeGeneration.status === "expired"
@@ -808,7 +818,7 @@ export default function Video() {
                   <div className="gb">
                     <div className="gh">
                       <span className="av">{(selectedModel?.provider || activeGeneration.model?.split("/")?.[0] || "V")[0].toUpperCase()}</span>
-                      <div className="gm"><b>{VIDEO_STUDIO_TOOL_MAP[activeGeneration.settings?.tool || activeToolId]?.label || activeTool.label}</b><small>{activeGeneration.model || selectedModel?.name || "Video model"} · {statusLabels[activeGeneration.status] || activeGeneration.status}</small></div>
+                      <div className="gm"><b>{VIDEO_STUDIO_TOOL_MAP[activeGeneration.settings?.tool || activeToolId]?.label || activeTool.label}</b><small>{statusLabels[activeGeneration.status] || activeGeneration.status}</small></div>
                       <span className="exp"><Clock3 size={13} />{activeOutputExpired ? "Expired" : activeGeneration.expires_at ? new Date(activeGeneration.expires_at).toLocaleString() : "Private output"}</span>
                     </div>
                     {activeGeneration.prompt && <p className="gp">{activeGeneration.prompt}</p>}

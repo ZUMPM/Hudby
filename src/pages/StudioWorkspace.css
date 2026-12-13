@@ -1332,3 +1332,233 @@
 :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #feed:empty {
   display: none !important;
 }
+
+
+/* DotGrid sits beneath all centre-stage content, not only the empty welcome state. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage {
+  position: relative !important;
+  isolation: isolate;
+  background: transparent !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > .studio-dot-grid {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  opacity: .82;
+  pointer-events: none;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #intro,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #feed {
+  position: relative;
+  z-index: 1;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #intro.studio-empty-state {
+  background: transparent !important;
+}
+
+
+/* Compact generated-result metadata lives with the tool title, keeping the media stage clean. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .studio-canvas-title {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  overflow: hidden;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .studio-result-meta {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 9px;
+  font-weight: 450;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .studio-result-meta__model {
+  display: block;
+  min-width: 0;
+  max-width: min(260px, 30vw);
+  overflow: hidden;
+  color: rgb(var(--hudby-text-rgb));
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .studio-result-meta time {
+  flex: 0 0 auto;
+  color: rgb(var(--hudby-muted-rgb));
+  font-variant-numeric: tabular-nums;
+}
+.image-studio--reference .canvas > .chead .studio-result-meta .image-studio__model-mark {
+  display: inline-grid;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(var(--hudby-surface-2-rgb));
+}
+.image-studio--reference .canvas > .chead .studio-result-meta .image-studio__model-mark img {
+  display: block;
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+}
+.image-studio--reference .canvas > .chead .studio-result-meta .image-studio__model-mark-fallback {
+  display: none;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 7px;
+  font-weight: 700;
+}
+.image-studio--reference .canvas .image-studio__result-meta {
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+@media (max-width: 700px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .studio-result-meta {
+    gap: 4px;
+    font-size: 8px;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .studio-result-meta__model {
+    max-width: min(38vw, 180px);
+  }
+}
+
+
+/* A quiet, consistent frame for completed results across all three studios. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .68);
+  border-radius: 14px;
+  background: rgb(var(--hudby-surface-rgb) / .58);
+  box-shadow: 0 12px 34px -28px rgb(0 0 0 / .62);
+  overflow: hidden;
+  backdrop-filter: blur(10px) saturate(115%);
+  -webkit-backdrop-filter: blur(10px) saturate(115%);
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh > .gb {
+  min-width: 0;
+  padding: 12px 15px 14px;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .48);
+  background: transparent;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh .gh {
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh .gh .gm {
+  min-width: 0;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh .gh .gm b {
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 11px;
+  font-weight: 620;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh .gh .gm small {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 9px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh .gf {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.video-studio--reference .canvas #feed > .gcard.fresh > .gmed {
+  padding: 10px 10px 0;
+  background: transparent;
+}
+.video-studio--reference .canvas #feed > .gcard.fresh .video-output {
+  border-radius: 10px;
+}
+.voice-audio-scope .canvas #feed > .gcard.fresh > .gmed {
+  padding: 14px 15px 0;
+}
+.voice-audio-scope .canvas #feed > .gcard.fresh .voice-audio__player {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .58);
+  border-radius: 10px;
+  background: rgb(var(--hudby-surface-2-rgb) / .52);
+}
+.video-studio--reference .canvas #feed > .gcard.fresh .gp {
+  margin-top: 9px;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.image-studio--reference .canvas #feed > .image-studio__result-wrap {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .68);
+  border-radius: 14px;
+  background: rgb(var(--hudby-surface-rgb) / .48);
+  box-shadow: 0 12px 34px -28px rgb(0 0 0 / .62);
+  backdrop-filter: blur(10px) saturate(115%);
+  -webkit-backdrop-filter: blur(10px) saturate(115%);
+}
+.image-studio--reference .canvas #feed > .image-studio__result-wrap .image-studio__main-image {
+  border-color: rgb(var(--hudby-border-rgb) / .62);
+  border-radius: 10px;
+  background: rgb(var(--hudby-bg-rgb) / .38);
+}
+@media (max-width: 700px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas #feed > .gcard.fresh > .gb {
+    padding: 10px 11px 12px;
+  }
+  .video-studio--reference .canvas #feed > .gcard.fresh > .gmed,
+  .voice-audio-scope .canvas #feed > .gcard.fresh > .gmed {
+    padding: 8px 8px 0;
+  }
+  .image-studio--reference .canvas #feed > .image-studio__result-wrap {
+    padding: 7px;
+  }
+}
+
+/* Generated Video Studio preview: let the media sit directly on the DotGrid stage.
+   Remove the shared result-card surface and the video element's letterbox fill;
+   keep the metadata/actions below the media unchanged. */
+.video-studio--reference .canvas #feed > .gcard.fresh {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overflow: visible !important;
+}
+.video-studio--reference .canvas #feed > .gcard.fresh > .gmed {
+  padding: 0 !important;
+  background: transparent !important;
+}
+.video-studio--reference .canvas #feed > .gcard.fresh > .gmed > video.video-output {
+  display: block;
+  width: auto !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: min(68vh, 820px) !important;
+  aspect-ratio: auto !important;
+  margin: 0 auto;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  object-fit: contain;
+}
