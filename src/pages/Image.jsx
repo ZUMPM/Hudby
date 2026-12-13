@@ -376,7 +376,7 @@ export default function ImageStudio() {
       return;
     }
     if (activeImages.length && ["completed", "completed_settlement_pending"].includes(activeGeneration.status)) {
-
+      setComposerExpanded(false);
     }
   }, [activeGeneration?.id, activeGeneration?.status, activeImages.length]);
 
