@@ -966,17 +966,16 @@ export default function ImageStudio() {
               <span className="sp" />
               {selectedToolConfig?.requiresReference && <span className="need"><ImagePlus size={13} />Needs image</span>}
               {activeGeneration && <span className="need">{activeImageExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
-              {activeImages.length > 0 && activeGeneration && <>
-                {activeImage?.expires_at && <TemporaryOutputNotice compact expiresAt={activeImage.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} isProviderHosted={activeImage.hosted_by !== "supabase"} onExpired={() => setNow(Date.now())} />}
-                <div className="studio-output-actions" aria-label="Image output actions">
-                  <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
-                  <button type="button" className="studio-output-action" title="Download image" aria-label="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={14} /><span>Download</span></button>
-                </div>
-              </>}
-              {activeGeneration?.status === "completed_settlement_pending" && <button type="button" className="studio-output-action" onClick={() => reconcileGeneration(activeGeneration)}><AlertCircle size={13} /><span>Check billing</span></button>}
               {(activeGeneration || analysisResult) && <button type="button" className="ab" onClick={() => { setActiveId(null); setActiveImageIndex(0); setAnalysisResult(null); setPrompt(""); }}><Sparkles size={14} />New image</button>}
             </div>
-
+            {activeImages.length > 0 && activeGeneration && <div className="studio-output-toolbar" aria-label="Image output actions">
+              {activeImage?.expires_at && <TemporaryOutputNotice compact expiresAt={activeImage.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} isProviderHosted={activeImage.hosted_by !== "supabase"} onExpired={() => setNow(Date.now())} />}
+              <div className="studio-output-actions">
+                <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
+                <button type="button" className="studio-output-action studio-output-action--primary" title="Download image" aria-label="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={14} /><span>Download</span></button>
+              </div>
+              {activeGeneration.status === "completed_settlement_pending" && <button type="button" className="studio-output-action" onClick={() => reconcileGeneration(activeGeneration)}><AlertCircle size={13} /><span>Check billing</span></button>}
+            </div>}
             <div className="stage">
               {(activeGeneration || analysisResult) && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
               {!activeGeneration && !analysisResult && <div id="intro" className="studio-empty-state">
@@ -1204,7 +1203,7 @@ export default function ImageStudio() {
                   const imageAvailable = Boolean(image?.url && !expired);
                   const canUseAsReference = imageAvailable && image?.hosted_by === "supabase";
                   return <article key={item.id} className={"history-tile " + (activeId === item.id ? "on" : "")}>
-                    <button type="button" className="history-tile__select" onClick={() => { setActiveId(item.id); setActiveImageIndex(0); }} title={item.prompt || item.model}>
+                    <button type="button" className="history-tile__select" onClick={() => { setActiveId(item.id); setActiveImageIndex(0); setComposerExpanded(false); }} title={item.prompt || item.model}>
                       <span className="history-tile__image">
                         {imageAvailable ? <img src={image.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="history-tile__icon"><ImageIcon size={18} /></span>}
                       </span>
