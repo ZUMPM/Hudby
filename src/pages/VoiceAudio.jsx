@@ -1124,7 +1124,7 @@ export default function VoiceAudio() {
                 {activeGeneration && isAudioOutput ? <div className="studio-result-meta">
                   <span className="studio-result-meta__model" title={activeGeneration.actual_model || activeGeneration.model || "Audio model"}>{activeGeneration.actual_model || activeGeneration.model || "Audio model"}</span>
                   <span aria-hidden="true">·</span>
-                  <time dateTime={activeGeneration.created_at || undefined}>{activeGeneration.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Time unavailable"}</time>
+                  <time dateTime={activeGeneration.created_at || undefined}>{activeGeneration.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "Time unavailable"}</time>
                 </div> : <p>{activeTool.description}</p>}
               </div><span className="sp"/><span className="need"><span className="dot"/>{currentToolIsReady?"READY":"UNAVAILABLE"}</span><button type="button" className="ab" onClick={() => setToolGuideOpen((value)=>!value)} aria-expanded={toolGuideOpen}><Sparkles size={14}/>Tool guide</button></div>
             <div className="stage" id="stage">
