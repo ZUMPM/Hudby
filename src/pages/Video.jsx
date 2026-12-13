@@ -9,6 +9,7 @@ import {
   Sparkles, Trash2, Upload, X, ImagePlus, Images, Package, MessageCircle, Presentation, Scissors, Palette, Languages, Mic2, ArrowUpRight, ScanEye, FileText,
 } from "lucide-react";
 import { toast } from "sonner";
+import { providerLogo } from "@/components/hudby/ChatComposer";
 import { supabase } from "@/lib/supabaseClient";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import ModelPicker from "@/components/hudby/ModelPicker";
@@ -135,6 +136,9 @@ export default function Video() {
   const availableModels = useMemo(() => getVideoStudioModelPool(activeTool, modelCatalog), [activeTool, models, toolModels, analysisModels]);
   const selectedModel = availableModels.find((item) => item.id === modelId) || null;
   const activeGeneration = activeId === "new" ? null : generations.find((item) => item.id === activeId) || null;
+  const videoResultModelId = activeGeneration?.actual_model || activeGeneration?.model || "";
+  const videoResultModelRecord = [...models, ...Object.values(toolModels).flat(), ...analysisModels].find((item) => item.id === videoResultModelId) || null;
+  const videoResultProvider = String(videoResultModelRecord?.provider || videoResultModelId.split("/")[0] || "AI").toLowerCase();
   const pricingAudioMode = selectedModel?.generate_audio === true ? Boolean(generateAudio) : Boolean(selectedModel?.hudby_audio_pricing_mode);
   const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) => Boolean(option.generate_audio) === pricingAudioMode) || [];
   const supportedDurations = [...new Set(pricedOptions.map((option) => Number(option.duration)))].sort((a, b) => a - b);
@@ -410,6 +414,7 @@ export default function Video() {
     }
     setActiveWorkspace(tool.workspace);
     setActiveToolId(tool.id);
+    setActiveId("new");
     setSettingsTab("settings");
     setMode(tool.mode || "text");
     setPrompt("");
@@ -766,7 +771,16 @@ export default function Video() {
               <div className="studio-canvas-title">
                 <h2>{activeTool.label}</h2>
                 {activeGeneration ? <div className="studio-result-meta">
-                  <span className="studio-result-meta__model" title={activeGeneration.model || selectedModel?.name || "Video model"}>{activeGeneration.model || selectedModel?.name || "Video model"}</span>
+                  <span className="image-studio__model-mark" aria-hidden="true">
+                    <img src={providerLogo(videoResultProvider)} alt="" loading="lazy" onError={(event) => {
+                      event.currentTarget.style.display = "none";
+                      if (event.currentTarget.nextElementSibling instanceof HTMLElement) event.currentTarget.nextElementSibling.style.display = "grid";
+                    }} />
+                    <span className="image-studio__model-mark-fallback">{videoResultProvider.split(/[-_.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "AI"}</span>
+                  </span>
+                  <span className="studio-result-meta__model" title={videoResultModelRecord?.name || videoResultModelId}>
+                    {videoResultModelRecord?.name || String(videoResultModelId || "Video model").split("/").pop().replace(/[-_]/g, " ")}
+                  </span>
                   <span aria-hidden="true">·</span>
                   <time dateTime={activeGeneration.created_at || undefined}>{activeGeneration.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "Time unavailable"}</time>
                 </div> : <p>{activeTool.description}</p>}
