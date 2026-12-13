@@ -36,7 +36,7 @@ export default function DotGrid({
   const canvasRef = useRef(null);
   const settingsRef = useRef(null);
   settingsRef.current = {
-    dotSize, gap, baseColor, activeColor, proximity, strength,
+    dotSize, gap, shape, baseColor, activeColor, proximity, strength,
     swell, glow, fade, opacity, intro, mouseInteraction, paused, dpr,
   };
 
@@ -62,10 +62,9 @@ export default function DotGrid({
       const columns = Math.ceil(view.width / cell) + 1;
       const rows = Math.ceil(view.height / cell) + 1;
       const radius = Math.max(0.5, settings.dotSize / 2);
-      const reveal = introStart === null
-        ? Math.min(1, Math.max(0, (now - (introStart ?? now)) / 650))
-        : Math.min(1, Math.max(0, (now - introStart) / 650));
-      const introOpacity = settings.intro && introStart !== 0 ? reveal : 1;
+      const introOpacity = settings.intro && introStart !== 0
+        ? introStart === null ? 0 : Math.min(1, Math.max(0, (now - introStart) / 650))
+        : 1;
       const minDimension = Math.min(view.width, view.height);
 
       context.clearRect(0, 0, view.width, view.height);
@@ -86,7 +85,7 @@ export default function DotGrid({
           const size = radius * (1 + settings.swell * influence);
           if (alpha <= 0.005) continue;
           context.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`;
-          if (shape === "square") context.fillRect(x - size, y - size, size * 2, size * 2);
+          if (settings.shape === "square") context.fillRect(x - size, y - size, size * 2, size * 2);
           else {
             context.beginPath();
             context.arc(x, y, size, 0, Math.PI * 2);
