@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
+import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
@@ -10,8 +11,10 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import AudioCreationTools from "@/components/hudby/AudioCreationTools";
+import StudioPromptBar from "@/components/hudby/StudioPromptBar";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import "./VoiceAudio.css";
+import "./StudioWorkspace.css";
 
 const invokeAudio = async (body) => {
   const { data, error } = await supabase.functions.invoke("audioStudio", { body });
@@ -143,14 +146,14 @@ const categories = [
     icon: Mic,
     tools: [
       { id: "text-to-speech", label: "Text to Speech", icon: AudioLines, ready: true, description: "Turn text into natural speech." },
-      { id: "voice-generator", label: "AI Voice Generator", icon: Wand2, ready: true, description: "Generate speech from your script." },
+      { id: "voice-generator", label: "Voice Generator", icon: Wand2, ready: true, description: "Generate speech from your script." },
       { id: "voiceover", label: "Voiceover Generator", icon: Headphones, ready: true, description: "Make voiceovers for your content." },
-      { id: "narrator", label: "AI Narrator", icon: BookOpen, ready: true, description: "Generate long-form narration." },
-      { id: "audiobook", label: "AI Audiobook Maker", icon: BookOpen, ready: true, description: "Create consistent audiobook chapters." },
-      { id: "podcast", label: "AI Podcast Generator", icon: Podcast, ready: true, description: "Build a podcast with multiple speakers." },
-      { id: "conversation", label: "AI Conversation Generator", icon: Users, ready: true, description: "Generate multi-speaker dialogue." },
+      { id: "narrator", label: "Narrator", icon: BookOpen, ready: true, description: "Generate long-form narration." },
+      { id: "audiobook", label: "Audiobook Maker", icon: BookOpen, ready: true, description: "Create consistent audiobook chapters." },
+      { id: "podcast", label: "Podcast Generator", icon: Podcast, ready: true, description: "Build a podcast with multiple speakers." },
+      { id: "conversation", label: "Conversation Generator", icon: Users, ready: true, description: "Generate multi-speaker dialogue." },
       { id: "voice-emotion", label: "Voice Emotion", icon: Sparkles, ready: true, description: "Add supported emotion and delivery cues." },
-      { id: "voice-cloning", label: "AI Voice Cloning", icon: Mic, ready: true, description: "Generate from a voice reference with consent." },
+      { id: "voice-cloning", label: "Voice Cloning", icon: Mic, ready: true, description: "Generate from a voice reference with consent." },
     ],
   },
   {
@@ -259,6 +262,7 @@ export default function VoiceAudio() {
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [composerExpanded, setComposerExpanded] = useState(true);
   const [handoffNotice, setHandoffNotice] = useState("");
   const [voice, setVoice] = useState("");
   const [voiceReferenceFile, setVoiceReferenceFile] = useState(null);
@@ -1091,15 +1095,7 @@ export default function VoiceAudio() {
   const isAudioOutput = audioOutputTools.includes(activeGeneration?.tool);
   const costEstimate = categoryId === "voice" ? estimate : categoryId === "processing" ? transcriptionEstimate : understandingCapabilities;
   const estimatedCredits = costEstimate?.estimate_available ? formatCredits(costEstimate.customer_charge_cents) : "—";
-  const focusStep = (index) => {
-    if (index === 0) (categoryId === "processing" || categoryId === "understanding") ? fileInputRef.current?.click() : document.getElementById("pr")?.focus();
-    else if (index === 1) { setSettingsTab("set"); document.getElementById("settings-panel")?.scrollIntoView({block:"nearest",behavior:"smooth"}); }
-    else document.getElementById("gen")?.focus();
-  };
-  const stepDone = (index) => categoryId === "voice"
-    ? index === 0 ? Boolean(prompt.trim()) : index === 1 ? Boolean(selectedModel && (isCloningTool ? cloneReady : isScriptedTool ? scriptedReady : voice)) : Boolean(activeGeneration && isAudioOutput)
-    : categoryId === "processing" ? index === 0 ? Boolean(audioFile) : index === 1 ? Boolean(selectedTranscriptionModel && transcriptionCapabilities) : Boolean(transcriptResult)
-      : index === 0 ? Boolean(audioFile) : index === 1 ? Boolean(understandingQuestion.trim() || toolId === "audio-summary") : Boolean(understandingResult);
+
 
   return (
     <div className="voice-audio-scope">
@@ -1116,7 +1112,7 @@ export default function VoiceAudio() {
               {categories.map((category) => {
                 const matches = category.tools.filter((tool) => !toolSearch.trim() || (tool.label + " " + tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase()));
                 if (!matches.length) return null;
-                return <div key={category.id}><button type="button" className="tgh" onClick={() => chooseCategory(category.id)}><span>{category.label}</span></button>{matches.map((tool) => { const Icon=tool.icon; return <button key={tool.id} type="button" className={tool.id===toolId?"ti on":"ti"} aria-pressed={tool.id===toolId} onClick={() => {setCategoryId(category.id);setToolId(tool.id);setEstimate(null);setToolSearch("");}}><span className="ic"><Icon size={15}/></span><span className="n">{tool.label}</span>{tool.id==="text-to-speech"?<em>Popular</em>:tool.id==="music-generation"?<em>New</em>:tool.id==="voice-cloning"?<em>Consent</em>:null}</button>;})}</div>;
+                return <div key={category.id}><button type="button" className="tgh" onClick={() => chooseCategory(category.id)}><span>{category.label}</span></button>{matches.map((tool) => { const Icon=tool.icon; return <button key={tool.id} type="button" className={tool.id===toolId?"ti on":"ti"} aria-pressed={tool.id===toolId} onClick={() => {setCategoryId(category.id);setToolId(tool.id);setEstimate(null);setToolSearch("");}}><span className="ic"><Icon size={16}/></span><span className="n">{tool.label}</span>{tool.id==="text-to-speech"?<em>Popular</em>:tool.id==="music-generation"?<em>New</em>:tool.id==="voice-cloning"?<em>Consent</em>:null}</button>;})}</div>;
               })}
               {categories.every((category) => !category.tools.some((tool) => !toolSearch.trim() || (tool.label+" "+tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase()))) && <div className="none">No tools match your search.</div>}
             </div>
@@ -1124,14 +1120,17 @@ export default function VoiceAudio() {
 
           <section className="card canvas" data-component="Canvas">
             <div className="chead" id="ch"><span className="hic"><ActiveToolIcon size={18}/></span><div><h2>{activeTool.label}</h2><p>{activeTool.description}</p></div><span className="sp"/><span className="need"><span className="dot"/>{currentToolIsReady?"READY":"UNAVAILABLE"}</span><button type="button" className="ab" onClick={() => setToolGuideOpen((value)=>!value)} aria-expanded={toolGuideOpen}><Sparkles size={14}/>Tool guide</button></div>
-            <div className="steps" role="list" aria-label="Workflow steps">{(categoryId==="voice"?["Write","Choose settings","Generate"]:categoryId==="processing"?["Upload audio","Configure","Process"]:categoryId==="understanding"?["Upload audio","Ask a question","Analyze"]:["Describe","Choose settings","Create"]).map((step,index)=><button key={step} type="button" className={"stp1 "+(stepDone(index)?"done":index===0?"cur":"")} role="listitem" onClick={()=>focusStep(index)}><span className="stn">{stepDone(index)?<Check size={12}/>:index+1}</span><span className="stt"><b>{step}</b></span></button>)}</div>
             <div className="stage" id="stage">
-              <div id="intro">
-                <div className="banner" style={{backgroundImage:categoryId==="voice"?"linear-gradient(125deg,#1b1b3a,#693668)":categoryId==="processing"?"linear-gradient(125deg,#0b1d3a,#1f5f8b)":categoryId==="understanding"?"linear-gradient(125deg,#0d2b2b,#2f7f79)":"linear-gradient(125deg,#1a1033,#3d2f8f)"}}><div className="bn"><span className="bn-ic"><ActiveToolIcon size={22}/></span><div><span className="eyebrow">{activeCategory.label}</span><h3>{categoryId==="voice"?"Give your words a voice":categoryId==="processing"?"Turn audio into text":categoryId==="understanding"?"Understand any recording":"Create original sound"}</h3><p>{activeTool.description}</p></div></div></div>
+              <div id="intro" className={!activeGeneration && !transcriptResult && !understandingResult ? "studio-empty-state" : ""}>
+                {!activeGeneration && !transcriptResult && !understandingResult && <>
+                  <GradientASCIIBackground />
+                  <div className="studio-empty-state__content">
+                    <span className="studio-empty-state__eyebrow">VOICE &amp; AUDIO STUDIO</span>
+                    <h3>{categoryId === "voice" ? "Give your words a voice" : categoryId === "processing" ? "Make more of your audio" : "Understand what you hear"}</h3>
+                    <p>{categoryId === "voice" ? "Write or paste your script, choose a voice and style, then create natural-sounding audio." : categoryId === "processing" ? "Upload a recording to transcribe, translate or create accurate captions." : "Upload a recording and ask a question to summarize its content and uncover key details."}</p>
+                  </div>
+                </>}
                 {toolGuideOpen && <div className="guide"><div className="exh">How this workflow works</div><p>HUDBY loads live model information, verifies provider capabilities and checks a safe credit estimate before enabling generation.</p><p>Your generated outputs are saved to your private history where supported. Temporary audio expires after 24 hours.</p></div>}
-                {categoryId==="voice" && <><div className="exh">Start from an example</div><div className="exl col">{["Welcome back to the show. Today we’re talking about how small design choices add up to products people love.","Introducing Aurora — the fastest way to turn ideas into finished videos. Available today.","Chapter one. The lighthouse keeper woke before dawn, as he always did, and listened for the sea."].map((example,index)=><button key={index} type="button" className="exr" onClick={()=>setPrompt(example)}><span>{example}</span></button>)}</div></>}
-                {categoryId==="processing" && <div className="exh">Upload a recording. HUDBY checks supported formats, duration limits and pricing before processing.</div>}
-                {categoryId==="understanding" && <div className="exh">Upload a recording and use a native audio-input model to ask a question or request a summary.</div>}
               </div>
               <div id="feed" aria-live="polite">
                 {catalogError && categoryId==="voice" && <div className="none"><AlertCircle size={15}/>{catalogError}<button type="button" className="ab" onClick={()=>{setCatalogLoading(true);Promise.all([loadModels(),loadHistory()]).finally(()=>setCatalogLoading(false));}}><RefreshCw size={13}/>Retry</button></div>}
@@ -1149,7 +1148,9 @@ export default function VoiceAudio() {
             </div>
 
             {categoryId==="creation" && currentToolIsReady && <AudioCreationTools toolId={toolId} settingsTarget={creationSettingsTarget} onGeneration={(generation)=>{setGenerations((current)=>[generation,...current.filter((item)=>item.id!==generation.id)]);setActiveId(generation.id);}}/>}
-            {categoryId!=="creation" && <div className="composer" id="cbot">
+            {categoryId!=="creation" && <StudioPromptBar id="voice-audio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
+            <div className="composer" id="cbot">
+              <div className="composer__body" id="voice-audio-composer-body">
               {categoryId==="understanding"&&toolId==="audio-understanding"&&<div className="pre"><span className="prel">Try asking</span>{["Summarize this recording","List the action items","Who is speaking, and when?","What is the overall tone?"].map((value)=><button key={value} type="button" className="pp" onClick={()=>setUnderstandingQuestion(value)}>{value}</button>)}</div>}
               <div className={"cbox"+(draggingFile?" dz":"")} onDragOver={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(true);}}} onDragLeave={()=>setDraggingFile(false)} onDrop={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(false);chooseAudioFile(event.dataTransfer.files?.[0]);}}}>
                 {(categoryId==="processing"||categoryId==="understanding")&&<div className="slots"><button type="button" className={audioFile?"slot has":"slot"} onClick={()=>!audioFile&&fileInputRef.current?.click()}>{audioFile?<><FileAudio size={17}/><span className="nm">{audioFile.name}</span><span className="sx" role="button" tabIndex={0} onClick={(event)=>{event.stopPropagation();setAudioFile(null);setSourceVideoGenerationId(null);setTranscriptResult(null);setUnderstandingResult(null);}}>×</span></>:<><FileAudio size={17}/><span>Audio file</span><i className="rq">required</i></>}</button><input ref={fileInputRef} type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" hidden onChange={(event)=>{chooseAudioFile(event.target.files?.[0]);event.target.value="";}}/></div>}
@@ -1159,7 +1160,9 @@ export default function VoiceAudio() {
                   {categoryId==="voice"?<button className="gen" id="gen" type="button" onClick={generate} disabled={!canGenerate}>{submitting?"Generating…":toolId==="audiobook"?"Create audiobook":toolId==="narrator"?"Generate narration":toolId==="podcast"?"Generate podcast":toolId==="conversation"?"Generate conversation":"Generate audio"}<span className="gc2"><Sparkles size={13}/>{estimatedCredits}</span></button>:categoryId==="processing"?<button className="gen" id="gen" type="button" onClick={processAudio} disabled={!canTranscribe}>{transcriptionSubmitting?"Processing…":toolId==="captioning"?"Generate captions":toolId==="translation"?"Translate audio":"Transcribe audio"}<span className="gc2"><Sparkles size={13}/>{estimatedCredits}</span></button>:<button className="gen" id="gen" type="button" onClick={processUnderstanding} disabled={!canUnderstand}>{understandingSubmitting?"Analyzing…":toolId==="audio-summary"?"Summarize audio":"Analyze recording"}<span className="gc2"><Sparkles size={13}/>{estimatedCredits}</span></button>}
                 </div>
               </div>
-            </div>}
+              </div>
+            </div>
+            </StudioPromptBar>}
           </section>
 
           <aside className="card side" id="settings-panel" data-component="SettingsPanel">

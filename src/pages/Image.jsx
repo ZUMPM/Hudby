@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
+import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
@@ -12,7 +13,9 @@ import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import { providerLogo } from "@/components/hudby/ChatComposer";
+import StudioPromptBar from "@/components/hudby/StudioPromptBar";
 import "./Image.css";
+import "./StudioWorkspace.css";
 
 const invokeImage = async (body) => {
   const { data, error } = await supabase.functions.invoke("imageStudio", { body });
@@ -58,11 +61,11 @@ const IMAGE_TOOL_ICONS = {
 const TOOL_CATALOG = {
   CREATE: [
     { id: "text-to-image", label: "Text to Image", description: "Create images from a text prompt." },
-    { id: "portrait", label: "AI Portrait Generator", description: "Portraits shaped by light, lens and expression." },
-    { id: "product-photography", label: "AI Product Photography", description: "Commercial product scenes and studio imagery." },
-    { id: "logo", label: "AI Logo Generator", description: "Explore brand marks and logo concepts." },
-    { id: "character", label: "AI Character Generator", description: "Build character concepts and turnarounds." },
-    { id: "art", label: "AI Art Generator", description: "Create illustration and concept art." },
+    { id: "portrait", label: "Portrait Generator", description: "Portraits shaped by light, lens and expression." },
+    { id: "product-photography", label: "Product Photography", description: "Commercial product scenes and studio imagery." },
+    { id: "logo", label: "Logo Generator", description: "Explore brand marks and logo concepts." },
+    { id: "character", label: "Character Generator", description: "Build character concepts and turnarounds." },
+    { id: "art", label: "Art Generator", description: "Create illustration and concept art." },
   ],
   EDIT: [
     { id: "image-to-image", label: "Image to Image", description: "Guide a new image with a reference." , requiresReference: true },
@@ -135,6 +138,7 @@ export default function ImageStudio() {
   const [activeId, setActiveId] = useState(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [prompt, setPrompt] = useState("");
+  const [composerExpanded, setComposerExpanded] = useState(true);
   const [settings, setSettings] = useState({});
   const [providerOptionsText, setProviderOptionsText] = useState("{}");
   const [providerSort, setProviderSort] = useState("price");
@@ -146,7 +150,6 @@ export default function ImageStudio() {
   const [historyError, setHistoryError] = useState("");
   const [loadingEndpoints, setLoadingEndpoints] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [showReferences, setShowReferences] = useState(true);
   const [settingsTab, setSettingsTab] = useState("settings");
   const [toolSearch, setToolSearch] = useState("");
@@ -160,7 +163,6 @@ export default function ImageStudio() {
   const [analysisPendingId, setAnalysisPendingId] = useState(null);
   const [pendingRequestId, setPendingRequestId] = useState(null);
   const [now, setNow] = useState(Date.now());
-  const [composerCollapsed, setComposerCollapsed] = useState(false);
   const fileRef = useRef(null);
   const markupFileRef = useRef(null);
   const previewUrlsRef = useRef([]);
@@ -221,7 +223,7 @@ export default function ImageStudio() {
       const data = await invokeImage({ action: "list" });
       const items = data.generations || [];
       setGenerations(items);
-      setActiveId((current) => current && items.some((item) => item.id === current) ? current : items[0]?.id || null);
+      setActiveId((current) => current && items.some((item) => item.id === current) ? current : null);
       return items;
     } catch (error) {
       setHistoryError(error.message || "Could not load your image history.");
@@ -369,11 +371,11 @@ export default function ImageStudio() {
 
   useEffect(() => {
     if (!activeGeneration) {
-      setComposerCollapsed(false);
+
       return;
     }
     if (activeImages.length && ["completed", "completed_settlement_pending"].includes(activeGeneration.status)) {
-      setComposerCollapsed(true);
+
     }
   }, [activeGeneration?.id, activeGeneration?.status, activeImages.length]);
 
@@ -639,7 +641,7 @@ export default function ImageStudio() {
       preview_url: image.url,
     }]);
     setShowReferences(true);
-    setComposerCollapsed(false);
+
     toast.success("Added as a temporary reference.");
   };
 
@@ -711,7 +713,7 @@ export default function ImageStudio() {
     setActiveWorkspace("ANALYZE");
     setSelectedTool("understanding");
     setShowReferences(true);
-    setComposerCollapsed(false);
+
   };
 
   const startImageFollowup = (tool, nextPrompt) => {
@@ -740,7 +742,7 @@ export default function ImageStudio() {
     setPrompt(nextPrompt);
     setAnalysisResult(null);
     setShowReferences(true);
-    setComposerCollapsed(false);
+
   };
 
   const reconcileGeneration = async (generation) => {
@@ -861,15 +863,11 @@ export default function ImageStudio() {
       references.length >= minReferences && references.length <= maxReferences &&
       (!selectedToolConfig?.requiresReference || references.length > 0) &&
       (!markupReference || (supportsMarkup && references.length > 0)) && !pendingRequestId));
-  const firstStepDone = isAnalyze || selectedToolConfig?.requiresReference ? references.length > 0 : Boolean(prompt.trim());
-  const stepStates = [firstStepDone ? "done" : "cur", (isAnalyze ? Boolean(visionModelId) : Boolean(selectedModel)) ? "done" : firstStepDone ? "cur" : "", submitting ? "busy" : activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status) ? "done" : canSubmit ? "cur" : ""];
-  const stepLabels = [isAnalyze || selectedToolConfig?.requiresReference ? "Add image" : "Describe", "Choose settings", isAnalyze ? "Analyze" : "Generate"];
   const promptExamples = isAnalyze
     ? ["Describe the scene", "Extract visible text", "Review composition", "Identify key details"]
     : activeWorkspace === "EDIT"
       ? ["Preserve the subject", "Change the visual mood", "Replace the background", "Improve lighting and detail"]
       : ["Photorealistic", "Cinematic lighting", "Editorial composition", "Premium product photography", "Minimalist design"];
-  const generationTitle = isAnalyze ? "Understand your image" : activeWorkspace === "EDIT" ? "Transform your image" : "Create your first image";
 
   return (
     <div className="image-studio image-studio--reference" data-workspace={activeWorkspace.toLowerCase()} data-tool-id={selectedTool}>
@@ -896,7 +894,7 @@ export default function ImageStudio() {
                       <div className="tgh"><span>{group.label}</span><span>{group.tools.length}</span></div>
                       {group.tools.map((tool) => {
                         const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
-                        return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onClick={() => {
+                        return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onMouseOver={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => {
                           setActiveWorkspace(group.workspace);
                           setSelectedTool(tool.id);
                           if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
@@ -912,7 +910,7 @@ export default function ImageStudio() {
                     <div className="tgh"><span>{group.label}</span><span>{group.tools.length}</span></div>
                     {group.tools.map((tool) => {
                       const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
-                      return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onClick={() => {
+                      return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onMouseOver={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => {
                         setActiveWorkspace(group.workspace);
                         setSelectedTool(tool.id);
                         if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
@@ -933,31 +931,20 @@ export default function ImageStudio() {
               <span className="sp" />
               {selectedToolConfig?.requiresReference && <span className="need"><ImagePlus size={13} />Needs image</span>}
               {activeGeneration && <span className="need">{activeImageExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
-              {(activeGeneration || analysisResult) && <button type="button" className="ab" onClick={() => { setActiveId(null); setActiveImageIndex(0); setAnalysisResult(null); setPrompt(""); setComposerCollapsed(false); }}><Sparkles size={14} />New image</button>}
-            </div>
-
-            <div className="steps" role="list" aria-label="Image workflow steps">
-              {stepLabels.map((label, index) => <div key={label} className={"stp1 " + stepStates[index]} role="listitem" aria-current={stepStates[index] === "cur" ? "step" : undefined}>
-                <span className="stn">{stepStates[index] === "done" ? "✓" : stepStates[index] === "busy" ? <Loader2 size={12} className="animate-spin" /> : index + 1}</span>
-                <span className="stt"><b>{label}</b></span>
-              </div>)}
+              {(activeGeneration || analysisResult) && <button type="button" className="ab" onClick={() => { setActiveId(null); setActiveImageIndex(0); setAnalysisResult(null); setPrompt(""); }}><Sparkles size={14} />New image</button>}
             </div>
 
             <div className="stage">
-              {!activeGeneration && !analysisResult && <div id="intro">
-                <div className="banner" style={{ backgroundImage: "linear-gradient(110deg, rgb(25 18 48 / .96), rgb(73 43 111 / .78), rgb(24 38 69 / .72))" }}>
-                  <div className="bn"><span className="bn-ic"><ActiveToolIcon size={22} /></span><div>
-                    <span className="eyebrow">{activeWorkspace === "CREATE" ? "Create" : activeWorkspace === "EDIT" ? "Edit" : "Understand"}</span>
-                    <h3>{generationTitle}</h3><p>{selectedToolConfig?.description} Describe the result you want in the prompt bar below.</p>
-                  </div></div>
+              {!activeGeneration && !analysisResult && <div id="intro" className="studio-empty-state">
+                <GradientASCIIBackground />
+                <div className="studio-empty-state__content">
+                  <span className="studio-empty-state__eyebrow">IMAGE STUDIO</span>
+                  <h3>{isAnalyze ? "Understand any image" : selectedToolConfig?.requiresReference ? "Start with a source image" : "Bring your idea to life"}</h3>
+                  <p>{isAnalyze ? "Upload an image and ask a question to uncover details, text and visual context." : selectedToolConfig?.requiresReference ? "Add a reference image, then describe the changes you want HUDBY to make." : "Describe the image you want to create. Refine the look with your model and settings, then generate."}</p>
+                  {(isAnalyze || selectedToolConfig?.requiresReference) && references.length === 0 && <button type="button" className="drop" onClick={() => fileRef.current?.click()} disabled={loading || loadingEndpoints || (!isAnalyze && !selectedModel)}>
+                    <span className="big-ic"><Upload size={22} /></span><b>{isAnalyze ? "Upload an image to analyze" : "Add a source image"}</b><span>Choose the image you want to inspect or edit</span><small>PNG, JPG or WebP · secure temporary processing</small>
+                  </button>}
                 </div>
-                {!isAnalyze && !selectedToolConfig?.requiresReference && <>
-                  <div className="exh">Start with an idea</div>
-                  <div className="exl">{["A sculptural glass perfume bottle on a warm studio set", "A cinematic portrait in soft window light", "A minimal architectural scene at golden hour", "A detailed editorial still life with rich textures"].map((example) => <button key={example} type="button" className="exr" onClick={() => setPrompt(example)}><span>{example}</span></button>)}</div>
-                </>}
-                {(isAnalyze || selectedToolConfig?.requiresReference) && references.length === 0 && (isAnalyze || maxReferences > 0) && <button type="button" className="drop" onClick={() => fileRef.current?.click()} disabled={loading || loadingEndpoints || (!isAnalyze && !selectedModel)}>
-                  <span className="big-ic"><Upload size={22} /></span><b>{isAnalyze ? "Upload an image to analyze" : "Add a source image"}</b><span>Choose the image you want to inspect or edit</span><small>PNG, JPG or WebP · secure temporary processing</small>
-                </button>}
               </div>}
 
               <div id="feed" className="image-studio__result-feed" aria-live="polite">
@@ -1086,17 +1073,8 @@ export default function ImageStudio() {
               </div>
             </div>
 
-            <div className={"composer" + (composerCollapsed ? " is-collapsed" : "")} data-component="PromptBar">
-              <div className="composer__handle-row">
-                <span className="composer__handle-line" />
-                <button type="button" className="composer__toggle" onClick={() => setComposerCollapsed((current) => !current)}
-                  aria-expanded={!composerCollapsed} aria-controls="image-studio-composer-body"
-                  title={composerCollapsed ? "Open prompt composer" : "Collapse prompt composer"}>
-                  {composerCollapsed ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                  <span>{composerCollapsed ? "Open prompt" : "Hide prompt"}</span>
-                </button>
-                <span className="composer__handle-line" />
-              </div>
+            <StudioPromptBar id="image-studio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
+            <div className="composer" data-component="PromptBar" data-has-image-actions={activeImages.length > 0 && Boolean(activeGeneration) ? "true" : "false"}>
               <div className="composer__body" id="image-studio-composer-body">
                   <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
                     {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
@@ -1174,6 +1152,8 @@ export default function ImageStudio() {
                 {analysisPendingId && <p className="hint">Analysis submission is uncertain. <button type="button" className="underline" onClick={checkAnalysisRequest}>Check analysis status</button></p>}
               </div>
             </div>
+            </StudioPromptBar>
+
           </section>
 
           <aside className="card side" data-component="SettingsPanel">
@@ -1190,9 +1170,6 @@ export default function ImageStudio() {
                     : <select className="fld" value={visionModelId} onChange={(event) => setVisionModelId(event.target.value)} disabled={visionLoading || !visionModels.length}>
                         {visionModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
                       </select>}
-                  <p className="hint">{isAnalyze ? "Vision models support image input and text output with published token pricing." : activeWorkspace === "EDIT" ? "Only models and provider routes verified for reference-image input are shown." : "Only verified image-generation models and provider routes are shown."}</p>
-                  {modelsError && !isAnalyze && <p className="hint">{modelsError}</p>}
-                  {selectedModel?.description && <p className="hint">{selectedModel.description}</p>}
                 </section>
                 {!isAnalyze && <section className="sec" data-sec="output-settings">
                   <div className="lab">Output settings <span>Based on model capabilities</span></div>
@@ -1208,9 +1185,9 @@ export default function ImageStudio() {
                     {supported.size?.type === "boolean" && <label className="image-control"><span>Custom size</span><input className="fld" value={settings.size || ""} onChange={(event) => updateSetting("size", event.target.value)} placeholder="e.g. 2048x2048" /></label>}
                   </div>
                 </section>}
-                {!isAnalyze && <details className="adv" open={showAdvanced} onToggle={(event) => setShowAdvanced(event.currentTarget.open)}>
-                  <summary>Advanced settings <ChevronDown size={15} /></summary>
-                  <div className="sec">
+                {!isAnalyze && <section className="sec image-studio__additional-settings" data-sec="additional-settings">
+                  <div className="lab">Additional settings</div>
+                  <div>
                     {seedSupported && <label className="image-control"><span>Seed (optional)</span><input className="fld" type="number" min="0" value={settings.seed || ""} onChange={(event) => updateSetting("seed", event.target.value)} placeholder="Random" /></label>}
                     {compressionRange && ["jpeg", "webp"].includes(String(settings.output_format || "").toLowerCase()) && <label className="image-control"><span>Output compression · {settings.output_compression ?? 90}</span><input type="range" min={compressionRange.min} max={compressionRange.max} value={settings.output_compression ?? 90} onChange={(event) => updateSetting("output_compression", Number(event.target.value))} /> </label>}
                     {supportsGif && gifEnabled && <label className="image-control"><span>Animation frames</span><input className="fld" type="number" min="2" max="64" value={settings.frame_count || 8} onChange={(event) => updateSetting("frame_count", Math.max(2, Math.min(64, Number(event.target.value) || 2)))} /></label>}
@@ -1228,7 +1205,7 @@ export default function ImageStudio() {
                     {allowedPassthrough.length > 0 && providerSlug && <label className="image-control"><span>Provider-specific options · JSON</span><textarea className="fi" value={providerOptionsText} onChange={(event) => setProviderOptionsText(event.target.value)} rows={3} spellCheck={false} /><small className="hint">Allowed keys: {allowedPassthrough.join(", ")}</small></label>}
                     <p className="hint">Controls appear only when the selected provider endpoint advertises support.</p>
                   </div>
-                </details>}
+                </section>}
               </> : <>
                 <div className="lh"><b>Your images</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}
@@ -1265,6 +1242,8 @@ export default function ImageStudio() {
             <div className="note"><Clock3 size={14} />Outputs are kept privately for 24 hours, then deleted.</div>
           </aside>
         </div>
+
+
       </div>
     </div>
   );

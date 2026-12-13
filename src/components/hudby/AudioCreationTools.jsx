@@ -4,6 +4,7 @@ import { AlertCircle, Loader2, Music2, RefreshCw, Sparkles, Upload } from "lucid
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
+import StudioPromptBar from "@/components/hudby/StudioPromptBar";
 
 const invokeAudio = async (body) => {
   const { data, error } = await supabase.functions.invoke("audioStudio", { body });
@@ -120,6 +121,7 @@ export default function AudioCreationTools({ toolId, onGeneration, settingsTarge
   const [modelsLoading, setModelsLoading] = useState(true);
   const [modelsError, setModelsError] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [composerExpanded, setComposerExpanded] = useState(true);
   const [estimate, setEstimate] = useState(null);
   const [estimateLoading, setEstimateLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -276,7 +278,9 @@ export default function AudioCreationTools({ toolId, onGeneration, settingsTarge
   return (
     <>
       {settingsPortal}
+      <StudioPromptBar id="voice-audio-creation-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
       <div className="composer voice-audio__creation-composer" id="cbot">
+        <div className="composer__body" id="voice-audio-creation-composer-body">
         <div className="cbox">
           <textarea className="pr" id="pr" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={3000} disabled={submitting} placeholder={placeholder} aria-label="Describe the audio to generate" />
           <div className="crow">
@@ -288,7 +292,9 @@ export default function AudioCreationTools({ toolId, onGeneration, settingsTarge
             </button>
           </div>
         </div>
+        </div>
       </div>
+      </StudioPromptBar>
     </>
   );
 }

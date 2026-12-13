@@ -1,0 +1,1334 @@
+/* Shared HUDBY media-studio system. Keep layout and controls consistent with Chat. */
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) {
+  --studio-gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  color: rgb(var(--hudby-text-rgb));
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) *,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) *::before,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) *::after { box-sizing: border-box; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio {
+  width: 100%; max-width: 1760px; height: 100%; min-height: 0; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 14px; padding: 18px 20px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .top {
+  display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px;
+  min-height: 42px; padding: 0 2px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .ttl { display:flex; align-items:center; gap:11px; min-width:0; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .tmark {
+  width:34px; height:34px; flex:0 0 34px; display:grid; place-items:center;
+  border:1px solid rgb(var(--hudby-border-rgb)); border-radius:10px;
+  background:rgb(var(--hudby-surface-2-rgb)); color:rgb(var(--hudby-accent-bright-rgb));
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .top .sub {
+  margin-top:2px; color:rgb(var(--hudby-muted-rgb)); font-size:11.5px; line-height:1.4;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .live {
+  display:inline-flex; align-items:center; gap:7px; min-height:28px; padding:0 10px;
+  border:1px solid rgb(var(--hudby-border-rgb)); border-radius:8px;
+  color:rgb(var(--hudby-muted-rgb)); font-size:10.5px; white-space:nowrap;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .body {
+  display:grid; grid-template-columns:minmax(190px,220px) minmax(0,1fr) minmax(270px,300px);
+  align-items:stretch; gap:var(--studio-gap); flex:1 1 auto; min-height:0;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .card {
+  min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden;
+  border:1px solid rgb(var(--hudby-border-rgb) / .82); border-radius:13px;
+  background:rgb(var(--hudby-surface-rgb));
+  box-shadow:0 5px 22px -22px rgb(0 0 0 / .42);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .tools { order:0; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .canvas { order:0; min-height:0; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side { order:0; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .srch {
+  display:flex; align-items:center; gap:8px; min-height:36px; margin:10px 10px 7px; padding:0 10px;
+  border:1px solid rgb(var(--hudby-border-rgb)); border-radius:8px;
+  background:rgb(var(--hudby-bg-rgb) / .55); color:rgb(var(--hudby-muted-rgb));
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .srch input {
+  width:100%; min-width:0; border:0; outline:0; background:transparent; color:rgb(var(--hudby-text-rgb)); font-size:11.5px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .tl {
+  min-height:0; flex:1 1 auto; overflow:auto; padding:3px 8px 10px; scrollbar-width:thin;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .tgh {
+  display:flex; justify-content:space-between; align-items:center; padding:13px 8px 5px;
+  color:rgb(var(--hudby-muted-rgb)); font-size:9px; font-weight:700; letter-spacing:.075em; text-transform:uppercase;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .ti {
+  display:flex; align-items:center; gap:9px; width:100%; min-height:35px; padding:5px 8px;
+  border:1px solid transparent; border-radius:7px; color:rgb(var(--hudby-text-rgb)); font-size:11.5px;
+  transition:background .14s ease,border-color .14s ease,color .14s ease;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .ti .ic {
+  width:22px; height:22px; flex:0 0 22px; display:grid; place-items:center;
+  border-radius:6px; color:rgb(var(--hudby-muted-rgb));
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .ti .n { min-width:0; flex:1; line-height:1.3; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .ti:hover { background:rgb(var(--hudby-surface-2-rgb)); }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .ti.on {
+  border-color:rgb(var(--hudby-accent-rgb) / .22); background:rgb(var(--hudby-accent-rgb) / .09);
+  color:rgb(var(--hudby-text-bright-rgb));
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .ti.on .ic { color:rgb(var(--hudby-accent-bright-rgb)); }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .ti:disabled { opacity:.42; cursor:not-allowed; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .chead {
+  display:flex; align-items:center; gap:10px; min-height:56px; flex:0 0 auto;
+  padding:10px 15px; border-bottom:1px solid rgb(var(--hudby-border-rgb) / .78);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .chead .hic {
+  width:30px; height:30px; flex:0 0 30px; display:grid; place-items:center;
+  border-radius:8px; background:rgb(var(--hudby-surface-2-rgb)); color:rgb(var(--hudby-accent-bright-rgb));
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .chead h2 {
+  color:rgb(var(--hudby-text-bright-rgb)); font-size:13px; font-weight:650; letter-spacing:-.015em;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .chead p { margin-top:2px; color:rgb(var(--hudby-muted-rgb)); font-size:10px; line-height:1.35; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .chead .sp { flex:1; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .chead .need {
+  display:inline-flex; align-items:center; gap:5px; padding:4px 7px; border:1px solid rgb(var(--hudby-border-rgb));
+  border-radius:6px; color:rgb(var(--hudby-muted-rgb)); font-size:9px; white-space:nowrap;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .chead .ab {
+  display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:0 9px;
+  border:1px solid rgb(var(--hudby-border-rgb)); border-radius:7px; background:rgb(var(--hudby-surface-2-rgb));
+  color:rgb(var(--hudby-text-rgb)); font-size:10px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .steps {
+  display:flex; align-items:center; gap:0; min-height:39px; flex:0 0 auto;
+  padding:0 15px; border-bottom:1px solid rgb(var(--hudby-border-rgb) / .55);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stp1 {
+  display:flex; align-items:center; gap:7px; min-width:0; padding:0 14px 0 0; margin-right:14px;
+  color:rgb(var(--hudby-muted-rgb)); font-size:10px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stp1:not(:last-child)::after {
+  content:""; width:22px; height:1px; margin-left:7px; background:rgb(var(--hudby-border-rgb));
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stn {
+  width:18px; height:18px; flex:0 0 18px; display:grid; place-items:center; border:1px solid rgb(var(--hudby-border-rgb));
+  border-radius:50%; font-size:9px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stp1.done .stn,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stp1.cur .stn {
+  border-color:rgb(var(--hudby-accent-rgb) / .5); background:rgb(var(--hudby-accent-rgb) / .1); color:rgb(var(--hudby-accent-bright-rgb));
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stp1 b { font-weight:550; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stage {
+  display:flex; min-height:180px; min-width:0; flex:1 1 auto; flex-direction:column; gap:12px;
+  overflow:auto; padding:14px 16px; background:rgb(var(--hudby-bg-rgb) / .22);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) #intro:empty { display:none; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .exh { margin:0 0 7px; color:rgb(var(--hudby-muted-rgb)); font-size:10px; font-weight:600; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .exl { display:flex; flex-wrap:wrap; gap:6px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .exr {
+  min-height:27px; padding:4px 9px; border:1px solid rgb(var(--hudby-border-rgb)); border-radius:7px;
+  background:rgb(var(--hudby-surface-rgb)); color:rgb(var(--hudby-muted-rgb)); font-size:10px; text-align:left;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .exr:hover { border-color:rgb(var(--hudby-accent-rgb) / .4); color:rgb(var(--hudby-text-rgb)); }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer {
+  position:relative; flex:0 0 auto; margin:0 14px 14px; padding:0; border:1px solid rgb(var(--hudby-border-rgb) / .95);
+  border-radius:15px; background:rgb(var(--hudby-surface-rgb)); box-shadow:0 8px 28px -25px rgb(0 0 0 / .55);
+  overflow:visible; transition:border-color .15s ease,box-shadow .15s ease;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer:focus-within {
+  border-color:rgb(var(--hudby-accent-rgb) / .42); box-shadow:0 0 0 3px rgb(var(--hudby-accent-rgb) / .07);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer__handle-row { display:none !important; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer__body {
+  display:block !important; max-height:none !important; height:auto !important; overflow:visible !important;
+  padding:9px 12px 10px; opacity:1 !important; visibility:visible !important;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer.is-collapsed .composer__body { display:block !important; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .pre {
+  display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin:0 0 7px; padding:0;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .prel {
+  margin-right:3px; color:rgb(var(--hudby-muted-rgb)); font-size:9px; font-weight:600;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .pp {
+  display:inline-flex; align-items:center; gap:4px; min-height:24px; padding:2px 7px;
+  border:1px solid rgb(var(--hudby-border-rgb) / .82); border-radius:6px;
+  color:rgb(var(--hudby-muted-rgb)); font-size:9px; background:transparent;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .pp:hover { color:rgb(var(--hudby-text-rgb)); background:rgb(var(--hudby-surface-2-rgb)); }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .cbox {
+  margin:0; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer textarea.pr {
+  display:block; width:100%; min-height:76px; max-height:220px; resize:vertical; padding:9px 3px 10px;
+  border:0; outline:0; border-radius:0; background:transparent; color:rgb(var(--hudby-text-bright-rgb));
+  font-size:13.5px; line-height:1.6; box-shadow:none;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer textarea.pr::placeholder { color:rgb(var(--hudby-muted-rgb) / .78); }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .crow {
+  display:flex; align-items:center; gap:8px; min-height:43px; margin:0; padding:8px 0 0;
+  border-top:1px solid rgb(var(--hudby-border-rgb) / .62);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .sum { min-width:0; flex:1; display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .sc,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .cnt,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .why { color:rgb(var(--hudby-muted-rgb)); font-size:9.5px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .gen {
+  display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:34px; padding:0 8px 0 13px;
+  border:1px solid rgb(var(--hudby-accent-rgb) / .38); border-radius:8px; background:rgb(var(--hudby-accent-rgb));
+  color:#fff; font-size:11px; font-weight:650; white-space:nowrap; box-shadow:none;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .gen:disabled { opacity:.42; cursor:not-allowed; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .gc2 { display:inline-flex; align-items:center; gap:4px; min-height:23px; padding:0 7px; border-radius:5px; background:rgb(0 0 0 / .16); font-size:10px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .slots { display:flex; flex-wrap:wrap; gap:7px; padding:3px 0 8px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .slot { width:66px; height:66px; border-radius:8px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .cons { margin:5px 0 8px; font-size:10px; line-height:1.45; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .tabs {
+  display:flex; gap:4px; margin:9px 10px 0; padding:3px; border:1px solid rgb(var(--hudby-border-rgb) / .8);
+  border-radius:8px; background:rgb(var(--hudby-bg-rgb) / .5);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .tabs button {
+  flex:1; min-height:29px; border-radius:6px; color:rgb(var(--hudby-muted-rgb)); font-size:10.5px; font-weight:550; text-align:center;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .tabs button.on {
+  background:rgb(var(--hudby-surface-3-rgb)); color:rgb(var(--hudby-text-bright-rgb)); box-shadow:0 1px 2px rgb(0 0 0 / .16);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .sb {
+  min-height:0; flex:1 1 auto; overflow:auto; margin:0; padding:2px 10px 10px; scrollbar-width:thin;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .sec {
+  margin:0; padding:13px 2px; border:0; border-bottom:1px solid rgb(var(--hudby-border-rgb) / .58); border-radius:0; background:transparent; box-shadow:none;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .sec:last-child { border-bottom:0; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .lab {
+  display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:0 0 8px;
+  color:rgb(var(--hudby-text-rgb)); font-size:10.5px; font-weight:620;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .lab span { color:rgb(var(--hudby-muted-rgb)); font-size:9px; font-weight:450; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .fld,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .fi,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side select,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side input:not([type="checkbox"]):not([type="range"]) {
+  width:100%; min-width:0; min-height:35px; padding:7px 9px; border:1px solid rgb(var(--hudby-border-rgb));
+  border-radius:7px; background:rgb(var(--hudby-bg-rgb) / .52); color:rgb(var(--hudby-text-rgb)); font-size:11px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side :where(input,select,textarea,button):focus-visible {
+  outline:2px solid rgb(var(--hudby-accent-bright-rgb) / .8); outline-offset:2px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .seg {
+  display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:3px; padding:3px;
+  border:1px solid rgb(var(--hudby-border-rgb)); border-radius:8px; background:rgb(var(--hudby-bg-rgb) / .5);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .seg button {
+  min-height:28px; border-radius:5px; color:rgb(var(--hudby-muted-rgb)); font-size:10px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .seg button.on {
+  background:rgb(var(--hudby-surface-3-rgb)); color:rgb(var(--hudby-text-bright-rgb));
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .costbox {
+  display:flex; flex-direction:column; gap:4px; margin:0 10px 8px; padding:10px;
+  border:1px solid rgb(var(--hudby-border-rgb) / .7); border-radius:8px; background:rgb(var(--hudby-bg-rgb) / .38);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .costbox small { color:rgb(var(--hudby-muted-rgb)); font-size:9px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .costbox b { display:flex; align-items:center; gap:6px; color:rgb(var(--hudby-text-bright-rgb)); font-size:11px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .costbox span,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .note {
+  color:rgb(var(--hudby-muted-rgb)); font-size:9px; line-height:1.45;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .note {
+  display:flex; align-items:flex-start; gap:7px; margin:0; padding:8px 12px 11px; border:0;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .note svg { width:13px; height:13px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .hudby-studio-model-picker { margin-top:0; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side .hudby-studio-model-picker button { min-height:38px; width:100%; border-radius:7px; font-size:11px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side details.adv { border-top:1px solid rgb(var(--hudby-border-rgb) / .55); }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side details.adv > summary { padding:11px 2px; font-size:10.5px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) :where(button,a,input,select,textarea):focus-visible { outline-color:rgb(var(--hudby-accent-bright-rgb) / .82); outline-offset:2px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stage .gcard,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stage .image-studio__result-wrap,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stage .image-studio__analysis-result { width:100%; max-width:none; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .image-studio__main-image { width:100%; min-height:260px; border-radius:9px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .image-studio__result-wrap { padding:0; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .image-studio__main-image img { max-width:100%; max-height:68vh; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .video-output { width:100%; max-height:68vh; border-radius:9px; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .gcard { width:100%; }
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .voice-audio__player { width:100%; max-width:100%; }
+@media (max-width: 1180px) {
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .body { grid-template-columns:190px minmax(0,1fr) 270px; gap:10px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio { padding:14px; gap:10px; }
+}
+@media (max-width: 920px) {
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio { height:auto; min-height:100%; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .body { grid-template-columns:minmax(0,1fr) minmax(245px,34%); grid-template-rows:auto minmax(520px,auto); }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .tools { grid-column:1/-1; max-height:190px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .tools .tl { display:flex; flex-wrap:wrap; align-content:flex-start; gap:3px 8px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .tools .tl > section { min-width:150px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .canvas { grid-column:1; grid-row:2; min-height:520px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side { grid-column:2; grid-row:2; }
+}
+@media (max-width: 680px) {
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio { padding:10px 8px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .top { align-items:flex-start; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .live { display:none; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .body { display:flex; flex-direction:column; gap:9px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .tools { max-height:190px; min-height:0; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .tools .tl { display:flex; flex-wrap:wrap; gap:3px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .tools .tl > section { min-width:0; flex:1 1 145px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .canvas { min-height:560px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .side { min-height:260px; max-height:62vh; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .chead { padding:9px 10px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .chead p { display:none; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .steps { padding:0 10px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stp1 { margin-right:5px; padding-right:5px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stp1:not(:last-child)::after { width:10px; margin-left:2px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .stage { padding:11px 10px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer { margin:0 8px 8px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer__body { padding:8px 9px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer textarea.pr { min-height:88px; font-size:13px; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .crow { flex-wrap:wrap; }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .composer .sum { flex-basis:100%; order:3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) *,
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) *::before,
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; }
+}
+
+/* One studio prompt bar, following the homepage Chat composer proportions and surface. */
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-wrap {
+  width: 100%;
+  max-width: 48rem;
+  min-width: 0;
+  flex: 0 0 auto;
+  margin: 0 auto;
+  padding: 0 10px 12px;
+  position: relative;
+  z-index: 12;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-toggle-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 26px;
+  margin: 0 0 5px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 25px;
+  padding: 0 10px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82);
+  border-radius: 999px;
+  background: rgb(var(--hudby-surface-2-rgb) / .88);
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+  font-weight: 550;
+  line-height: 1;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-toggle:hover {
+  border-color: rgb(var(--hudby-accent-rgb) / .42);
+  background: rgb(var(--hudby-surface-3-rgb));
+  color: rgb(var(--hudby-text-bright-rgb));
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-toggle svg {
+  transition: transform 160ms ease;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-toggle svg.is-open {
+  transform: rotate(180deg);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content[hidden] {
+  display: none !important;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content > .composer {
+  position: relative !important;
+  inset: auto !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  flex: 0 0 auto;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer__body {
+  display: flex !important;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0;
+  max-height: none !important;
+  height: auto !important;
+  overflow: visible !important;
+  padding: 0 !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .92) !important;
+  border-radius: 16px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 10px 30px -26px rgb(0 0 0 / .42), inset 0 1px 0 rgb(255 255 255 / .025) !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer__body:focus-within {
+  border-color: rgb(var(--hudby-accent-rgb) / .42) !important;
+  box-shadow: 0 0 0 3px rgb(var(--hudby-accent-rgb) / .075), 0 12px 32px -26px rgb(0 0 0 / .4) !important;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .cbox {
+  min-width: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer textarea.pr {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 88px !important;
+  max-height: 220px;
+  resize: vertical;
+  padding: 15px 18px 11px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: 0;
+  background: transparent !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+  caret-color: rgb(var(--hudby-accent-bright-rgb));
+  font-size: 13.5px !important;
+  line-height: 1.65 !important;
+  box-shadow: none !important;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer textarea.pr::placeholder {
+  color: rgb(var(--hudby-muted-rgb) / .82) !important;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 16px 12px !important;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .crow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 50px;
+  margin: 0;
+  padding: 8px 11px 9px 15px !important;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .62) !important;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .sum {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .sc,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .cnt,
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .why {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .gen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 9px 0 13px;
+  border: 1px solid rgb(var(--hudby-accent-rgb) / .34);
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(177,151,252,.98) 0%, rgba(139,92,246,.92) 48%, rgba(109,40,217,.88) 100%);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 650;
+  box-shadow: 0 5px 16px -5px rgba(124,58,237,.34), inset 0 1px 0 rgba(255,255,255,.22);
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .gen:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .pre {
+  order: 3;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 9px 14px 11px !important;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .45);
+  scrollbar-width: none;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .pre::-webkit-scrollbar {
+  display: none;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .prel {
+  display: none;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .pp {
+  min-height: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  padding: 0 9px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82);
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .pp:hover {
+  border-color: rgb(var(--hudby-accent-rgb) / .42);
+  background: rgb(var(--hudby-surface-2-rgb));
+  color: rgb(var(--hudby-text-bright-rgb));
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .cons {
+  margin: 0 16px 10px;
+  font-size: 10px;
+  line-height: 1.45;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .gc2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / .16);
+  font-size: 10px;
+}
+:is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer .cnt {
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-wrap {
+    position: sticky;
+    bottom: 0;
+    z-index: 18;
+    max-width: none;
+    padding: 0 8px 10px;
+    background: linear-gradient(180deg, transparent, rgb(var(--hudby-bg-rgb) / .94) 18%);
+  }
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-content .composer textarea.pr {
+    min-height: 76px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-toggle,
+  :is(.image-studio--reference,.video-studio--reference,.voice-audio-scope) .studio-prompt-toggle svg {
+    transition: none;
+  }
+}
+
+/* Canonical three-column geometry and typography shared by all studio pages.
+   Keep this last so page-specific legacy rules cannot make the rails drift. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+  display: grid !important;
+  grid-template-columns: 220px minmax(0, 1fr) 320px !important;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 14px !important;
+  min-width: 0;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+  width: auto !important;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  box-sizing: border-box;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools {
+  grid-column: 1;
+  grid-row: 1;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas {
+  grid-column: 2;
+  grid-row: 1;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+/* Left workflow rail: one type scale, row height and inset on every studio. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch {
+  min-height: 38px;
+  margin: 10px 10px 8px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch input {
+  font-size: 11px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .tgh {
+  min-height: 29px;
+  padding: 7px 10px 5px;
+  font-size: 9px;
+  line-height: 1.35;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti {
+  min-height: 35px;
+  padding: 5px 9px;
+  gap: 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti .n {
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 500;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti .ic {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+}
+
+/* Right settings rail: identical labels, controls, tabs and section rhythm. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .tabs {
+  margin: 10px 12px 8px;
+  padding: 3px;
+  gap: 4px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .tabs button {
+  min-height: 36px;
+  height: 36px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 550;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sb {
+  margin: 0;
+  padding: 0;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec {
+  margin: 0;
+  padding: 14px 17px;
+  border-radius: 0;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .lab {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 620;
+  line-height: 1.4;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .lab span {
+  font-size: 9px;
+  font-weight: 450;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side :is(.fi, .fld, select, input:not([type="checkbox"]):not([type="range"]), textarea) {
+  min-height: 37px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .hint,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side small {
+  font-size: 10px;
+  line-height: 1.4;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .seg {
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .seg button {
+  min-height: 28px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .hudby-studio-model-picker button {
+  min-height: 38px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+@media (min-width: 1600px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    grid-template-columns: 225px minmax(0, 1fr) 360px !important;
+    gap: 16px !important;
+  }
+}
+@media (max-width: 1180px) and (min-width: 921px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    grid-template-columns: 190px minmax(0, 1fr) 270px !important;
+    gap: 10px !important;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec {
+    padding: 13px 15px;
+  }
+}
+@media (max-width: 920px) and (min-width: 681px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    grid-template-columns: minmax(0, 1fr) minmax(245px, 34%) !important;
+    grid-template-rows: auto minmax(520px, auto);
+    gap: 10px !important;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+@media (max-width: 680px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    display: flex !important;
+    flex-direction: column;
+    gap: 9px !important;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > :is(.tools, .canvas, .side) {
+    width: 100% !important;
+    max-width: none;
+  }
+}
+
+/* Canonical left tool rail: identical shell, typography, rows and icon tiles
+   across Image, Video, and Voice & Audio. Keep this last to neutralize legacy
+   page-specific rail styling without touching workflow behavior. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82) !important;
+  border-radius: 13px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 5px 22px -22px rgb(0 0 0 / .42) !important;
+  overflow: hidden !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  margin: 10px 10px 7px !important;
+  padding: 0 10px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb) / .55) !important;
+  font-size: 11px !important;
+  line-height: 1.3 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch > svg {
+  width: 15px !important;
+  height: 15px !important;
+  flex: 0 0 15px !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch input {
+  min-width: 0 !important;
+  height: auto !important;
+  padding: 0 !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 450 !important;
+  line-height: 1.35 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .tl {
+  display: block !important;
+  min-height: 0 !important;
+  padding: 3px 8px 10px !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .tl > section,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .tl > div {
+  min-width: 0 !important;
+  width: 100% !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .tgh {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  min-height: 29px !important;
+  margin: 0 !important;
+  padding: 7px 8px 5px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 9px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  letter-spacing: .075em !important;
+  text-align: left !important;
+  text-transform: uppercase !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti {
+  display: flex !important;
+  align-items: center !important;
+  gap: 9px !important;
+  width: 100% !important;
+  min-height: 35px !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 5px 8px !important;
+  border: 1px solid transparent !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  letter-spacing: normal !important;
+  text-align: left !important;
+  white-space: normal !important;
+  transition: background .14s ease, border-color .14s ease, color .14s ease !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti .n {
+  display: block !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  color: inherit !important;
+  font-family: inherit !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  letter-spacing: normal !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti .ic {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 22px !important;
+  width: 22px !important;
+  min-width: 22px !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .62) !important;
+  border-radius: 6px !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .72) !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  box-shadow: none !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti .ic > svg {
+  display: block !important;
+  width: 15px !important;
+  height: 15px !important;
+  flex: 0 0 15px !important;
+  stroke-width: 1.8 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti:hover:not(:disabled) {
+  border-color: rgb(var(--hudby-border-rgb) / .7) !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .78) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti.on {
+  border-color: rgb(var(--hudby-accent-rgb) / .28) !important;
+  background: rgb(var(--hudby-accent-rgb) / .09) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti.on .ic {
+  border-color: rgb(var(--hudby-accent-rgb) / .28) !important;
+  background: rgb(var(--hudby-accent-rgb) / .13) !important;
+  color: rgb(var(--hudby-accent-bright-rgb)) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti:disabled {
+  opacity: .42 !important;
+  cursor: not-allowed !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .ti em {
+  flex: 0 0 auto;
+  font-family: inherit !important;
+  font-size: 9px !important;
+  font-weight: 550 !important;
+  line-height: 1.2 !important;
+}
+
+/* Canonical center workspace + settings rail. These rules normalize the
+   shared UI chrome while leaving each studio's workflow-specific content,
+   controls and generation/result components intact. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82) !important;
+  border-radius: 13px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 5px 22px -22px rgb(0 0 0 / .42) !important;
+}
+
+/* Middle column: same header, icon tile, workflow strip and stage frame. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  min-height: 58px !important;
+  height: 58px !important;
+  flex: 0 0 58px !important;
+  padding: 10px 15px !important;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .72) !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .hic {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 30px !important;
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 30px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .68) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-accent-bright-rgb)) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .hic > svg {
+  width: 17px !important;
+  height: 17px !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead > div {
+  min-width: 0 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead h2 {
+  margin: 0 !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  line-height: 1.3 !important;
+  letter-spacing: -.015em !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead p {
+  display: block !important;
+  margin: 2px 0 0 !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 400 !important;
+  line-height: 1.35 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .need {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  min-height: 24px !important;
+  padding: 3px 7px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 6px !important;
+  background: rgb(var(--hudby-bg-rgb) / .35) !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 9px !important;
+  line-height: 1.2 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .ab {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  min-height: 30px !important;
+  padding: 0 9px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 550 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .steps {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0 !important;
+  min-height: 39px !important;
+  height: 39px !important;
+  flex: 0 0 39px !important;
+  padding: 0 15px !important;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .55) !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  overflow-x: auto !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .steps .stp1 {
+  display: flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  min-width: max-content !important;
+  min-height: 30px !important;
+  margin: 0 14px 0 0 !important;
+  padding: 0 14px 0 0 !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  line-height: 1.3 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .steps .stn {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 18px !important;
+  width: 18px !important;
+  height: 18px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 50% !important;
+  font-size: 9px !important;
+  line-height: 1 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .steps .stp1 b {
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 550 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage {
+  min-width: 0 !important;
+  min-height: 180px !important;
+  padding: 16px !important;
+  gap: 14px !important;
+  background: rgb(var(--hudby-bg-rgb) / .22) !important;
+}
+
+/* Right column: consistent tabs, scroll region, section rhythm and form scale. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side > .tabs {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  align-items: stretch !important;
+  gap: 4px !important;
+  min-height: 38px !important;
+  margin: 10px 11px 7px !important;
+  padding: 3px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb) / .48) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side > .tabs button {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  min-height: 30px !important;
+  height: 30px !important;
+  padding: 0 8px !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 550 !important;
+  line-height: 1.2 !important;
+  text-align: center !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side > .tabs button.on {
+  border-color: rgb(var(--hudby-border-rgb) / .68) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .12) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side > .sb {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 10px 10px !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 13px 2px !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .52) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .lab {
+  display: flex !important;
+  align-items: baseline !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  width: 100% !important;
+  margin: 0 0 8px !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 620 !important;
+  line-height: 1.4 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .lab > span {
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 9px !important;
+  font-weight: 450 !important;
+  line-height: 1.35 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side :is(.fi, .fld, select, input:not([type="checkbox"]):not([type="range"]), textarea) {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 37px !important;
+  padding: 7px 9px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb) / .52) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 450 !important;
+  line-height: 1.35 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side textarea.fi {
+  min-height: 76px !important;
+  resize: vertical;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side :is(.hint, small) {
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .seg {
+  display: grid !important;
+  grid-auto-flow: column !important;
+  grid-auto-columns: minmax(0, 1fr) !important;
+  gap: 3px !important;
+  padding: 3px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb)) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb) / .5) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .seg button {
+  min-width: 0 !important;
+  min-height: 29px !important;
+  padding: 0 6px !important;
+  border: 1px solid transparent !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 550 !important;
+  line-height: 1.2 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .seg button.on {
+  border-color: rgb(var(--hudby-border-rgb) / .55) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .hudby-studio-model-picker {
+  width: 100% !important;
+  margin: 0 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .hudby-studio-model-picker button {
+  width: 100% !important;
+  min-height: 38px !important;
+  border-radius: 8px !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .costbox {
+  flex: 0 0 auto !important;
+  margin: 0 10px 8px !important;
+  padding: 10px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .7) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb) / .38) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .note {
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  padding: 8px 12px 11px !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-family: inherit !important;
+  font-size: 9px !important;
+  line-height: 1.45 !important;
+}
+
+/* Desktop studio shell: flat, edge-to-edge side rails with a transparent workspace.
+   Keep one authoritative grid so page switches cannot change the settings rail width. */
+@media (min-width: 901px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) > .studio {
+    width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) > .studio > .top {
+    display: none !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    display: grid !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    grid-template-columns: 232px minmax(0, 1fr) 344px !important;
+    gap: 0 !important;
+    align-items: stretch !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools,
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: rgb(var(--hudby-surface-rgb)) !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .tools {
+    border-right: 1px solid rgb(var(--hudby-border-rgb) / .78) !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side {
+    border-left: 1px solid rgb(var(--hudby-border-rgb) / .78) !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage {
+    background: transparent !important;
+  }
+
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .side > .sb {
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1200px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body {
+    grid-template-columns: 200px minmax(0, 1fr) 280px !important;
+  }
+}
+
+
+
+/* Focused empty-state treatment for the three studio centre stages. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage {
+  position: relative !important;
+  min-height: 0 !important;
+  padding: 12px !important;
+  gap: 0 !important;
+  background: rgb(var(--hudby-bg-rgb) / .12) !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage:has(> #intro.studio-empty-state) {
+  overflow: hidden !important;
+  overflow-y: hidden !important;
+  scrollbar-gutter: auto !important;
+  padding: 0 !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #intro.studio-empty-state {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  min-height: clamp(280px, 42vh, 520px);
+  width: 100%;
+  margin: 0;
+  padding: clamp(22px, 4vw, 44px);
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background:
+    radial-gradient(ellipse at 50% 48%, rgb(53 0 104 / .16), transparent 68%),
+    linear-gradient(145deg, rgb(12 8 21 / .88), rgb(8 7 14 / .94));
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio-gradient-ascii {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: .92;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio-gradient-ascii canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio-empty-state__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: min(100%, 440px);
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 25px 28px;
+  border: 1px solid rgb(192 132 252 / .16);
+  border-radius: 13px;
+  background: rgb(10 8 17 / .72);
+  box-shadow: 0 18px 60px rgb(0 0 0 / .24), inset 0 1px 0 rgb(255 255 255 / .035);
+  text-align: center;
+  backdrop-filter: blur(12px);
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio-empty-state__eyebrow {
+  color: #c4a0eb;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: .16em;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio-empty-state__content h3 {
+  margin: 0;
+  color: #faf7ff;
+  font-size: clamp(18px, 2vw, 23px);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio-empty-state__content p {
+  max-width: 360px;
+  margin: 0;
+  color: rgb(226 216 240 / .76);
+  font-size: 11px;
+  line-height: 1.7;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio-empty-state__content .drop {
+  width: 100%;
+  margin-top: 5px;
+}
+@media (max-width: 700px) {
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #intro.studio-empty-state {
+    min-height: 300px;
+    padding: 16px;
+  }
+  :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio-empty-state__content {
+    padding: 21px 18px;
+  }
+}
+
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #feed:empty {
+  display: none !important;
+}
