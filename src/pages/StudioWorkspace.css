@@ -1824,3 +1824,34 @@
   .studio-expired-meta { gap: 0 12px; }
   .studio-expired-footer { align-items: flex-start; }
 }
+
+
+/* Final scroll sizing: keep the prompt dock in-flow while allowing the centre stage
+   to give up space and scroll instead of clipping either end of the workspace. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas {
+  display: flex !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  flex-direction: column !important;
+  overflow: visible !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px;
+  scrollbar-gutter: stable;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage:has(> #intro.studio-empty-state) {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 18px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage > #intro.studio-empty-state {
+  flex: 0 0 auto !important;
+  min-height: clamp(240px, 36vh, 440px);
+  scroll-margin-block: 18px;
+}
