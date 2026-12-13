@@ -101,6 +101,14 @@ export default function DotGrid({
       }
     };
 
+    const scheduleDraw = () => {
+      if (frame || settingsRef.current.paused) return;
+      frame = window.requestAnimationFrame((now) => {
+        frame = 0;
+        draw(now);
+      });
+    };
+
     const animateIntro = (now) => {
       frame = 0;
       if (introStart === null) introStart = now;
@@ -134,11 +142,11 @@ export default function DotGrid({
       pointer.y = event.clientY - rect.top;
       pointer.inside = pointer.x >= 0 && pointer.y >= 0 &&
         pointer.x <= rect.width && pointer.y <= rect.height;
-      if (settingsRef.current.mouseInteraction && !settingsRef.current.paused) draw(performance.now());
+      if (settingsRef.current.mouseInteraction) scheduleDraw();
     };
     const onBlur = () => {
       pointer.inside = false;
-      draw(performance.now());
+      scheduleDraw();
     };
 
     const observer = new ResizeObserver(resize);
