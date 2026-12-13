@@ -804,8 +804,8 @@ export default function Video() {
                     {activeGeneration.mode === "analysis"
                       ? <div className="tx"><div className="result-heading"><FileText size={15} />Video analysis</div><p>{analysisResult || activeGeneration.settings?.analysis_result || activeGeneration.error_message || "Analysis result is not available."}</p></div>
                       : previewUrl
-                        ? <video src={previewUrl} controls playsInline className="tile video-output" />
-                        : <div className="tile video-output video-output--empty">
+                        ? <video src={previewUrl} controls playsInline className="video-output" />
+                        : <div className="video-output video-output--empty">
                             {previewLoading || busy
                               ? <div><Loader2 size={28} className="animate-spin" /><b>{previewLoading ? "Loading your video" : "Your video is being created"}</b><span>This can take a few minutes. You can safely leave this page.</span></div>
                               : activeOutputExpired || activeGeneration.status === "expired"
