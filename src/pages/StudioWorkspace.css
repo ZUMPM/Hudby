@@ -1244,6 +1244,7 @@
 }
 :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage:has(> #intro.studio-empty-state) {
   overflow: hidden !important;
+  padding: 0 !important;
 }
 :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #intro.studio-empty-state {
   position: relative;
@@ -1252,8 +1253,8 @@
   flex: 1 1 auto;
   place-items: center;
   min-height: clamp(280px, 42vh, 520px);
-  width: calc(100% + 24px);
-  margin: -12px;
+  width: 100%;
+  margin: 0;
   padding: clamp(22px, 4vw, 44px);
   overflow: visible;
   border: 0;
