@@ -991,7 +991,7 @@ export default function Video() {
           </aside>
         </div>
       </div>
-      <ExpiredOutputDialog generation={expiredOutput} mediaType="video" onClose={() => setExpiredOutput(null)} />
+      <ExpiredOutputDialog generation={expiredOutput} mediaType="video" modelName={videoResultModelRecord?.name} providerName={videoResultProvider} onClose={() => setExpiredOutput(null)} />
     </div>
   );
 }
