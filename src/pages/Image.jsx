@@ -863,7 +863,6 @@ export default function ImageStudio() {
       references.length >= minReferences && references.length <= maxReferences &&
       (!selectedToolConfig?.requiresReference || references.length > 0) &&
       (!markupReference || (supportsMarkup && references.length > 0)) && !pendingRequestId));
-  const firstStepDone = isAnalyze || selectedToolConfig?.requiresReference ? references.length > 0 : Boolean(prompt.trim());
   const promptExamples = isAnalyze
     ? ["Describe the scene", "Extract visible text", "Review composition", "Identify key details"]
     : activeWorkspace === "EDIT"
