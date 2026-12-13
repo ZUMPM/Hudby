@@ -84,10 +84,7 @@ export default function GradientASCIIBackground({ className = "" }) {
 
     const animate = (now) => {
       if (disposed) return;
-      if (document.hidden) {
-        frame = requestAnimationFrame(animate);
-        return;
-      }
+      if (document.hidden) { frame = 0; return; }
       if (!reducedMotion && now - lastFrame >= 42) {
         lastFrame = now;
         draw(now / 1000);
@@ -95,8 +92,12 @@ export default function GradientASCIIBackground({ className = "" }) {
       frame = requestAnimationFrame(animate);
     };
 
+    const onVisibilityChange = () => {
+      if (!document.hidden && !reducedMotion && !frame) frame = requestAnimationFrame(animate);
+    };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     resize();
     if (!reducedMotion) frame = requestAnimationFrame(animate);
 
@@ -104,6 +105,7 @@ export default function GradientASCIIBackground({ className = "" }) {
       disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
