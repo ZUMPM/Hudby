@@ -1132,6 +1132,7 @@ export default function VoiceAudio() {
           </nav>
 
           <section className="card canvas" data-component="Canvas">
+            {!activeGeneration && !transcriptResult && !understandingResult && <GradientASCIIBackground />}
             <div className="chead" id="ch"><span className="hic"><ActiveToolIcon size={18}/></span><div className="studio-canvas-title">
                 <h2>{activeTool.label}</h2>
                 {activeGeneration && isAudioOutput ? <div className="studio-result-meta">
@@ -1153,8 +1154,6 @@ export default function VoiceAudio() {
               {(activeGeneration || transcriptResult || understandingResult) && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
               <div id="intro" className={!activeGeneration && !transcriptResult && !understandingResult ? "studio-empty-state" : ""}>
                 {!activeGeneration && !transcriptResult && !understandingResult && <>
-                  <GradientASCIIBackground />
-                  
                   <div className="studio-empty-state__content">
                     <span className="studio-empty-state__eyebrow">VOICE &amp; AUDIO STUDIO</span>
                     <h3>{categoryId === "voice" ? "Give your words a voice" : categoryId === "processing" ? "Make more of your audio" : "Understand what you hear"}</h3>
