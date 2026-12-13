@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { providerLogo } from "@/components/hudby/ChatComposer";
 import { supabase } from "@/lib/supabaseClient";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
+import ExpiredOutputDialog from "@/components/hudby/ExpiredOutputDialog";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import { extractAudioFromVideo } from "@/lib/videoAudioExtraction";
 import StudioPromptBar from "@/components/hudby/StudioPromptBar";
@@ -108,6 +109,7 @@ export default function Video() {
   const videoFileRef = useRef(null);
   const [generations, setGenerations] = useState([]);
   const [activeId, setActiveId] = useState(null);
+  const [expiredOutput, setExpiredOutput] = useState(null);
   const [prompt, setPrompt] = useState("");
   const [composerExpanded, setComposerExpanded] = useState(true);
   const [mode, setMode] = useState("text");
@@ -976,7 +978,7 @@ export default function Video() {
                 <div className="lh"><b>Your videos</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}
                 {!loading && generations.length === 0 && <div className="empty2"><b>Nothing here yet</b>Everything you create appears here for 24 hours.</div>}
-                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setActiveId(item.id); setPreviewUrl(""); setAnalysisResult(""); setPrompt(item.prompt || ""); setComposerExpanded(false); }} title={item.prompt || item.model}>
+                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setActiveId(item.id); setPreviewUrl(""); setAnalysisResult(""); setPrompt(item.prompt || ""); setComposerExpanded(false); if (item.status === "expired" || isVideoOutputExpired(item)) setExpiredOutput(item); }} title={item.prompt || item.model}>
                   <span className="history-tile__icon"><Film size={18} /></span><b>{item.prompt || VIDEO_STUDIO_TOOL_MAP[item.settings?.tool]?.label || "Untitled video"}</b><small>{item.model}</small><em>{statusLabels[item.status] || item.status}</em>
                 </button>)}</div>
               </>}
@@ -989,6 +991,7 @@ export default function Video() {
           </aside>
         </div>
       </div>
+      <ExpiredOutputDialog generation={expiredOutput} mediaType="video" onClose={() => setExpiredOutput(null)} />
     </div>
   );
 }
