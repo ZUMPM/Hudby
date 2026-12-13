@@ -1233,7 +1233,7 @@ export default function ImageStudio() {
 
 
       </div>
-      <ExpiredOutputDialog generation={expiredOutput} mediaType="image" onClose={() => setExpiredOutput(null)} />
+      <ExpiredOutputDialog generation={expiredOutput} mediaType="image" modelName={models.find((item) => item.id === (expiredOutput?.actual_model || expiredOutput?.model))?.name} providerName={activeModelProvider} onClose={() => setExpiredOutput(null)} />
     </div>
   );
 }
