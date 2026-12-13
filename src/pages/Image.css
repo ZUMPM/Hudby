@@ -5447,96 +5447,120 @@ prompt
 }
 
 
-/* Image Studio generated result: mirror Video Studio's unframed media layout.
-   Use the same higher-specificity canvas selectors as the existing workspace
-   rules so the old framed image surface and mobile sizing cannot win later. */
+/* Generated Image Studio workspace: layer DotGrid across the stage and render
+   the image/output controls directly above it, like Video Studio's gcard/gmed/gb. */
 .image-studio--reference .canvas .stage {
-  padding: 18px clamp(16px, 2.5vw, 34px);
+  position: relative !important;
+  isolation: isolate;
+  background: transparent !important;
+}
+.image-studio--reference .canvas .stage > .studio-dot-grid {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  pointer-events: none !important;
+}
+.image-studio--reference .canvas .stage > #intro,
+.image-studio--reference .canvas .stage > #feed {
+  position: relative !important;
+  z-index: 1 !important;
 }
 .image-studio--reference .canvas .image-studio__result-feed {
-  width: 100%;
-  min-width: 0;
-  flex: 1 1 auto;
-  justify-content: center;
-  background: transparent;
+  display: flex !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  background: transparent !important;
 }
 .image-studio--reference .canvas .image-studio__result-wrap {
-  display: flex;
-  width: 100%;
-  max-width: none;
-  min-width: 0;
-  flex: 0 0 auto;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-  margin: auto 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  display: flex !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  flex: 0 0 auto !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 0 !important;
+  margin: auto 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 .image-studio--reference .canvas .image-studio__main-image {
-  display: grid;
-  width: 100%;
-  min-width: 0;
-  min-height: 0;
-  max-height: none;
-  place-items: center;
-  overflow: visible;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  display: grid !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  place-items: center !important;
+  overflow: visible !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 .image-studio--reference .canvas .image-studio__main-image img {
-  display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: min(68vh, 820px);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  object-fit: contain;
-  filter: none;
-  box-shadow: none;
+  display: block !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: 100% !important;
+  max-height: min(68vh, 820px) !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  object-fit: contain !important;
+  filter: none !important;
+  box-shadow: none !important;
 }
 .image-studio--reference .canvas .image-studio__thumbnails {
-  width: 100%;
-  justify-content: center;
-  padding: 12px 0 2px;
+  position: relative !important;
+  z-index: 1 !important;
+  width: 100% !important;
+  justify-content: center !important;
+  padding: 12px 0 2px !important;
 }
 .image-studio--reference .canvas .image-studio__result-meta {
-  display: flex;
-  width: 100%;
-  max-width: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 9px;
-  margin: 12px 0 0;
-  padding: 12px 2px 6px;
-  border: 0;
-  border-top: 1px solid rgb(var(--hudby-border-rgb) / .55);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  position: relative !important;
+  z-index: 1 !important;
+  display: flex !important;
+  width: 100% !important;
+  max-width: none !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 9px !important;
+  margin: 12px 0 0 !important;
+  padding: 12px 2px 6px !important;
+  border: 0 !important;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .55) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 @media (max-width: 900px) {
   .image-studio--reference .canvas .stage {
-    padding: 14px 12px 16px;
+    position: relative !important;
+    padding: 14px 12px 16px !important;
   }
   .image-studio--reference .canvas .image-studio__main-image {
-    min-height: 0;
-    max-height: none;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
+    min-height: 0 !important;
+    max-height: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
   }
   .image-studio--reference .canvas .image-studio__main-image img {
-    max-height: min(68vh, 820px);
+    max-height: min(68vh, 820px) !important;
   }
 }
