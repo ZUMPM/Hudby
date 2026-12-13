@@ -1689,18 +1689,20 @@
 }
 
 
-/* Shared, centred recovery dialog for temporary studio outputs. */
-.studio-expired-overlay {
-  position: fixed;
-  z-index: 1200;
-  inset: 0;
+/* Inline recovery card rendered inside each studio output stage. */
+.studio-expired-panel-wrap {
+  position: relative;
+  z-index: 2;
   display: grid;
+  width: 100%;
+  min-height: min(58vh, 560px);
   place-items: center;
-  padding: 22px;
-  background: rgb(4 3 9 / .72);
-  backdrop-filter: blur(9px);
-  -webkit-backdrop-filter: blur(9px);
+  padding: clamp(16px, 3vw, 34px);
+  pointer-events: none;
 }
+.studio-expired-panel-wrap .studio-expired-dialog { pointer-events: auto; }
+.studio-expired-panel-wrap + #feed { display: none; }
+.stage:has(.studio-expired-panel-wrap) > #intro { display: none; }
 .studio-expired-dialog {
   position: relative;
   width: min(100%, 510px);
@@ -1839,7 +1841,7 @@
   font-weight: 650;
 }
 @media (max-width: 520px) {
-  .studio-expired-overlay { padding: 12px; }
+  .studio-expired-panel-wrap { min-height: 420px; padding: 12px; }
   .studio-expired-dialog { padding: 22px 18px 18px; border-radius: 13px; }
   .studio-expired-dialog h2 { font-size: 19px; }
   .studio-expired-meta { gap: 0 12px; }
