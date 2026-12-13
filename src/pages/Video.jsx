@@ -767,7 +767,7 @@ export default function Video() {
                 {activeGeneration ? <div className="studio-result-meta">
                   <span className="studio-result-meta__model" title={activeGeneration.model || selectedModel?.name || "Video model"}>{activeGeneration.model || selectedModel?.name || "Video model"}</span>
                   <span aria-hidden="true">·</span>
-                  <time dateTime={activeGeneration.created_at || undefined}>{activeGeneration.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Time unavailable"}</time>
+                  <time dateTime={activeGeneration.created_at || undefined}>{activeGeneration.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "Time unavailable"}</time>
                 </div> : <p>{activeTool.description}</p>}
               </div>
               <span className="sp" />
