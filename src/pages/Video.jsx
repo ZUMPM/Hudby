@@ -706,6 +706,9 @@ export default function Video() {
     estimatedCost !== null;
 
   const completed = Boolean(activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status));
+  useEffect(() => {
+    if (completed && activeGeneration?.mode !== "analysis") setComposerExpanded(false);
+  }, [activeGeneration?.id, activeGeneration?.status, activeGeneration?.mode]);
   const mediaReady = activeTool.requiresVideoUpload ? Boolean(videoUpload && !videoUploading) : activeTool.requiresImages ? images.length > 0 : activeTool.requiresParent ? Boolean(parentGenerationId) : true;
   const promptExamples = activeTool.analysis
     ? ["Summarize the key events", "What happens at the start?", "List the objects and people", "Describe the camera work"]
