@@ -1242,7 +1242,7 @@
   gap: 0 !important;
   background: rgb(var(--hudby-bg-rgb) / .12) !important;
 }
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #intro.studio-empty-state {
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage:has(> #intro.studio-empty-state) {\n  overflow: hidden !important;\n}\n:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #intro.studio-empty-state {
   position: relative;
   isolation: isolate;
   display: grid;
