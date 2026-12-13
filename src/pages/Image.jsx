@@ -966,6 +966,13 @@ export default function ImageStudio() {
               <span className="sp" />
               {selectedToolConfig?.requiresReference && <span className="need"><ImagePlus size={13} />Needs image</span>}
               {activeGeneration && <span className="need">{activeImageExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
+              {activeImages.length > 0 && activeGeneration && <>
+                {activeImage?.expires_at && <TemporaryOutputNotice compact expiresAt={activeImage.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} isProviderHosted={activeImage.hosted_by !== "supabase"} onExpired={() => setNow(Date.now())} />}
+                <div className="studio-output-actions" aria-label="Image output actions">
+                  <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
+                  <button type="button" className="studio-output-action" title="Download image" aria-label="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={14} /><span>Download</span></button>
+                </div>
+              </>}
               {(activeGeneration || analysisResult) && <button type="button" className="ab" onClick={() => { setActiveId(null); setActiveImageIndex(0); setAnalysisResult(null); setPrompt(""); }}><Sparkles size={14} />New image</button>}
             </div>
 
@@ -1029,49 +1036,11 @@ export default function ImageStudio() {
                     ))}
                   </div>
                 )}
-                <div className="image-studio__result-meta">
-                  <button type="button" className="image-studio__icon-action" title="Copy full prompt" aria-label="Copy full prompt"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(activeGeneration?.prompt || "");
-                        toast.success("Prompt copied.");
-                      } catch {
-                        toast.error("Could not copy the prompt.");
-                      }
-                    }} disabled={!activeGeneration?.prompt}><Copy size={13} /><span>Copy prompt</span></button>
-                  {activeImage?.expires_at && (
-                    <TemporaryOutputNotice
-                      expiresAt={activeImage.expires_at}
-                      isBillingPending={activeGeneration?.status === "completed_settlement_pending"}
-                      isProviderHosted={activeImage.hosted_by !== "supabase"}
-                      onExpired={() => setNow(Date.now())}
-                    />
-                  )}
-                </div>
-                {activeImage?.url && activeImage?.hosted_by === "openrouter" && !activeImage?.expires_at && (
-                  <div className="image-studio__notice"><Clock3 size={14} /><span>This older image does not have a recorded expiry. Download it while it remains available.</span></div>
-                )}
                 {activeGeneration?.status === "completed_settlement_pending" && (
                   <div className="image-studio__notice">
-                    <AlertCircle size={14} />
-                    <span className="flex-1">Your image is ready, but final billing reconciliation is pending. Reserved credits remain held.</span>
+                    <AlertCircle size={14} /><span className="flex-1">Your image is ready, but final billing reconciliation is pending. Reserved credits remain held.</span>
                     <button type="button" onClick={() => reconcileGeneration(activeGeneration)} className="underline">Check billing</button>
                   </div>
-                )}
-                {activeGeneration?.status === "submission_unknown" && (
-                  <div className="image-studio__notice">
-                    <AlertCircle size={14} /><span className="flex-1">The provider submission outcome is uncertain. HUDBY will not submit a duplicate automatically.</span>
-                    <button type="button" onClick={() => reconcileGeneration(activeGeneration)} className="underline">Check status</button>
-                  </div>
-                )}
-                {activeGeneration?.status === "completed" && activeGeneration.error_message && (
-                  <div className="image-studio__notice"><AlertCircle size={14} /><span>{activeGeneration.error_message}</span></div>
-                )}
-                {activeGeneration?.status === "completed_output_unavailable" && activeGeneration.error_message && (
-                  <div className="image-studio__error">{activeGeneration.error_message}</div>
-                )}
-                {activeGeneration?.status === "failed" && activeGeneration.error_message && (
-                  <div className="image-studio__error">{activeGeneration.error_message}</div>
                 )}
               </div>
             ) : activeGeneration ? (
