@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { AlertTriangle, Check, Copy, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -19,15 +18,6 @@ const DETAIL_FIELDS = [
 ];
 
 export default function ExpiredOutputDialog({ generation, mediaType = "media", modelName, providerName, onClose }) {
-  useEffect(() => {
-    if (!generation) return undefined;
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") onClose?.();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [generation, onClose]);
-
   if (!generation) return null;
 
   const prompt = String(generation.prompt || "");
@@ -50,10 +40,8 @@ export default function ExpiredOutputDialog({ generation, mediaType = "media", m
   };
 
   return (
-    <div className="studio-expired-overlay" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose?.();
-    }}>
-      <section className="studio-expired-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-expired-title">
+    <div className="studio-expired-panel-wrap">
+      <section className="studio-expired-dialog" role="region" aria-labelledby="studio-expired-title">
         <button type="button" className="studio-expired-close" onClick={onClose} aria-label="Close expired output message"><X size={17} /></button>
         <div className="studio-expired-status"><AlertTriangle size={14} /> EXPIRED</div>
         <h2 id="studio-expired-title">This {mediaType} has expired</h2>
