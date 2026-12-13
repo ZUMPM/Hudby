@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
-import GradientASCIIBackground from "@/components/GradientASCIIBackground";
+import DotGrid from "@/components/DotGrid";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
@@ -935,8 +935,9 @@ export default function ImageStudio() {
             </div>
 
             <div className="stage">
+              <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />
               {!activeGeneration && !analysisResult && <div id="intro" className="studio-empty-state">
-                <GradientASCIIBackground />
+                
                 <div className="studio-empty-state__content">
                   <span className="studio-empty-state__eyebrow">IMAGE STUDIO</span>
                   <h3>{isAnalyze ? "Understand any image" : selectedToolConfig?.requiresReference ? "Start with a source image" : "Bring your idea to life"}</h3>
