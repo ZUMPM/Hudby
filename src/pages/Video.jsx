@@ -762,7 +762,14 @@ export default function Video() {
           <section className="card canvas" data-component="Canvas">
             <div className="chead">
               <span className="hic"><ActiveToolIcon size={18} /></span>
-              <div><h2>{activeTool.label}</h2><p>{activeTool.description}</p></div>
+              <div className="studio-canvas-title">
+                <h2>{activeTool.label}</h2>
+                {activeGeneration ? <div className="studio-result-meta">
+                  <span className="studio-result-meta__model" title={activeGeneration.model || selectedModel?.name || "Video model"}>{activeGeneration.model || selectedModel?.name || "Video model"}</span>
+                  <span aria-hidden="true">·</span>
+                  <time dateTime={activeGeneration.created_at || undefined}>{activeGeneration.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Time unavailable"}</time>
+                </div> : <p>{activeTool.description}</p>}
+              </div>
               <span className="sp" />
               {activeTool.requiresVideoUpload && <span className="need"><Upload size={13} />Needs video</span>}
               {activeTool.requiresImages && <span className="need"><ImagePlus size={13} />Needs images</span>}
@@ -809,7 +816,7 @@ export default function Video() {
                   <div className="gb">
                     <div className="gh">
                       <span className="av">{(selectedModel?.provider || activeGeneration.model?.split("/")?.[0] || "V")[0].toUpperCase()}</span>
-                      <div className="gm"><b>{VIDEO_STUDIO_TOOL_MAP[activeGeneration.settings?.tool || activeToolId]?.label || activeTool.label}</b><small>{activeGeneration.model || selectedModel?.name || "Video model"} · {statusLabels[activeGeneration.status] || activeGeneration.status}</small></div>
+                      <div className="gm"><b>{VIDEO_STUDIO_TOOL_MAP[activeGeneration.settings?.tool || activeToolId]?.label || activeTool.label}</b><small>{statusLabels[activeGeneration.status] || activeGeneration.status}</small></div>
                       <span className="exp"><Clock3 size={13} />{activeOutputExpired ? "Expired" : activeGeneration.expires_at ? new Date(activeGeneration.expires_at).toLocaleString() : "Private output"}</span>
                     </div>
                     {activeGeneration.prompt && <p className="gp">{activeGeneration.prompt}</p>}
