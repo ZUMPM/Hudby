@@ -17,6 +17,7 @@ const mix = (from, to, amount) => from.map((value, index) =>
 export default function DotGrid({
   dotSize = 4,
   gap = 12,
+  shape = "circle",
   baseColor = "#350068",
   activeColor = "#ffffff",
   proximity = 220,
@@ -84,10 +85,13 @@ export default function DotGrid({
           const alpha = Math.min(1, settings.opacity) * introOpacity * edgeFade * (0.72 + influence * 0.28);
           const size = radius * (1 + settings.swell * influence);
           if (alpha <= 0.005) continue;
-          context.beginPath();
-          context.arc(x, y, size, 0, Math.PI * 2);
           context.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`;
-          context.fill();
+          if (shape === "square") context.fillRect(x - size, y - size, size * 2, size * 2);
+          else {
+            context.beginPath();
+            context.arc(x, y, size, 0, Math.PI * 2);
+            context.fill();
+          }
           if (settings.glow > 0 && influence > 0.08) {
             context.beginPath();
             context.arc(x, y, size * (1.6 + settings.glow), 0, Math.PI * 2);
