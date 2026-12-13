@@ -1253,7 +1253,7 @@ export default function VoiceAudio() {
           </aside>
         </div>
       </div>
-      <ExpiredOutputDialog generation={expiredOutput} mediaType="audio" onClose={() => setExpiredOutput(null)} />
+      <ExpiredOutputDialog generation={expiredOutput} mediaType="audio" modelName={audioResultModelRecord?.name} providerName={audioResultProvider} onClose={() => setExpiredOutput(null)} />
     </div>
   );
 
