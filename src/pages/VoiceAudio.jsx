@@ -9,6 +9,7 @@ import {
   Podcast, RefreshCw, Search, Sparkles, Trash2, Upload, Users, Wand2, X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { providerLogo } from "@/components/hudby/ChatComposer";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import AudioCreationTools from "@/components/hudby/AudioCreationTools";
@@ -322,6 +323,9 @@ export default function VoiceAudio() {
   const selectedUnderstandingModel = understandingModels.find((item) => item.id === understandingModelId) || null;
   const selectedTranslationModel = translationModels.find((item) => item.id === translationModelId) || null;
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
+  const audioResultModelId = activeGeneration?.actual_model || activeGeneration?.model || "";
+  const audioResultModelRecord = [...models, ...transcriptionModels, ...understandingModels, ...translationModels].find((item) => item.id === audioResultModelId) || null;
+  const audioResultProvider = String(audioResultModelRecord?.provider || activeGeneration?.provider || audioResultModelId.split("/")[0] || "AI").toLowerCase();
 
   useEffect(() => {
     const handoff = location.state?.hudbyHandoff;
@@ -1113,7 +1117,7 @@ export default function VoiceAudio() {
               {categories.map((category) => {
                 const matches = category.tools.filter((tool) => !toolSearch.trim() || (tool.label + " " + tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase()));
                 if (!matches.length) return null;
-                return <div key={category.id}><button type="button" className="tgh" onClick={() => chooseCategory(category.id)}><span>{category.label}</span></button>{matches.map((tool) => { const Icon=tool.icon; return <button key={tool.id} type="button" className={tool.id===toolId?"ti on":"ti"} aria-pressed={tool.id===toolId} onClick={() => {setCategoryId(category.id);setToolId(tool.id);setEstimate(null);setToolSearch("");}}><span className="ic"><Icon size={16}/></span><span className="n">{tool.label}</span>{tool.id==="text-to-speech"?<em>Popular</em>:tool.id==="music-generation"?<em>New</em>:tool.id==="voice-cloning"?<em>Consent</em>:null}</button>;})}</div>;
+                return <div key={category.id}><button type="button" className="tgh" onClick={() => chooseCategory(category.id)}><span>{category.label}</span></button>{matches.map((tool) => { const Icon=tool.icon; return <button key={tool.id} type="button" className={tool.id===toolId?"ti on":"ti"} aria-pressed={tool.id===toolId} onClick={() => {setCategoryId(category.id);setToolId(tool.id);setActiveId(null);setTranscriptResult(null);setUnderstandingResult(null);setGeneratedScript("");setGeneratedScriptTitle("");setGeneratedScriptGenerationId(null);setEstimate(null);setToolSearch("");}}><span className="ic"><Icon size={16}/></span><span className="n">{tool.label}</span>{tool.id==="text-to-speech"?<em>Popular</em>:tool.id==="music-generation"?<em>New</em>:tool.id==="voice-cloning"?<em>Consent</em>:null}</button>;})}</div>;
               })}
               {categories.every((category) => !category.tools.some((tool) => !toolSearch.trim() || (tool.label+" "+tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase()))) && <div className="none">No tools match your search.</div>}
             </div>
@@ -1123,7 +1127,16 @@ export default function VoiceAudio() {
             <div className="chead" id="ch"><span className="hic"><ActiveToolIcon size={18}/></span><div className="studio-canvas-title">
                 <h2>{activeTool.label}</h2>
                 {activeGeneration && isAudioOutput ? <div className="studio-result-meta">
-                  <span className="studio-result-meta__model" title={activeGeneration.actual_model || activeGeneration.model || "Audio model"}>{activeGeneration.actual_model || activeGeneration.model || "Audio model"}</span>
+                  <span className="image-studio__model-mark" aria-hidden="true">
+                    <img src={providerLogo(audioResultProvider)} alt="" loading="lazy" onError={(event) => {
+                      event.currentTarget.style.display = "none";
+                      if (event.currentTarget.nextElementSibling instanceof HTMLElement) event.currentTarget.nextElementSibling.style.display = "grid";
+                    }} />
+                    <span className="image-studio__model-mark-fallback">{audioResultProvider.split(/[-_.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "AI"}</span>
+                  </span>
+                  <span className="studio-result-meta__model" title={audioResultModelRecord?.name || audioResultModelId}>
+                    {audioResultModelRecord?.name || String(audioResultModelId || "Audio model").split("/").pop().replace(/[-_]/g, " ")}
+                  </span>
                   <span aria-hidden="true">·</span>
                   <time dateTime={activeGeneration.created_at || undefined}>{activeGeneration.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "Time unavailable"}</time>
                 </div> : <p>{activeTool.description}</p>}
