@@ -1163,6 +1163,7 @@ export default function VoiceAudio() {
                 </>}
                 {toolGuideOpen && <div className="guide"><div className="exh">How this workflow works</div><p>HUDBY loads live model information, verifies provider capabilities and checks a safe credit estimate before enabling generation.</p><p>Your generated outputs are saved to your private history where supported. Temporary audio expires after 24 hours.</p></div>}
               </div>
+              {expiredOutput && <ExpiredOutputDialog generation={expiredOutput} mediaType="audio" modelName={audioResultModelRecord?.name} providerName={audioResultProvider} onClose={() => setExpiredOutput(null)} />}
               <div id="feed" aria-live="polite">
                 {catalogError && categoryId==="voice" && <div className="none"><AlertCircle size={15}/>{catalogError}<button type="button" className="ab" onClick={()=>{setCatalogLoading(true);Promise.all([loadModels(),loadHistory()]).finally(()=>setCatalogLoading(false));}}><RefreshCw size={13}/>Retry</button></div>}
                 {catalogLoading && categoryId!=="creation" && <div className="none"><Loader2 size={16} className="spin"/>Loading live {categoryId==="voice"?"speech":categoryId==="processing"?"transcription":"audio-input"} models…</div>}
@@ -1253,7 +1254,7 @@ export default function VoiceAudio() {
           </aside>
         </div>
       </div>
-      <ExpiredOutputDialog generation={expiredOutput} mediaType="audio" modelName={audioResultModelRecord?.name} providerName={audioResultProvider} onClose={() => setExpiredOutput(null)} />
+
     </div>
   );
 
