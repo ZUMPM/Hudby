@@ -1201,11 +1201,11 @@ export default function ImageStudio() {
                 {!loading && generations.length === 0 && <div className="empty2"><b>Nothing here yet</b>Everything you create appears here for 24 hours.</div>}
                 <div className="hg">{generations.map((item) => {
                   const image = item.images?.[0];
-                  const expired = Boolean(image?.expires_at && Date.parse(image.expires_at) <= now);
+                  const expired = Boolean(item.status === "expired" || image?.output_expired === true || (image?.expires_at && Date.parse(image.expires_at) <= now));
                   const imageAvailable = Boolean(image?.url && !expired);
                   const canUseAsReference = imageAvailable && image?.hosted_by === "supabase";
                   return <article key={item.id} className={"history-tile " + (activeId === item.id ? "on" : "")}>
-                    <button type="button" className="history-tile__select" onClick={() => { setActiveId(item.id); setActiveImageIndex(0); setComposerExpanded(false); if (expired) setExpiredOutput(item); }} title={item.prompt || item.model}>
+                    <button type="button" className="history-tile__select" onClick={() => { setActiveId(item.id); setActiveImageIndex(0); setComposerExpanded(false); setExpiredOutput(expired ? item : null); }} title={item.prompt || item.model}>
                       <span className="history-tile__image">
                         {imageAvailable ? <img src={image.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="history-tile__icon"><ImageIcon size={18} /></span>}
                       </span>
