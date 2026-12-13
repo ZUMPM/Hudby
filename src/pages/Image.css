@@ -5564,24 +5564,3 @@ prompt
     max-height: min(68vh, 820px) !important;
   }
 }
-
-/* Keep the sidebar search as one clean native-control-free surface. */
-.image-studio--reference .srch input[type="search"] {
-  -webkit-appearance: none;
-  appearance: none;
-  box-shadow: none;
-  border: 0 !important;
-  outline: 0 !important;
-  background: transparent !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  border-radius: 0 !important;
-  min-height: 0;
-}
-.image-studio--reference .srch input[type="search"]::-webkit-search-decoration,
-.image-studio--reference .srch input[type="search"]::-webkit-search-cancel-button,
-.image-studio--reference .srch input[type="search"]::-webkit-search-results-button,
-.image-studio--reference .srch input[type="search"]::-webkit-search-results-decoration {
-  -webkit-appearance: none;
-  appearance: none;
-}
