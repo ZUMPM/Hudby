@@ -1532,3 +1532,33 @@
     padding: 7px;
   }
 }
+
+/* Generated Video Studio preview: let the media sit directly on the DotGrid stage.
+   Remove the shared result-card surface and the video element's letterbox fill;
+   keep the metadata/actions below the media unchanged. */
+.video-studio--reference .canvas #feed > .gcard.fresh {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overflow: visible !important;
+}
+.video-studio--reference .canvas #feed > .gcard.fresh > .gmed {
+  padding: 0 !important;
+  background: transparent !important;
+}
+.video-studio--reference .canvas #feed > .gcard.fresh > .gmed > video.video-output {
+  display: block;
+  width: auto !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: min(68vh, 820px) !important;
+  aspect-ratio: auto !important;
+  margin: 0 auto;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  object-fit: contain;
+}
