@@ -789,23 +789,22 @@ export default function Video() {
               {activeTool.requiresVideoUpload && <span className="need"><Upload size={13} />Needs video</span>}
               {activeTool.requiresImages && <span className="need"><ImagePlus size={13} />Needs images</span>}
               {activeGeneration && <span className="need">{activeOutputExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
-              {completed && activeGeneration.mode !== "analysis" && <>
-                {activeGeneration.expires_at && <TemporaryOutputNotice compact expiresAt={activeGeneration.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} onExpired={() => {
-                  previewRequestRef.current += 1;
-                  setPreviewLoading(false);
-                  setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
-                  setGenerations((current) => current.map((row) => row.id === activeGeneration.id
-                    ? { ...row, settings: { ...(row.settings || {}), output_status: "expired", output_expired: true, output_expired_at: row.settings?.output_expired_at || new Date().toISOString() } }
-                    : row));
-                }} />}
-                <div className="studio-output-actions" aria-label="Video output actions">
-                  <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
-                  <button type="button" className="studio-output-action" title="Download video" aria-label="Download video" onClick={downloadVideo} disabled={!previewUrl || activeOutputExpired}><ArrowDownToLine size={14} /><span>Download</span></button>
-                </div>
-              </>}
               {activeGeneration && <button type="button" className="ab" onClick={() => { setActiveId("new"); setPreviewUrl(""); setAnalysisResult(""); setPrompt(""); requestIdRef.current = null; }}><Sparkles size={14} />Tool guide</button>}
             </div>
-
+            {completed && activeGeneration.mode !== "analysis" && <div className="studio-output-toolbar" aria-label="Video output actions">
+              {activeGeneration.expires_at && <TemporaryOutputNotice compact expiresAt={activeGeneration.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} onExpired={() => {
+                previewRequestRef.current += 1;
+                setPreviewLoading(false);
+                setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
+                setGenerations((current) => current.map((row) => row.id === activeGeneration.id
+                  ? { ...row, settings: { ...(row.settings || {}), output_status: "expired", output_expired: true, output_expired_at: row.settings?.output_expired_at || new Date().toISOString() } }
+                  : row));
+              }} />}
+              <div className="studio-output-actions">
+                <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
+                <button type="button" className="studio-output-action studio-output-action--primary" title="Download video" aria-label="Download video" onClick={downloadVideo} disabled={!previewUrl || activeOutputExpired}><ArrowDownToLine size={14} /><span>Download</span></button>
+              </div>
+            </div>}
             <div className="stage">
               {activeGeneration && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
               <div id="intro" className={activeGeneration ? "" : "studio-empty-state"}>
@@ -974,7 +973,7 @@ export default function Video() {
                 <div className="lh"><b>Your videos</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}
                 {!loading && generations.length === 0 && <div className="empty2"><b>Nothing here yet</b>Everything you create appears here for 24 hours.</div>}
-                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => setActiveId(item.id)} title={item.prompt || item.model}>
+                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setActiveId(item.id); setPreviewUrl(""); setAnalysisResult(""); setPrompt(item.prompt || ""); setComposerExpanded(false); }} title={item.prompt || item.model}>
                   <span className="history-tile__icon"><Film size={18} /></span><b>{item.prompt || VIDEO_STUDIO_TOOL_MAP[item.settings?.tool]?.label || "Untitled video"}</b><small>{item.model}</small><em>{statusLabels[item.status] || item.status}</em>
                 </button>)}</div>
               </>}
