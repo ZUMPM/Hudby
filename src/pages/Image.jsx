@@ -977,7 +977,7 @@ export default function ImageStudio() {
               {activeGeneration.status === "completed_settlement_pending" && <button type="button" className="studio-output-action" onClick={() => reconcileGeneration(activeGeneration)}><AlertCircle size={13} /><span>Check billing</span></button>}
             </div>}
             <div className="stage">
-              {(activeGeneration || analysisResult) && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
+              {(activeGeneration || analysisResult) && <DotGrid className="studio-dot-grid" baseColor="#4b1b82" activeColor="#ffffff" shape="circle" dotSize={4} gap={11} proximity={220} strength={0.5} swell={0.15} glow={0.3} fade={0.5} intro mouseInteraction />}
               {!activeGeneration && !analysisResult && <div id="intro" className="studio-empty-state">
                 <GradientASCIIBackground />
                 
