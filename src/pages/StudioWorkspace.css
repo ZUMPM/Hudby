@@ -1859,8 +1859,7 @@
 
 /* Keep centred content reachable when it is taller than the viewport.
    Flexbox's centred overflow can otherwise clip the top edge of the expired card. */
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage:has(.studio-expired-panel-wrap),
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage:has(> #intro.studio-empty-state) {
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage:has(.studio-expired-panel-wrap) {
   justify-content: flex-start !important;
   padding-block: 24px !important;
   scroll-padding-block: 24px !important;
@@ -1871,7 +1870,4 @@
   box-sizing: border-box;
   padding-block: 24px;
 }
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage > #intro.studio-empty-state {
-  margin: auto !important;
-  scroll-margin-block: 24px;
-}
+
