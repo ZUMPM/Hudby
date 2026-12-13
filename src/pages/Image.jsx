@@ -897,16 +897,15 @@ export default function ImageStudio() {
                         const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
                         return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onMouseOver={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => {
                           setActiveWorkspace(group.workspace);
+
                           setSelectedTool(tool.id);
+
                           setActiveId(null);
 
-                          setSelectedTool(tool.id);
                           setActiveImageIndex(0);
 
-                          setSelectedTool(tool.id);
                           setPrompt("");
 
-                          setSelectedTool(tool.id);
                           if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
                           setAnalysisResult(null);
                           setToolSearch("");
@@ -922,16 +921,15 @@ export default function ImageStudio() {
                       const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
                       return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onMouseOver={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => {
                         setActiveWorkspace(group.workspace);
+
                         setSelectedTool(tool.id);
+
                         setActiveId(null);
 
-                        setSelectedTool(tool.id);
                         setActiveImageIndex(0);
 
-                        setSelectedTool(tool.id);
                         setPrompt("");
 
-                        setSelectedTool(tool.id);
                         if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
                         setAnalysisResult(null);
                         setToolSearch("");
