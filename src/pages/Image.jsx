@@ -942,7 +942,7 @@ export default function ImageStudio() {
                   </span>
                   <span aria-hidden="true">·</span>
                   <time dateTime={activeGeneration.created_at || undefined}>
-                    {activeGeneration.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Time unavailable"}
+                    {activeGeneration.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "Time unavailable"}
                   </time>
                 </div> : <p>{selectedToolConfig?.description || "Create, edit and understand images."}</p>}
               </div>
