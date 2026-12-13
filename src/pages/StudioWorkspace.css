@@ -1695,45 +1695,30 @@
   z-index: 2;
   display: grid;
   width: 100%;
-  min-height: min(58vh, 560px);
+  min-height: min(48vh, 460px);
   place-items: center;
-  padding: clamp(16px, 3vw, 34px);
+  padding: clamp(12px, 2vw, 22px);
   pointer-events: none;
 }
 .studio-expired-panel-wrap .studio-expired-dialog { pointer-events: auto; }
 /* An expired selection replaces the normal empty state and any stale result/feed content. */
-.stage:has(.studio-expired-panel-wrap) > #intro,
-.stage:has(.studio-expired-panel-wrap) > #feed,
-.stage:has(.studio-expired-panel-wrap) #feed {
+.stage:has(.studio-expired-panel-wrap) > :not(.studio-dot-grid):not(.studio-expired-panel-wrap) {
   display: none !important;
 }
 .stage:has(.studio-expired-panel-wrap) > .studio-expired-panel-wrap {
-  min-height: min(62vh, 600px);
+  min-height: min(48vh, 460px);
 }
 .studio-expired-dialog {
   position: relative;
-  width: min(100%, 560px);
-  max-height: min(82vh, 720px);
+  width: min(100%, 520px);
+  max-height: min(78vh, 640px);
   overflow-y: auto;
   border: 1px solid rgb(var(--hudby-border-rgb) / .9);
   border-radius: 16px;
-  padding: 24px 26px 22px;
+  padding: 20px 22px 18px;
   background: rgb(var(--hudby-surface-rgb));
   color: rgb(var(--hudby-text-rgb));
   box-shadow: 0 28px 100px rgb(0 0 0 / .56), inset 0 1px 0 rgb(255 255 255 / .045);
-}
-.studio-expired-close {
-  position: absolute;
-  top: 15px;
-  right: 15px;
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 1px solid rgb(var(--hudby-border-rgb) / .7);
-  border-radius: 8px;
-  background: transparent;
-  color: rgb(var(--hudby-muted-rgb));
 }
 .studio-expired-status {
   display: inline-flex;
@@ -1745,9 +1730,9 @@
   letter-spacing: .14em;
 }
 .studio-expired-dialog h2 {
-  margin: 13px 42px 7px 0;
+  margin: 10px 0 6px;
   color: rgb(var(--hudby-text-bright-rgb));
-  font-size: 21px;
+  font-size: 19px;
   font-weight: 650;
   letter-spacing: -.035em;
 }
@@ -1761,7 +1746,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 22px;
-  margin-top: 16px;
+  margin-top: 12px;
   border-top: 1px solid rgb(var(--hudby-border-rgb) / .62);
 }
 .studio-expired-meta > div {
@@ -1769,7 +1754,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 4px;
-  padding: 11px 0;
+  padding: 8px 0;
   border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .45);
 }
 .studio-expired-meta span,
@@ -1786,7 +1771,7 @@
   line-height: 1.45;
 }
 .studio-expired-prompt {
-  margin-top: 17px;
+  margin-top: 13px;
   overflow: hidden;
   border: 1px solid rgb(var(--hudby-border-rgb) / .72);
   border-radius: 10px;
@@ -1797,7 +1782,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .58);
 }
 .studio-expired-prompt__heading button {
@@ -1813,7 +1798,7 @@
   max-height: 150px;
   overflow-y: auto;
   margin: 0;
-  padding: 12px;
+  padding: 10px;
   color: rgb(var(--hudby-text-rgb));
   font-size: 10px;
   line-height: 1.65;
@@ -1823,34 +1808,19 @@
 .studio-expired-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
-  margin-top: 18px;
+  margin-top: 12px;
 }
 .studio-expired-footer > span {
   color: rgb(var(--hudby-muted-rgb));
   font-size: 9px;
   line-height: 1.5;
 }
-.studio-expired-done {
-  display: inline-flex;
-  min-height: 34px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 1px solid rgb(var(--hudby-accent-rgb) / .46);
-  border-radius: 8px;
-  padding: 0 12px;
-  background: rgb(var(--hudby-accent-rgb) / .16);
-  color: rgb(var(--hudby-text-bright-rgb));
-  font-size: 10px;
-  font-weight: 650;
-}
 @media (max-width: 520px) {
-  .studio-expired-panel-wrap { min-height: 420px; padding: 12px; }
-  .studio-expired-dialog { padding: 22px 18px 18px; border-radius: 13px; }
-  .studio-expired-dialog h2 { font-size: 19px; }
+  .studio-expired-panel-wrap { min-height: 360px; padding: 10px; }
+  .studio-expired-dialog { padding: 18px 16px 16px; border-radius: 13px; }
+  .studio-expired-dialog h2 { font-size: 18px; }
   .studio-expired-meta { gap: 0 12px; }
-  .studio-expired-footer { align-items: flex-end; }
+  .studio-expired-footer { align-items: flex-start; }
 }
