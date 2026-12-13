@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
+import ExpiredOutputDialog from "@/components/hudby/ExpiredOutputDialog";
 import { providerLogo } from "@/components/hudby/ChatComposer";
 import StudioPromptBar from "@/components/hudby/StudioPromptBar";
 import "./Image.css";
@@ -137,6 +138,7 @@ export default function ImageStudio() {
   const [providerSlug, setProviderSlug] = useState("");
   const [generations, setGenerations] = useState([]);
   const [activeId, setActiveId] = useState(null);
+  const [expiredOutput, setExpiredOutput] = useState(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [prompt, setPrompt] = useState("");
   const [composerExpanded, setComposerExpanded] = useState(true);
@@ -1203,7 +1205,7 @@ export default function ImageStudio() {
                   const imageAvailable = Boolean(image?.url && !expired);
                   const canUseAsReference = imageAvailable && image?.hosted_by === "supabase";
                   return <article key={item.id} className={"history-tile " + (activeId === item.id ? "on" : "")}>
-                    <button type="button" className="history-tile__select" onClick={() => { setActiveId(item.id); setActiveImageIndex(0); setComposerExpanded(false); }} title={item.prompt || item.model}>
+                    <button type="button" className="history-tile__select" onClick={() => { setActiveId(item.id); setActiveImageIndex(0); setComposerExpanded(false); if (expired) setExpiredOutput(item); }} title={item.prompt || item.model}>
                       <span className="history-tile__image">
                         {imageAvailable ? <img src={image.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="history-tile__icon"><ImageIcon size={18} /></span>}
                       </span>
@@ -1231,6 +1233,7 @@ export default function ImageStudio() {
 
 
       </div>
+      <ExpiredOutputDialog generation={expiredOutput} mediaType="image" onClose={() => setExpiredOutput(null)} />
     </div>
   );
 }
