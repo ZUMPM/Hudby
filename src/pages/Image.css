@@ -5470,3 +5470,42 @@ prompt
 .image-studio--reference .image-studio__result-meta {
   padding: 13px 2px 2px;
 }
+
+
+/* Match Video Studio's generated-media layering: DotGrid is the stage background,
+   with the completed image rendered cleanly above it instead of inside a panel. */
+.image-studio--reference .stage {
+  position: relative;
+}
+.image-studio--reference .studio-dot-grid {
+  z-index: 0;
+}
+.image-studio--reference .image-studio__result-feed {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+}
+.image-studio--reference .image-studio__result-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 12px 0;
+}
+.image-studio--reference .image-studio__main-image {
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.image-studio--reference .image-studio__main-image img {
+  max-width: 100%;
+  max-height: min(58vh, 560px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.image-studio--reference .image-studio__thumbnails,
+.image-studio--reference .image-studio__result-meta {
+  width: 100%;
+}
