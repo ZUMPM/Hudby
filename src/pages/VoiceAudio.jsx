@@ -1129,7 +1129,7 @@ export default function VoiceAudio() {
                 </div> : <p>{activeTool.description}</p>}
               </div><span className="sp"/><span className="need"><span className="dot"/>{currentToolIsReady?"READY":"UNAVAILABLE"}</span><button type="button" className="ab" onClick={() => setToolGuideOpen((value)=>!value)} aria-expanded={toolGuideOpen}><Sparkles size={14}/>Tool guide</button></div>
             <div className="stage" id="stage">
-              {activeGeneration || transcriptResult || understandingResult && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
+              {(activeGeneration || transcriptResult || understandingResult) && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
               <div id="intro" className={!activeGeneration && !transcriptResult && !understandingResult ? "studio-empty-state" : ""}>
                 <GradientASCIIBackground />
                 {!activeGeneration && !transcriptResult && !understandingResult && <>
