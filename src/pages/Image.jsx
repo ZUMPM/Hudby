@@ -993,6 +993,7 @@ export default function ImageStudio() {
                 </div>
               </div>}
 
+              {expiredOutput && <ExpiredOutputDialog generation={expiredOutput} mediaType="image" modelName={models.find((item) => item.id === (expiredOutput?.actual_model || expiredOutput?.model))?.name} providerName={activeModelProvider} onClose={() => setExpiredOutput(null)} />}
               <div id="feed" className="image-studio__result-feed" aria-live="polite">
 
             {isAnalyze && analysisResult ? (
@@ -1233,7 +1234,7 @@ export default function ImageStudio() {
 
 
       </div>
-      <ExpiredOutputDialog generation={expiredOutput} mediaType="image" modelName={models.find((item) => item.id === (expiredOutput?.actual_model || expiredOutput?.model))?.name} providerName={activeModelProvider} onClose={() => setExpiredOutput(null)} />
+
     </div>
   );
 }
