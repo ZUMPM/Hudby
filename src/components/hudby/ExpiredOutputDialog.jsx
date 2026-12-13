@@ -12,9 +12,13 @@ const DETAIL_FIELDS = [
   ["language", "Language"],
   ["speed", "Speed"],
   ["tool", "Workflow"],
+  ["generate_audio", "Generated audio"],
+  ["seed", "Seed"],
+  ["frame_count", "Frames"],
+  ["voice_id", "Voice ID"],
 ];
 
-export default function ExpiredOutputDialog({ generation, mediaType = "media", onClose }) {
+export default function ExpiredOutputDialog({ generation, mediaType = "media", modelName, providerName, onClose }) {
   useEffect(() => {
     if (!generation) return undefined;
     const onKeyDown = (event) => {
@@ -27,8 +31,8 @@ export default function ExpiredOutputDialog({ generation, mediaType = "media", o
   if (!generation) return null;
 
   const prompt = String(generation.prompt || "");
-  const model = String(generation.actual_model || generation.model || "Model unavailable");
-  const provider = String(generation.provider || model.split("/")[0] || "Provider unavailable");
+  const model = String(modelName || generation.actual_model || generation.model || "Model unavailable");
+  const provider = String(providerName || generation.provider || generation.provider_slug || String(generation.actual_model || generation.model || "").split("/")[0] || "Provider unavailable");
   const settings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
   const details = DETAIL_FIELDS
     .map(([key, label]) => [label, settings[key]])
