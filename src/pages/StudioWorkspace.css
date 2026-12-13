@@ -1871,25 +1871,3 @@
   padding-block: 24px;
 }
 
-
-
-/* Pre-generation welcome background spans the complete canvas, including its title bar. */
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas {
-  position: relative;
-  isolation: isolate;
-}
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .studio-gradient-ascii {
-  position: absolute !important;
-  z-index: 0 !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  pointer-events: none !important;
-}
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas:has(> .studio-gradient-ascii) {
-  background: transparent !important;
-}
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > :not(.studio-gradient-ascii) {
-  position: relative;
-  z-index: 1;
-}
