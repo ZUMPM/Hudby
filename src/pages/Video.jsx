@@ -838,8 +838,6 @@ export default function Video() {
                     />}
                     <div className="gf">
                       <span className="sp" />
-                      {previewUrl && <button type="button" className="ab" onClick={downloadVideo}><ArrowDownToLine size={14} />Download</button>}
-                      {["completed", "failed", "expired", "cancelled"].includes(activeGeneration.status) && <button type="button" className="ab ic" onClick={() => deleteGeneration(activeGeneration)} aria-label="Remove generation" title="Remove"><Trash2 size={14} /></button>}
                     </div>
                   </div>
                 </article>}
@@ -868,7 +866,7 @@ export default function Video() {
                 <textarea className="pr" id="video-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); createVideo(); } }} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} aria-label={activeTool.promptLabel || "Video prompt"} />
                 {activeTool.requiresConsent && <label className="cons"><input type="checkbox" checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} /><span>I have permission to use this person's likeness and voice, and the uploaded image and script do not violate their rights.</span></label>}
                 <div className="crow">
-                  {completed && activeGeneration.mode !== "analysis" && activeGeneration.prompt?.trim() && (
+                  {((completed && activeGeneration.mode !== "analysis" && activeGeneration.prompt?.trim()) || previewUrl || ["completed", "failed", "expired", "cancelled"].includes(activeGeneration.status)) && (
                     <div
                       className="image-studio__quick-actions video-studio__quick-actions"
                       aria-label="Video actions"
@@ -887,12 +885,16 @@ export default function Video() {
                         trigger.style.setProperty("--quick-tooltip-y", `${Math.max(12, rect.top - 7)}px`);
                       }}
                     >
-                      <button type="button" title="Create captions" aria-label="Create captions" data-tooltip="Create captions" onClick={createVideoCaptions} disabled={extractingCaptions || !previewUrl || activeOutputExpired}>
-                        {extractingCaptions ? <Loader2 size={15} className="animate-spin" /> : <Captions size={15} />}
-                      </button>
-                      <button type="button" title="Voiceover" aria-label="Voiceover" data-tooltip="Voiceover" onClick={() => continueInAudio("voiceover")}><Mic size={15} /></button>
-                      <button type="button" title="Soundtrack" aria-label="Soundtrack" data-tooltip="Soundtrack" onClick={() => continueInAudio("background-music")}><Music2 size={15} /></button>
-                      <button type="button" title="Sound effects" aria-label="Sound effects" data-tooltip="Sound effects" onClick={() => continueInAudio("sound-effects")}><AudioLines size={15} /></button>
+                      {completed && activeGeneration.mode !== "analysis" && activeGeneration.prompt?.trim() && <>
+                        <button type="button" title="Create captions" aria-label="Create captions" data-tooltip="Create captions" onClick={createVideoCaptions} disabled={extractingCaptions || !previewUrl || activeOutputExpired}>
+                          {extractingCaptions ? <Loader2 size={15} className="animate-spin" /> : <Captions size={15} />}
+                        </button>
+                        <button type="button" title="Voiceover" aria-label="Voiceover" data-tooltip="Voiceover" onClick={() => continueInAudio("voiceover")}><Mic size={15} /></button>
+                        <button type="button" title="Soundtrack" aria-label="Soundtrack" data-tooltip="Soundtrack" onClick={() => continueInAudio("background-music")}><Music2 size={15} /></button>
+                        <button type="button" title="Sound effects" aria-label="Sound effects" data-tooltip="Sound effects" onClick={() => continueInAudio("sound-effects")}><AudioLines size={15} /></button>
+                      </>}
+                      {previewUrl && <button type="button" title="Download" aria-label="Download" data-tooltip="Download" onClick={downloadVideo}><ArrowDownToLine size={15} /></button>}
+                      {["completed", "failed", "expired", "cancelled"].includes(activeGeneration.status) && <button type="button" title="Delete" aria-label="Delete generation" data-tooltip="Delete" onClick={() => deleteGeneration(activeGeneration)}><Trash2 size={15} /></button>}
                     </div>
                   )}
                   <div className="sum">
