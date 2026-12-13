@@ -944,6 +944,7 @@ export default function ImageStudio() {
           </nav>
 
           <section className="card canvas" data-component="Canvas">
+            {!activeGeneration && !analysisResult && <GradientASCIIBackground />}
             <div className="chead">
               <span className="hic"><ActiveToolIcon size={18} /></span>
               <div className="studio-canvas-title">
@@ -981,8 +982,6 @@ export default function ImageStudio() {
             <div className="stage">
               {(activeGeneration || analysisResult) && <DotGrid className="studio-dot-grid" baseColor="#4b1b82" activeColor="#ffffff" shape="circle" dotSize={4} gap={11} proximity={220} strength={0.5} swell={0.15} glow={0.3} fade={0.5} intro mouseInteraction />}
               {!activeGeneration && !analysisResult && <div id="intro" className="studio-empty-state">
-                <GradientASCIIBackground />
-                
                 <div className="studio-empty-state__content">
                   <span className="studio-empty-state__eyebrow">IMAGE STUDIO</span>
                   <h3>{isAnalyze ? "Understand any image" : selectedToolConfig?.requiresReference ? "Start with a source image" : "Bring your idea to life"}</h3>
