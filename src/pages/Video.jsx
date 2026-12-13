@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
+import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import DotGrid from "@/components/DotGrid";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -778,8 +779,9 @@ export default function Video() {
             </div>
 
             <div className="stage">
-              <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />
+              {activeGeneration && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
               <div id="intro" className={activeGeneration ? "" : "studio-empty-state"}>
+                <GradientASCIIBackground />
                 {!activeGeneration && <>
                   
                   <div className="studio-empty-state__content">
