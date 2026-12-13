@@ -1562,3 +1562,53 @@
   background: transparent !important;
   object-fit: contain;
 }
+
+
+/* Native search fields can render a second inset frame inside the shared search shell. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch input[type="search"] {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch input[type="search"]::-webkit-search-decoration,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch input[type="search"]::-webkit-search-cancel-button,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch input[type="search"]::-webkit-search-results-button,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .tools .srch input[type="search"]::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Provider logo and fallback are shared in the compact generated-result title row. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .studio-result-meta .image-studio__model-mark {
+  display: inline-grid;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .52);
+  border-radius: 4px;
+  background: rgb(var(--hudby-surface-2-rgb));
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .studio-result-meta .image-studio__model-mark img {
+  display: block;
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .chead .studio-result-meta .image-studio__model-mark-fallback {
+  display: none;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 7px;
+  font-weight: 700;
+}
