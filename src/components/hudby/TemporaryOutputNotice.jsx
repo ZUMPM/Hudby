@@ -12,7 +12,7 @@ function formatCountdown(milliseconds) {
   return `${seconds}s`;
 }
 
-export default function TemporaryOutputNotice({ expiresAt, isBillingPending = false, isProviderHosted = false, onExpired }) {
+export default function TemporaryOutputNotice({ expiresAt, isBillingPending = false, isProviderHosted = false, onExpired, compact = false }) {
   const expiryMs = Date.parse(String(expiresAt || ""));
   const [now, setNow] = useState(Date.now());
   const notifiedRef = useRef(false);
@@ -64,6 +64,13 @@ export default function TemporaryOutputNotice({ expiresAt, isBillingPending = fa
         : "It is no longer available and HUDBY cannot recover it.";
     countdown = "Expired";
   }
+
+  if (compact) return (
+    <div className={`hudby-retention-notice hudby-retention-notice--compact is-${state}`} role="status" aria-live={state === "expired" ? "assertive" : "off"} title={title}>
+      <Clock3 size={13} />
+      <span>{countdown}</span>
+    </div>
+  );
 
   return (
     <div className={`hudby-retention-notice is-${state}`} role="status" aria-live={state === "expired" ? "assertive" : "off"}>
