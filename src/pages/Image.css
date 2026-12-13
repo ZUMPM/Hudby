@@ -5446,3 +5446,27 @@ prompt
   }
 }
 
+
+/* Generated Image Studio output: let the image sit directly on the workspace
+   background, matching Video Studio's clean media presentation. Keep the
+   framed treatment for upload/reference controls and the rest of the UI. */
+.image-studio--reference .image-studio__result-wrap {
+  padding: 0;
+}
+.image-studio--reference .image-studio__main-image {
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.image-studio--reference .image-studio__main-image img {
+  max-width: 100%;
+  max-height: min(66vh, 760px);
+  object-fit: contain;
+}
+.image-studio--reference .image-studio__thumbnails {
+  padding-top: 12px;
+}
+.image-studio--reference .image-studio__result-meta {
+  padding: 13px 2px 2px;
+}
