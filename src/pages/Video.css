@@ -849,3 +849,37 @@
     transition: none;
   }
 }
+
+
+/* Keep Video Studio filling the AppShell content viewport after SPA route remounts.
+   Its parent is a flex-sized, overflow-hidden content region; establish a full-height
+   flex layout here instead of relying on percentage heights through an auto-sized root. */
+@media (min-width: 901px) {
+  .hudby-app-content > .video-studio--reference {
+    display: flex !important;
+    flex: 1 1 0% !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+  .video-studio--reference > .studio {
+    flex: 1 1 0% !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+  }
+  .video-studio--reference > .studio > .body {
+    flex: 1 1 0% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+  }
+}
