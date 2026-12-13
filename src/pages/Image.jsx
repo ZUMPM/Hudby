@@ -973,6 +973,7 @@ export default function ImageStudio() {
                   <button type="button" className="studio-output-action" title="Download image" aria-label="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={14} /><span>Download</span></button>
                 </div>
               </>}
+              {activeGeneration?.status === "completed_settlement_pending" && <button type="button" className="studio-output-action" onClick={() => reconcileGeneration(activeGeneration)}><AlertCircle size={13} /><span>Check billing</span></button>}
               {(activeGeneration || analysisResult) && <button type="button" className="ab" onClick={() => { setActiveId(null); setActiveImageIndex(0); setAnalysisResult(null); setPrompt(""); }}><Sparkles size={14} />New image</button>}
             </div>
 
@@ -1034,12 +1035,6 @@ export default function ImageStudio() {
                           : <span className="image-studio__thumbnail-expired"><Clock3 size={13} /></span>}
                       </button>
                     ))}
-                  </div>
-                )}
-                {activeGeneration?.status === "completed_settlement_pending" && (
-                  <div className="image-studio__notice">
-                    <AlertCircle size={14} /><span className="flex-1">Your image is ready, but final billing reconciliation is pending. Reserved credits remain held.</span>
-                    <button type="button" onClick={() => reconcileGeneration(activeGeneration)} className="underline">Check billing</button>
                   </div>
                 )}
               </div>
