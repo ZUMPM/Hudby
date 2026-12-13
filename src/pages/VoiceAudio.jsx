@@ -1230,7 +1230,7 @@ export default function VoiceAudio() {
                   const itemIsAudio = audioOutputTools.includes(item.tool);
                   const itemCanPlay = itemIsAudio && Number(item.output_bytes)>0 && ["completed","completed_settlement_pending"].includes(item.status);
                   return <div key={item.id} className={activeId===item.id?"history-card on":"history-card"}>
-                    <button type="button" className="history-select" onClick={()=>{setActiveId(item.id);if(item.status==="expired"||item.settings?.output_expired===true||(item.expires_at&&Date.parse(item.expires_at)<=Date.now()))setExpiredOutput(item);}} aria-label={`Open ${toolName(item.tool)} generation`}>
+                    <button type="button" className="history-select" onClick={()=>{setActiveId(item.id);setExpiredOutput(item.status==="expired"||item.settings?.output_expired===true||(item.expires_at&&Date.parse(item.expires_at)<=Date.now())?item:null);}} aria-label={`Open ${toolName(item.tool)} generation`}>
                       <span className="history-thumb"><AudioLines size={17}/></span>
                       <span className="history-copy"><b>{toolName(item.tool)}</b><small>{item.actual_model||item.model}</small><small>{statusLabels[item.status]||item.status} · {new Date(item.created_at).toLocaleDateString()}</small></span>
                     </button>
