@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
+import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, Captions, ChevronDown, Clock3, Mic, Music2,
@@ -132,7 +133,7 @@ export default function Video() {
   const modelCatalog = { generation: models, ...toolModels, analysis: analysisModels };
   const availableModels = useMemo(() => getVideoStudioModelPool(activeTool, modelCatalog), [activeTool, models, toolModels, analysisModels]);
   const selectedModel = availableModels.find((item) => item.id === modelId) || null;
-  const activeGeneration = activeId === "new" ? null : generations.find((item) => item.id === activeId) || (activeId ? null : generations[0]) || null;
+  const activeGeneration = activeId === "new" ? null : generations.find((item) => item.id === activeId) || null;
   const pricingAudioMode = selectedModel?.generate_audio === true ? Boolean(generateAudio) : Boolean(selectedModel?.hudby_audio_pricing_mode);
   const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) => Boolean(option.generate_audio) === pricingAudioMode) || [];
   const supportedDurations = [...new Set(pricedOptions.map((option) => Number(option.duration)))].sort((a, b) => a - b);
@@ -701,8 +702,6 @@ export default function Video() {
   const completed = Boolean(activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status));
   const mediaReady = activeTool.requiresVideoUpload ? Boolean(videoUpload && !videoUploading) : activeTool.requiresImages ? images.length > 0 : activeTool.requiresParent ? Boolean(parentGenerationId) : true;
   const firstStepDone = activeTool.requiresVideoUpload || activeTool.requiresImages || activeTool.requiresParent ? mediaReady : Boolean(prompt.trim());
-  const stepStates = [firstStepDone ? "done" : "cur", selectedModel ? "done" : firstStepDone ? "cur" : "", busy ? "busy" : completed ? "done" : canSubmit ? "cur" : ""];
-  const stepLabels = [activeTool.requiresVideoUpload || activeTool.requiresImages || activeTool.requiresParent ? "Add media" : "Describe", "Choose settings", activeTool.analysis ? "Analyze" : "Generate"];
   const promptExamples = activeTool.analysis
     ? ["Summarize the key events", "What happens at the start?", "List the objects and people", "Describe the camera work"]
     : activeTool.workspace === "edit"
@@ -772,33 +771,21 @@ export default function Video() {
               {activeGeneration && <button type="button" className="ab" onClick={() => { setActiveId("new"); setPreviewUrl(""); setAnalysisResult(""); setPrompt(""); requestIdRef.current = null; }}><Sparkles size={14} />Tool guide</button>}
             </div>
 
-            <div className="steps" role="list" aria-label="Video workflow steps">
-              {stepLabels.map((label, index) => <div key={label} className={"stp1 " + stepStates[index]} role="listitem" aria-current={stepStates[index] === "cur" ? "step" : undefined}>
-                <span className="stn">{stepStates[index] === "done" ? "✓" : stepStates[index] === "busy" ? <Loader2 size={12} className="animate-spin" /> : index + 1}</span>
-                <span className="stt"><b>{label}</b></span>
-              </div>)}
-            </div>
-
             <div className="stage">
-              <div id="intro">
+              <div id="intro" className={activeGeneration ? "" : "studio-empty-state"}>
                 {!activeGeneration && <>
-                  {!activeTool.requiresVideoUpload && !activeTool.requiresImages && !activeTool.requiresParent && <>
-                    <div className="exh">Start with an idea</div>
-                    <div className="exl">{[
-                      "Drone glides over a misty pine forest at sunrise",
-                      "Macro ink swirling through water in slow motion",
-                      "Cyberpunk night market, handheld camera, rain",
-                      "Paper boat drifting down a gutter, dolly in",
-                      "Skateboarder mid-air at golden hour",
-                      "Time-lapse of clouds moving over a mountain",
-                    ].map((example) => <button key={example} type="button" className="exr" onClick={() => setPrompt(example)}><span>{example}</span></button>)}</div>
-                  </>}
-                  {activeTool.requiresImages && images.length === 0 && <button type="button" className="drop" onClick={() => fileRef.current?.click()} disabled={loading || !selectedModel}>
-                    <span className="big-ic"><Upload size={22} /></span><b>{uploadLabel}</b><span>Choose an image or add it in the prompt bar below</span><small>PNG, JPG or WebP · 2 MB each · secure temporary upload</small>
-                  </button>}
-                  {activeTool.requiresVideoUpload && !videoUpload && <button type="button" className="drop" onClick={() => videoFileRef.current?.click()} disabled={videoUploading}>
-                    <span className="big-ic">{videoUploading ? <Loader2 size={22} className="animate-spin" /> : <Upload size={22} />}</span><b>{videoUploading ? "Uploading " + videoUploadProgress + "%" : "Upload an MP4 video"}</b><span>Choose the clip you want HUDBY to analyze or edit</span><small>Private upload · MP4 · up to 100 MB</small>
-                  </button>}
+                  <GradientASCIIBackground />
+                  <div className="studio-empty-state__content">
+                    <span className="studio-empty-state__eyebrow">VIDEO STUDIO</span>
+                    <h3>{activeTool.requiresVideoUpload ? "Bring a video to work with" : activeTool.requiresImages ? "Turn images into motion" : activeTool.requiresParent ? "Continue your video project" : "Turn your idea into motion"}</h3>
+                    <p>{activeTool.requiresVideoUpload ? "Upload your clip to analyze, transform or refine it with AI." : activeTool.requiresImages ? "Add your starting image, describe the movement and generate a video." : activeTool.requiresParent ? "Choose the source project or clip, then describe how you want to extend it." : "Describe the scene, camera movement and atmosphere. Choose your model and settings, then generate."}</p>
+                    {activeTool.requiresImages && images.length === 0 && <button type="button" className="drop" onClick={() => fileRef.current?.click()} disabled={loading || !selectedModel}>
+                      <span className="big-ic"><Upload size={22} /></span><b>{uploadLabel}</b><span>Choose an image or add it in the prompt bar below</span><small>PNG, JPG or WebP · 2 MB each · secure temporary upload</small>
+                    </button>}
+                    {activeTool.requiresVideoUpload && !videoUpload && <button type="button" className="drop" onClick={() => videoFileRef.current?.click()} disabled={videoUploading}>
+                      <span className="big-ic">{videoUploading ? <Loader2 size={22} className="animate-spin" /> : <Upload size={22} />}</span><b>{videoUploading ? "Uploading " + videoUploadProgress + "%" : "Upload an MP4 video"}</b><span>Choose the clip you want HUDBY to analyze or edit</span><small>Private upload · MP4 · up to 100 MB</small>
+                    </button>}
+                  </div>
                 </>}
               </div>
 
