@@ -1131,8 +1131,8 @@ export default function VoiceAudio() {
             <div className="stage" id="stage">
               {(activeGeneration || transcriptResult || understandingResult) && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
               <div id="intro" className={!activeGeneration && !transcriptResult && !understandingResult ? "studio-empty-state" : ""}>
-                <GradientASCIIBackground />
                 {!activeGeneration && !transcriptResult && !understandingResult && <>
+                  <GradientASCIIBackground />
                   
                   <div className="studio-empty-state__content">
                     <span className="studio-empty-state__eyebrow">VOICE &amp; AUDIO STUDIO</span>
