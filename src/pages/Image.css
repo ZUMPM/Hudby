@@ -5447,65 +5447,96 @@ prompt
 }
 
 
-/* Generated Image Studio output: let the image sit directly on the workspace
-   background, matching Video Studio's clean media presentation. Keep the
-   framed treatment for upload/reference controls and the rest of the UI. */
-.image-studio--reference .image-studio__result-wrap {
-  padding: 0;
+/* Image Studio generated result: mirror Video Studio's unframed media layout.
+   Use the same higher-specificity canvas selectors as the existing workspace
+   rules so the old framed image surface and mobile sizing cannot win later. */
+.image-studio--reference .canvas .stage {
+  padding: 18px clamp(16px, 2.5vw, 34px);
 }
-.image-studio--reference .image-studio__main-image {
-  min-height: 0;
-  border: 0;
-  border-radius: 0;
+.image-studio--reference .canvas .image-studio__result-feed {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: center;
   background: transparent;
 }
-.image-studio--reference .image-studio__main-image img {
-  max-width: 100%;
-  max-height: min(66vh, 760px);
-  object-fit: contain;
-}
-.image-studio--reference .image-studio__thumbnails {
-  padding-top: 12px;
-}
-.image-studio--reference .image-studio__result-meta {
-  padding: 13px 2px 2px;
-}
-
-
-/* Match Video Studio's generated-media layering: DotGrid is the stage background,
-   with the completed image rendered cleanly above it instead of inside a panel. */
-.image-studio--reference .stage {
-  position: relative;
-}
-.image-studio--reference .studio-dot-grid {
-  z-index: 0;
-}
-.image-studio--reference .image-studio__result-feed {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-}
-.image-studio--reference .image-studio__result-wrap {
+.image-studio--reference .canvas .image-studio__result-wrap {
   display: flex;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
-  padding: 12px 12px 0;
-}
-.image-studio--reference .image-studio__main-image {
-  min-height: 0;
-  width: 100%;
+  gap: 0;
+  margin: auto 0;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
 }
-.image-studio--reference .image-studio__main-image img {
-  max-width: 100%;
-  max-height: min(58vh, 560px);
+.image-studio--reference .canvas .image-studio__main-image {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  place-items: center;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.image-studio--reference .canvas .image-studio__main-image img {
+  display: block;
   width: auto;
   height: auto;
+  max-width: 100%;
+  max-height: min(68vh, 820px);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   object-fit: contain;
+  filter: none;
+  box-shadow: none;
 }
-.image-studio--reference .image-studio__thumbnails,
-.image-studio--reference .image-studio__result-meta {
+.image-studio--reference .canvas .image-studio__thumbnails {
   width: 100%;
+  justify-content: center;
+  padding: 12px 0 2px;
+}
+.image-studio--reference .canvas .image-studio__result-meta {
+  display: flex;
+  width: 100%;
+  max-width: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  margin: 12px 0 0;
+  padding: 12px 2px 6px;
+  border: 0;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .55);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+@media (max-width: 900px) {
+  .image-studio--reference .canvas .stage {
+    padding: 14px 12px 16px;
+  }
+  .image-studio--reference .canvas .image-studio__main-image {
+    min-height: 0;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .image-studio--reference .canvas .image-studio__main-image img {
+    max-height: min(68vh, 820px);
+  }
 }
