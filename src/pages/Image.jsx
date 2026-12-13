@@ -927,7 +927,25 @@ export default function ImageStudio() {
           <section className="card canvas" data-component="Canvas">
             <div className="chead">
               <span className="hic"><ActiveToolIcon size={18} /></span>
-              <div><h2>{selectedToolConfig?.label || "Image Studio"}</h2><p>{selectedToolConfig?.description || "Create, edit and understand images."}</p></div>
+              <div className="studio-canvas-title">
+                <h2>{selectedToolConfig?.label || "Image Studio"}</h2>
+                {activeGeneration ? <div className="studio-result-meta">
+                  <span className="image-studio__model-mark" aria-hidden="true">
+                    <img src={providerLogo(activeModelProvider)} alt="" loading="lazy" onError={(event) => {
+                      event.currentTarget.style.display = "none";
+                      if (event.currentTarget.nextElementSibling instanceof HTMLElement) event.currentTarget.nextElementSibling.style.display = "grid";
+                    }} />
+                    <span className="image-studio__model-mark-fallback">{activeModelProvider.split(/[-_.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "AI"}</span>
+                  </span>
+                  <span className="studio-result-meta__model" title={activeModelRecord?.name || generationModelId}>
+                    {activeModelRecord?.name || String(generationModelId || "Image model").split("/").pop().replace(/[-_]/g, " ")}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <time dateTime={activeGeneration.created_at || undefined}>
+                    {activeGeneration.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Time unavailable"}
+                  </time>
+                </div> : <p>{selectedToolConfig?.description || "Create, edit and understand images."}</p>}
+              </div>
               <span className="sp" />
               {selectedToolConfig?.requiresReference && <span className="need"><ImagePlus size={13} />Needs image</span>}
               {activeGeneration && <span className="need">{activeImageExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
@@ -994,20 +1012,6 @@ export default function ImageStudio() {
                   </div>
                 )}
                 <div className="image-studio__result-meta">
-                  <span className="image-studio__model-mark" aria-hidden="true">
-                    <img src={providerLogo(activeModelProvider)} alt="" loading="lazy" onError={(event) => {
-                      event.currentTarget.style.display = "none";
-                      if (event.currentTarget.nextElementSibling instanceof HTMLElement) event.currentTarget.nextElementSibling.style.display = "grid";
-                    }} />
-                    <span className="image-studio__model-mark-fallback">{activeModelProvider.split(/[-_.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "AI"}</span>
-                  </span>
-                  <span className="image-studio__model-name" title={activeModelRecord?.name || generationModelId}>
-                    {activeModelRecord?.name || String(generationModelId || "Image model").split("/").pop().replace(/[-_]/g, " ")}
-                  </span>
-                  <span className="image-studio__meta-dot">·</span>
-                  <time className="image-studio__timestamp" dateTime={activeGeneration?.created_at || undefined}>
-                    {activeGeneration?.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Time unavailable"}
-                  </time>
                   <button type="button" className="image-studio__icon-action" title="Copy full prompt" aria-label="Copy full prompt"
                     onClick={async () => {
                       try {
