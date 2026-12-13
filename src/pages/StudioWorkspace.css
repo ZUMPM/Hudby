@@ -1332,3 +1332,26 @@
 :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #feed:empty {
   display: none !important;
 }
+
+
+/* DotGrid sits beneath all centre-stage content, not only the empty welcome state. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage {
+  position: relative !important;
+  isolation: isolate;
+  background: transparent !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > .studio-dot-grid {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  opacity: .82;
+  pointer-events: none;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #intro,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #feed {
+  position: relative;
+  z-index: 1;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #intro.studio-empty-state {
+  background: transparent !important;
+}
