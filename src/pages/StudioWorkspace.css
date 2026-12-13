@@ -1244,6 +1244,8 @@
 }
 :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage:has(> #intro.studio-empty-state) {
   overflow: hidden !important;
+  overflow-y: hidden !important;
+  scrollbar-gutter: auto !important;
   padding: 0 !important;
 }
 :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #intro.studio-empty-state {
