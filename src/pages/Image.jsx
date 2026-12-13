@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
+import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
@@ -222,7 +223,7 @@ export default function ImageStudio() {
       const data = await invokeImage({ action: "list" });
       const items = data.generations || [];
       setGenerations(items);
-      setActiveId((current) => current && items.some((item) => item.id === current) ? current : items[0]?.id || null);
+      setActiveId((current) => current && items.some((item) => item.id === current) ? current : null);
       return items;
     } catch (error) {
       setHistoryError(error.message || "Could not load your image history.");
@@ -863,8 +864,6 @@ export default function ImageStudio() {
       (!selectedToolConfig?.requiresReference || references.length > 0) &&
       (!markupReference || (supportsMarkup && references.length > 0)) && !pendingRequestId));
   const firstStepDone = isAnalyze || selectedToolConfig?.requiresReference ? references.length > 0 : Boolean(prompt.trim());
-  const stepStates = [firstStepDone ? "done" : "cur", (isAnalyze ? Boolean(visionModelId) : Boolean(selectedModel)) ? "done" : firstStepDone ? "cur" : "", submitting ? "busy" : activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status) ? "done" : canSubmit ? "cur" : ""];
-  const stepLabels = [isAnalyze || selectedToolConfig?.requiresReference ? "Add image" : "Describe", "Choose settings", isAnalyze ? "Analyze" : "Generate"];
   const promptExamples = isAnalyze
     ? ["Describe the scene", "Extract visible text", "Review composition", "Identify key details"]
     : activeWorkspace === "EDIT"
@@ -936,22 +935,17 @@ export default function ImageStudio() {
               {(activeGeneration || analysisResult) && <button type="button" className="ab" onClick={() => { setActiveId(null); setActiveImageIndex(0); setAnalysisResult(null); setPrompt(""); }}><Sparkles size={14} />New image</button>}
             </div>
 
-            <div className="steps" role="list" aria-label="Image workflow steps">
-              {stepLabels.map((label, index) => <div key={label} className={"stp1 " + stepStates[index]} role="listitem" aria-current={stepStates[index] === "cur" ? "step" : undefined}>
-                <span className="stn">{stepStates[index] === "done" ? "✓" : stepStates[index] === "busy" ? <Loader2 size={12} className="animate-spin" /> : index + 1}</span>
-                <span className="stt"><b>{label}</b></span>
-              </div>)}
-            </div>
-
             <div className="stage">
-              {!activeGeneration && !analysisResult && <div id="intro">
-                {!isAnalyze && !selectedToolConfig?.requiresReference && <>
-                  <div className="exh">Start with an idea</div>
-                  <div className="exl">{["A sculptural glass perfume bottle on a warm studio set", "A cinematic portrait in soft window light", "A minimal architectural scene at golden hour", "A detailed editorial still life with rich textures"].map((example) => <button key={example} type="button" className="exr" onClick={() => setPrompt(example)}><span>{example}</span></button>)}</div>
-                </>}
-                {(isAnalyze || selectedToolConfig?.requiresReference) && references.length === 0 && (isAnalyze || maxReferences > 0) && <button type="button" className="drop" onClick={() => fileRef.current?.click()} disabled={loading || loadingEndpoints || (!isAnalyze && !selectedModel)}>
-                  <span className="big-ic"><Upload size={22} /></span><b>{isAnalyze ? "Upload an image to analyze" : "Add a source image"}</b><span>Choose the image you want to inspect or edit</span><small>PNG, JPG or WebP · secure temporary processing</small>
-                </button>}
+              {!activeGeneration && !analysisResult && <div id="intro" className="studio-empty-state">
+                <GradientASCIIBackground />
+                <div className="studio-empty-state__content">
+                  <span className="studio-empty-state__eyebrow">IMAGE STUDIO</span>
+                  <h3>{isAnalyze ? "Understand any image" : selectedToolConfig?.requiresReference ? "Start with a source image" : "Bring your idea to life"}</h3>
+                  <p>{isAnalyze ? "Upload an image and ask a question to uncover details, text and visual context." : selectedToolConfig?.requiresReference ? "Add a reference image, then describe the changes you want HUDBY to make." : "Describe the image you want to create. Refine the look with your model and settings, then generate."}</p>
+                  {(isAnalyze || selectedToolConfig?.requiresReference) && references.length === 0 && <button type="button" className="drop" onClick={() => fileRef.current?.click()} disabled={loading || loadingEndpoints || (!isAnalyze && !selectedModel)}>
+                    <span className="big-ic"><Upload size={22} /></span><b>{isAnalyze ? "Upload an image to analyze" : "Add a source image"}</b><span>Choose the image you want to inspect or edit</span><small>PNG, JPG or WebP · secure temporary processing</small>
+                  </button>}
+                </div>
               </div>}
 
               <div id="feed" className="image-studio__result-feed" aria-live="polite">
