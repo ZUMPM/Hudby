@@ -1322,3 +1322,7 @@
     padding: 21px 18px;
   }
 }
+
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .canvas > .stage > #feed:empty {
+  display: none !important;
+}
