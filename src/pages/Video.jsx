@@ -701,7 +701,6 @@ export default function Video() {
 
   const completed = Boolean(activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status));
   const mediaReady = activeTool.requiresVideoUpload ? Boolean(videoUpload && !videoUploading) : activeTool.requiresImages ? images.length > 0 : activeTool.requiresParent ? Boolean(parentGenerationId) : true;
-  const firstStepDone = activeTool.requiresVideoUpload || activeTool.requiresImages || activeTool.requiresParent ? mediaReady : Boolean(prompt.trim());
   const promptExamples = activeTool.analysis
     ? ["Summarize the key events", "What happens at the start?", "List the objects and people", "Describe the camera work"]
     : activeTool.workspace === "edit"
