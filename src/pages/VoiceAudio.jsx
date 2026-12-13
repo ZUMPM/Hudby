@@ -808,6 +808,12 @@ export default function VoiceAudio() {
     if (!category) return;
     setCategoryId(nextCategory);
     setToolId(category.tools[0].id);
+    setActiveId(null);
+    setTranscriptResult(null);
+    setUnderstandingResult(null);
+    setGeneratedScript("");
+    setGeneratedScriptTitle("");
+    setGeneratedScriptGenerationId(null);
     setEstimate(null);
   };
 
