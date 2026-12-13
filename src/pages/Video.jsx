@@ -5,7 +5,7 @@ import DotGrid from "@/components/DotGrid";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, Captions, ChevronDown, Clock3, Mic, Music2,
-  Film, Loader2, Plus,
+  Film, Loader2, Plus, Copy,
   Sparkles, Trash2, Upload, X, ImagePlus, Images, Package, MessageCircle, Presentation, Scissors, Palette, Languages, Mic2, ArrowUpRight, ScanEye, FileText,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -706,6 +706,9 @@ export default function Video() {
     estimatedCost !== null;
 
   const completed = Boolean(activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status));
+  useEffect(() => {
+    if (completed && activeGeneration?.mode !== "analysis") setComposerExpanded(false);
+  }, [activeGeneration?.id, activeGeneration?.status, activeGeneration?.mode]);
   const mediaReady = activeTool.requiresVideoUpload ? Boolean(videoUpload && !videoUploading) : activeTool.requiresImages ? images.length > 0 : activeTool.requiresParent ? Boolean(parentGenerationId) : true;
   const promptExamples = activeTool.analysis
     ? ["Summarize the key events", "What happens at the start?", "List the objects and people", "Describe the camera work"]
@@ -791,7 +794,20 @@ export default function Video() {
               {activeGeneration && <span className="need">{activeOutputExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
               {activeGeneration && <button type="button" className="ab" onClick={() => { setActiveId("new"); setPreviewUrl(""); setAnalysisResult(""); setPrompt(""); requestIdRef.current = null; }}><Sparkles size={14} />Tool guide</button>}
             </div>
-
+            {completed && activeGeneration.mode !== "analysis" && <div className="studio-output-toolbar" aria-label="Video output actions">
+              {activeGeneration.expires_at && <TemporaryOutputNotice compact expiresAt={activeGeneration.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} onExpired={() => {
+                previewRequestRef.current += 1;
+                setPreviewLoading(false);
+                setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
+                setGenerations((current) => current.map((row) => row.id === activeGeneration.id
+                  ? { ...row, settings: { ...(row.settings || {}), output_status: "expired", output_expired: true, output_expired_at: row.settings?.output_expired_at || new Date().toISOString() } }
+                  : row));
+              }} />}
+              <div className="studio-output-actions">
+                <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
+                <button type="button" className="studio-output-action studio-output-action--primary" title="Download video" aria-label="Download video" onClick={downloadVideo} disabled={!previewUrl || activeOutputExpired}><ArrowDownToLine size={14} /><span>Download</span></button>
+              </div>
+            </div>}
             <div className="stage">
               {activeGeneration && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
               <div id="intro" className={activeGeneration ? "" : "studio-empty-state"}>
@@ -828,31 +844,6 @@ export default function Video() {
                                   ? <div><AlertCircle size={28} /><b>Video generation failed</b><span>{activeGeneration.error_message || "The provider could not complete this request."}</span></div>
                                   : <div><Film size={28} /><b>{statusLabels[activeGeneration.status] || "Preparing video"}</b><span>Your private video will appear here when it is ready.</span></div>}
                           </div>}
-                  </div>
-                  <div className="gb">
-                    <div className="gh">
-                      <span className="av">{(selectedModel?.provider || activeGeneration.model?.split("/")?.[0] || "V")[0].toUpperCase()}</span>
-                      <div className="gm"><b>{VIDEO_STUDIO_TOOL_MAP[activeGeneration.settings?.tool || activeToolId]?.label || activeTool.label}</b><small>{statusLabels[activeGeneration.status] || activeGeneration.status}</small></div>
-                      <span className="exp"><Clock3 size={13} />{activeOutputExpired ? "Expired" : activeGeneration.expires_at ? new Date(activeGeneration.expires_at).toLocaleString() : "Private output"}</span>
-                    </div>
-                    {activeGeneration.prompt && <p className="gp">{activeGeneration.prompt}</p>}
-                    {activeGeneration.status === "completed_settlement_pending" && <div className="note"><AlertCircle size={14} />Video is ready; credit reconciliation is still pending.</div>}
-                    {activeGeneration.status === "failed" && <div className="note"><AlertCircle size={14} />{activeGeneration.error_message || "The video provider could not complete this request."}</div>}
-                    {completed && activeGeneration.mode !== "analysis" && activeGeneration.expires_at && <TemporaryOutputNotice
-                      expiresAt={activeGeneration.expires_at}
-                      isBillingPending={activeGeneration.status === "completed_settlement_pending"}
-                      onExpired={() => {
-                        previewRequestRef.current += 1;
-                        setPreviewLoading(false);
-                        setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
-                        setGenerations((current) => current.map((row) => row.id === activeGeneration.id
-                          ? { ...row, settings: { ...(row.settings || {}), output_status: "expired", output_expired: true, output_expired_at: row.settings?.output_expired_at || new Date().toISOString() } }
-                          : row));
-                      }}
-                    />}
-                    <div className="gf">
-                      <span className="sp" />
-                    </div>
                   </div>
                 </article>}
               </div>
@@ -985,7 +976,7 @@ export default function Video() {
                 <div className="lh"><b>Your videos</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}
                 {!loading && generations.length === 0 && <div className="empty2"><b>Nothing here yet</b>Everything you create appears here for 24 hours.</div>}
-                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => setActiveId(item.id)} title={item.prompt || item.model}>
+                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setActiveId(item.id); setPreviewUrl(""); setAnalysisResult(""); setPrompt(item.prompt || ""); setComposerExpanded(false); }} title={item.prompt || item.model}>
                   <span className="history-tile__icon"><Film size={18} /></span><b>{item.prompt || VIDEO_STUDIO_TOOL_MAP[item.settings?.tool]?.label || "Untitled video"}</b><small>{item.model}</small><em>{statusLabels[item.status] || item.status}</em>
                 </button>)}</div>
               </>}
