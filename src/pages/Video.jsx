@@ -414,6 +414,17 @@ export default function Video() {
       toast.info(tool.disabledReason || "This workflow is not available yet.");
       return;
     }
+
+    // Invalidate any library-video preview request before changing the active
+    // generation. A late response must never repopulate the previous tool's stage.
+    previewRequestRef.current += 1;
+    setPreviewLoading(false);
+    setPreviewUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return "";
+    });
+    setExpiredOutput(null);
+
     setActiveWorkspace(tool.workspace);
     setActiveToolId(tool.id);
     setActiveId("new");
