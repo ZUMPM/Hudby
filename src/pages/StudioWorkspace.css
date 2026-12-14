@@ -1871,3 +1871,15 @@
   padding-block: 24px;
 }
 
+/* Welcome stage sizing: fill the complete centre panel and keep its content centred. */
+:is(.image-studio--reference, .video-studio--reference) .studio > .body > .canvas > .stage > #intro.studio-empty-state {
+  display: grid !important;
+  flex: 1 0 100% !important;
+  place-items: center !important;
+  align-self: stretch !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 100% !important;
+  margin: 0 !important;
+  box-sizing: border-box;
+}
