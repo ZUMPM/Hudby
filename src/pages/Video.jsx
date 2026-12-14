@@ -239,7 +239,7 @@ export default function Video() {
       : Boolean(selectedModel.hudby_audio_pricing_mode);
     const options = (selectedModel.hudby_pricing_options || []).filter((option) => option.generate_audio === initialPricingAudio);
     const availableDurations = [...new Set(options.map((option) => Number(option.duration)))].sort((a, b) => a - b);
-    const initialDuration = availableDurations[0];
+    const initialDuration = availableDurations.includes(3) ? 3 : availableDurations[0];
     const availableResolutions = [...new Set(options.filter((option) => Number(option.duration) === initialDuration).map((option) => option.resolution))];
     const initialResolution = availableResolutions[0];
     const availableRatios = [...new Set(options.filter((option) => Number(option.duration) === initialDuration && option.resolution === initialResolution).map((option) => option.aspect_ratio))];
@@ -969,7 +969,29 @@ export default function Video() {
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec" data-sec="video-format">
                   <div className="lab">Duration <b>{duration ? duration + "s" : "—"}</b></div>
-                  <div className="seg" role="group" aria-label="Video duration">{supportedDurations.map((value) => <button key={value} type="button" className={Number(duration) === value ? "on" : ""} aria-pressed={Number(duration) === value} onClick={() => setDuration(String(value))}>{value}s</button>)}</div>
+                  <input
+                    className="fld video-duration-input"
+                    type="number"
+                    min={supportedDurations[0] ?? 1}
+                    max={supportedDurations[supportedDurations.length - 1] ?? 30}
+                    step="1"
+                    value={duration}
+                    disabled={!selectedModel || supportedDurations.length === 0 || submitting}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      if (next === "") { setDuration(""); return; }
+                      const seconds = Number(next);
+                      if (Number.isInteger(seconds) && supportedDurations.includes(seconds)) setDuration(next);
+                    }}
+                    aria-label="Video duration in seconds"
+                  />
+                  <p className="hint">
+                    {supportedDurations.length
+                      ? (supportedDurations.every((value, index) => index === 0 || value === supportedDurations[index - 1] + 1)
+                        ? `Enter ${supportedDurations[0]}–${supportedDurations[supportedDurations.length - 1]} seconds.`
+                        : `Supported durations: ${supportedDurations.join(", ")} seconds.`)
+                      : "No verified durations are available for this model."}
+                  </p>
                   <div className="lab" style={{ marginTop: 14 }}>Resolution <b>{resolution || "—"}</b></div>
                   <div className="seg" role="group" aria-label="Video resolution">{supportedResolutions.map((value) => <button key={value} type="button" className={resolution === value ? "on" : ""} aria-pressed={resolution === value} onClick={() => setResolution(value)}>{value}</button>)}</div>
                   <div className="lab" style={{ marginTop: 14 }}>Aspect ratio <b>{aspectRatio || "—"}</b></div>
