@@ -147,11 +147,12 @@ export default function Video() {
   const pricingAudioMode = selectedModel?.generate_audio === true ? Boolean(generateAudio) : Boolean(selectedModel?.hudby_audio_pricing_mode);
   const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) => Boolean(option.generate_audio) === pricingAudioMode) || [];
   const supportedDurations = [...new Set(pricedOptions.map((option) => Number(option.duration)))].sort((a, b) => a - b);
+  const durationControlActive = activeTool.modelPool === "generation" || activeTool.requiresParent;
   const durationDraftNumber = durationDraft.trim() === "" ? NaN : Number(durationDraft);
-  const durationDraftValid = Number.isInteger(durationDraftNumber) && supportedDurations.includes(durationDraftNumber);
-  const durationDraftOutOfRange = Number.isFinite(durationDraftNumber) && supportedDurations.length > 0 &&
+  const durationDraftValid = !durationControlActive || (Number.isInteger(durationDraftNumber) && supportedDurations.includes(durationDraftNumber));
+  const durationDraftOutOfRange = durationControlActive && Number.isFinite(durationDraftNumber) && supportedDurations.length > 0 &&
     (durationDraftNumber < supportedDurations[0] || durationDraftNumber > supportedDurations[supportedDurations.length - 1]);
-  const durationDraftInvalid = durationDraft.trim() !== "" && !durationDraftValid;
+  const durationDraftInvalid = durationControlActive && durationDraft.trim() !== "" && !durationDraftValid;
   const durationDraftMessage = durationDraftInvalid
     ? durationDraftOutOfRange
       ? `Unsupported duration. Enter between ${supportedDurations[0]} and ${supportedDurations[supportedDurations.length - 1]} seconds.`
@@ -567,6 +568,7 @@ export default function Video() {
 
   const createVideo = async () => {
     if (!selectedModel) return toast.error("No verified model is available for this tool.");
+    if ((activeTool.modelPool === "generation" || activeTool.requiresParent) && !durationDraftValid) return;
     const promptRequired = !activeTool.analysis && !activeTool.language && activeTool.id !== "video-upscaling";
     if (promptRequired && !prompt.trim()) return toast.error("Enter a prompt or script before continuing.");
     if (activeTool.requiresVideoUpload && !videoUpload) return toast.error("Upload an MP4 video first.");
