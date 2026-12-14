@@ -1250,7 +1250,7 @@ export default function VoiceAudio() {
                 <button type="button" className="ab" onClick={()=>loadHistory().catch((error)=>toast.error(error.message))}><RefreshCw size={13}/>Refresh library</button>
               </>}
             </div>
-            <div className="costbox"><div><small>{categoryId==="voice"?(estimate?.estimate_kind?.includes("maximum")?"Maximum reservation":"Estimated cost"):categoryId==="processing"?(transcriptionEstimate?.estimate_kind==="token_maximum"?"Maximum reservation":"Estimated cost"):categoryId==="understanding"?"Maximum reservation":"Pricing in tool"}</small><b><Sparkles size={15}/>{estimatedCredits}<em>credits</em></b></div><span>{costEstimate?.estimate_available?"Final billing is reconciled against provider-reported usage.":"A verified credit estimate is required before generation."}</span></div>
+            <div className="costbox"><div><small>{categoryId==="voice"?(estimate?.estimate_kind?.includes("maximum")?"Maximum credits":"Estimated credits"):categoryId==="processing"?(transcriptionEstimate?.estimate_kind==="token_maximum"?"Maximum credits":"Estimated credits"):categoryId==="understanding"?"Maximum credits":"Credit estimate"}</small><b><Sparkles size={14}/>{estimatedCredits}<em>credits</em></b></div><span>{costEstimate?.estimate_available?"Final charge reconciles to provider usage.":"Verified estimate required before generation."}</span></div>
             <div className="note"><Clock3 size={14}/>Generated audio is private and temporary, with 24-hour retention.</div>
           </aside>
         </div>
