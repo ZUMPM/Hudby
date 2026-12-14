@@ -147,6 +147,18 @@ export default function Video() {
   const pricingAudioMode = selectedModel?.generate_audio === true ? Boolean(generateAudio) : Boolean(selectedModel?.hudby_audio_pricing_mode);
   const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) => Boolean(option.generate_audio) === pricingAudioMode) || [];
   const supportedDurations = [...new Set(pricedOptions.map((option) => Number(option.duration)))].sort((a, b) => a - b);
+  const durationDraftNumber = durationDraft.trim() === "" ? NaN : Number(durationDraft);
+  const durationDraftValid = Number.isInteger(durationDraftNumber) && supportedDurations.includes(durationDraftNumber);
+  const durationDraftOutOfRange = Number.isFinite(durationDraftNumber) && supportedDurations.length > 0 &&
+    (durationDraftNumber < supportedDurations[0] || durationDraftNumber > supportedDurations[supportedDurations.length - 1]);
+  const durationDraftInvalid = durationDraft.trim() !== "" && !durationDraftValid;
+  const durationDraftMessage = durationDraftInvalid
+    ? durationDraftOutOfRange
+      ? `Unsupported duration. Enter between ${supportedDurations[0]} and ${supportedDurations[supportedDurations.length - 1]} seconds.`
+      : supportedDurations.every((value, index) => index === 0 || value === supportedDurations[index - 1] + 1)
+        ? `Enter a whole number between ${supportedDurations[0]} and ${supportedDurations[supportedDurations.length - 1]} seconds.`
+        : `Unsupported duration. Choose ${supportedDurations.join(", ")} seconds.`
+    : "";
   const selectedDuration = duration ? Number(duration) : supportedDurations[0];
   const supportedResolutions = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration).map((option) => option.resolution))];
   const selectedResolution = resolution || supportedResolutions[0] || "";
@@ -720,7 +732,7 @@ export default function Video() {
     !(activeTool.mode !== "text" && activeTool.requiresImages && !images.length) &&
     !(activeTool.modelPool === "avatar" && estimateScriptDurationSeconds(prompt) > 180) &&
     !(activeTool.id !== "video-upscaling" && !activeTool.analysis && !activeTool.language && !prompt.trim()) &&
-    estimatedCost !== null;
+    estimatedCost !== null && durationDraftValid;
 
   const completed = Boolean(activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status));
   useEffect(() => {
@@ -975,7 +987,7 @@ export default function Video() {
                   <div className="lab">Duration <b>{duration ? duration + "s" : "—"}</b></div>
                   <div className="video-duration-control">
                     <input
-                      className="fld video-duration-input"
+                      className={`fld video-duration-input${durationDraftInvalid ? " is-invalid" : ""}`}
                       type="number"
                       min={supportedDurations[0] ?? 1}
                       max={supportedDurations[supportedDurations.length - 1] ?? 30}
@@ -983,19 +995,15 @@ export default function Video() {
                       inputMode="numeric"
                       value={durationDraft}
                       disabled={!selectedModel || supportedDurations.length === 0 || submitting}
-                      onChange={(event) => setDurationDraft(event.target.value)}
-                      onBlur={() => {
-                        if (!durationDraft.trim() || !Number.isFinite(Number(durationDraft))) {
-                          setDurationDraft(duration);
-                          return;
+                      aria-invalid={durationDraftInvalid}
+                      aria-describedby={durationDraftInvalid ? "video-duration-hint" : undefined}
+                      onChange={(event) => {
+                        const nextDraft = event.target.value;
+                        setDurationDraft(nextDraft);
+                        const nextValue = nextDraft.trim() === "" ? NaN : Number(nextDraft);
+                        if (Number.isInteger(nextValue) && supportedDurations.includes(nextValue)) {
+                          setDuration(String(nextValue));
                         }
-                        const entered = Math.round(Number(durationDraft));
-                        const next = supportedDurations.reduce((closest, value) =>
-                          Math.abs(value - entered) < Math.abs(closest - entered) ? value : closest,
-                          supportedDurations[0]
-                        );
-                        setDuration(String(next));
-                        setDurationDraft(String(next));
                       }}
                       onKeyDown={(event) => {
                         if (event.key === "Enter") {
@@ -1022,12 +1030,14 @@ export default function Video() {
                       }}><ChevronDown size={13} /></button>
                     </div>
                   </div>
-                  <p className="hint">
-                    {supportedDurations.length
-                      ? (supportedDurations.every((value, index) => index === 0 || value === supportedDurations[index - 1] + 1)
-                        ? `Enter ${supportedDurations[0]}–${supportedDurations[supportedDurations.length - 1]} seconds.`
-                        : `Supported durations: ${supportedDurations.join(", ")} seconds.`)
-                      : "No verified durations are available for this model."}
+                  <p id="video-duration-hint" className={`hint video-duration-hint${durationDraftInvalid ? " is-invalid" : ""}`} role={durationDraftInvalid ? "status" : undefined}>
+                    {durationDraftInvalid
+                      ? durationDraftMessage
+                      : supportedDurations.length
+                        ? (supportedDurations.every((value, index) => index === 0 || value === supportedDurations[index - 1] + 1)
+                          ? `Enter ${supportedDurations[0]}–${supportedDurations[supportedDurations.length - 1]} seconds.`
+                          : `Supported durations: ${supportedDurations.join(", ")} seconds.`)
+                        : "No verified durations are available for this model."}
                   </p>
                   <div className="lab" style={{ marginTop: 14 }}>Resolution <b>{resolution || "—"}</b></div>
                   <div className="seg" role="group" aria-label="Video resolution">{supportedResolutions.map((value) => <button key={value} type="button" className={resolution === value ? "on" : ""} aria-pressed={resolution === value} onClick={() => setResolution(value)}>{value}</button>)}</div>
