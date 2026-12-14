@@ -114,6 +114,7 @@ export default function Video() {
   const [composerExpanded, setComposerExpanded] = useState(true);
   const [mode, setMode] = useState("text");
   const [duration, setDuration] = useState("");
+  const [durationDraft, setDurationDraft] = useState("");
   const [resolution, setResolution] = useState("");
   const [aspectRatio, setAspectRatio] = useState("");
   const [generateAudio, setGenerateAudio] = useState(true);
@@ -244,6 +245,7 @@ export default function Video() {
     const initialResolution = availableResolutions[0];
     const availableRatios = [...new Set(options.filter((option) => Number(option.duration) === initialDuration && option.resolution === initialResolution).map((option) => option.aspect_ratio))];
     setDuration(initialDuration ? String(initialDuration) : "");
+    setDurationDraft(initialDuration ? String(initialDuration) : "");
     setResolution(initialResolution || "");
     setAspectRatio(availableRatios[0] || "");
     if (activeTool.mode) setMode(activeTool.mode);
@@ -975,13 +977,28 @@ export default function Video() {
                     min={supportedDurations[0] ?? 1}
                     max={supportedDurations[supportedDurations.length - 1] ?? 30}
                     step="1"
-                    value={duration}
+                    inputMode="numeric"
+                    value={durationDraft}
                     disabled={!selectedModel || supportedDurations.length === 0 || submitting}
-                    onChange={(event) => {
-                      const next = event.target.value;
-                      if (next === "") { setDuration(""); return; }
-                      const seconds = Number(next);
-                      if (Number.isInteger(seconds) && supportedDurations.includes(seconds)) setDuration(next);
+                    onChange={(event) => setDurationDraft(event.target.value)}
+                    onBlur={() => {
+                      if (!durationDraft.trim() || !Number.isFinite(Number(durationDraft))) {
+                        setDurationDraft(duration);
+                        return;
+                      }
+                      const entered = Math.round(Number(durationDraft));
+                      const next = supportedDurations.reduce((closest, value) =>
+                        Math.abs(value - entered) < Math.abs(closest - entered) ? value : closest,
+                        supportedDurations[0]
+                      );
+                      setDuration(String(next));
+                      setDurationDraft(String(next));
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        event.currentTarget.blur();
+                      }
                     }}
                     aria-label="Video duration in seconds"
                   />
