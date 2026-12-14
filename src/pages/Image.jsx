@@ -16,6 +16,7 @@ import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import ExpiredOutputDialog from "@/components/hudby/ExpiredOutputDialog";
 import { providerLogo } from "@/components/hudby/ChatComposer";
 import StudioPromptBar from "@/components/hudby/StudioPromptBar";
+import StudioSettingsSkeleton from "@/components/hudby/StudioSettingsSkeleton";
 import "./Image.css";
 import "./StudioWorkspace.css";
 
@@ -1160,7 +1161,7 @@ export default function ImageStudio() {
               <button type="button" role="tab" aria-selected={settingsTab === "library"} className={settingsTab === "library" ? "on" : ""} onClick={() => setSettingsTab("library")}>Library</button>
             </div>
             <div className="sb">
-              {settingsTab === "settings" ? <>
+              {settingsTab === "settings" && (isAnalyze ? visionLoading : loading) ? <StudioSettingsSkeleton /> : settingsTab === "settings" ? <>
                 <section className="sec" data-sec="model">
                   <div className="lab">Model <span>{isAnalyze ? (visionLoading ? "Loading…" : visionModels.length + " via OpenRouter") : availableImageModels.length + " via OpenRouter"}</span></div>
                   {!isAnalyze
