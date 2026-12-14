@@ -1239,8 +1239,8 @@ export default function ImageStudio() {
               </>}
             </div>
             <div className="costbox">
-              <div><small>{isAnalyze ? "Analysis billing" : "Image billing"}</small><b><Sparkles size={15} />Usage-based credits</b></div>
-              <span>{isAnalyze ? "Vision analysis is billed from actual token usage." : "Final image charges use actual provider-reported usage."}</span>
+              <div><small>{isAnalyze ? "Analysis cost" : "Image cost"}</small><b><Sparkles size={14} />Usage-based<em>credits</em></b></div>
+              <span>{isAnalyze ? "Charged by actual token usage." : "Final charge reflects provider usage."}</span>
             </div>
             <div className="note"><Clock3 size={14} />Outputs are kept privately for 24 hours, then deleted.</div>
           </aside>
