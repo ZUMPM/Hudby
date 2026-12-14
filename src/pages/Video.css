@@ -974,11 +974,11 @@
   appearance: none !important;
   padding-right: 32px !important;
 }
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec:has(> select.fi),
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec:has(> select),
 .image-studio--reference .side .image-control:has(> select) {
   position: relative;
 }
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec:has(> select.fi)::after,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec:has(> select)::after,
 .image-studio--reference .side .image-control:has(> select)::after {
   content: "";
   position: absolute;
@@ -994,7 +994,7 @@
   transition: transform .15s ease, border-color .15s ease;
 }
 .image-studio--reference .side .image-control:has(> select)::after { top: 34px; }
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec:has(> select.fi):focus-within::after,
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec:has(> select):focus-within::after,
 .image-studio--reference .side .image-control:has(> select):focus-within::after {
   transform: rotate(225deg);
   border-color: rgb(var(--hudby-accent-bright-rgb));
