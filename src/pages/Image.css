@@ -5588,7 +5588,7 @@ prompt
   display: flex;
   flex: 0 0 64px;
   width: 64px;
-  height: 68px;
+  height: 64px;
   min-width: 0;
   min-height: 0;
   align-items: center;
@@ -5687,7 +5687,7 @@ prompt
   .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .slot {
     flex-basis: 56px;
     width: 56px;
-    height: 60px;
+    height: 56px;
   }
   .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .slots {
     gap: 7px;
