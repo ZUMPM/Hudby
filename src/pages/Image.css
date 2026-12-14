@@ -955,7 +955,7 @@
 }
 .image-studio__history-list { padding-top: 2px; }
 .image-studio__history-item {
-  min-height: 68px;
+  min-height: 64px;
   border-radius: 12px;
   background: rgb(var(--hudby-surface-2-rgb) / .26);
 }
@@ -4956,7 +4956,7 @@ prompt
   }
 
   .image-studio--reference .studio-prompt-content .composer textarea.pr {
-    min-height: 60px;
+    min-height: 56px;
   }
 }
 
@@ -5586,8 +5586,8 @@ prompt
 .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .slot {
   position: relative;
   display: flex;
-  flex: 0 0 68px;
-  width: 68px;
+  flex: 0 0 64px;
+  width: 64px;
   height: 68px;
   min-width: 0;
   min-height: 0;
@@ -5685,8 +5685,8 @@ prompt
 }
 @media (max-width: 900px) {
   .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .slot {
-    flex-basis: 60px;
-    width: 60px;
+    flex-basis: 56px;
+    width: 56px;
     height: 60px;
   }
   .image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .slots {
