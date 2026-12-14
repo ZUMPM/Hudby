@@ -1046,8 +1046,8 @@
   transition: transform .15s ease, border-color .15s ease;
 }
 .image-studio--reference .side .image-control:has(> select)::after { top: 34px; }
-:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec:has(> select):focus-within::after,
-.image-studio--reference .side .image-control:has(> select):focus-within::after {
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec:has(> select):active::after,
+.image-studio--reference .side .image-control:has(> select):active::after {
   transform: rotate(225deg);
   border-color: rgb(var(--hudby-accent-bright-rgb));
 }
