@@ -1166,9 +1166,7 @@ export default function ImageStudio() {
                   <div className="lab">Model <span>{isAnalyze ? (visionLoading ? "Loading…" : visionModels.length + " via OpenRouter") : availableImageModels.length + " via OpenRouter"}</span></div>
                   {!isAnalyze
                     ? <ModelPicker kind="image" models={availableImageModels} value={modelId} onChange={setModelId} disabled={loading || loadingEndpoints} loading={loading} error={modelsError} onRetry={() => loadModels().catch((error) => toast.error(error.message || "Could not reload image models."))} preferAbove />
-                    : <select className="fld" value={visionModelId} onChange={(event) => setVisionModelId(event.target.value)} disabled={visionLoading || !visionModels.length}>
-                        {visionModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
-                      </select>}
+                    : <ModelPicker kind="image" models={visionModels} value={visionModelId} onChange={setVisionModelId} disabled={visionLoading || !visionModels.length} loading={visionLoading} preferAbove />}
                 </section>
                 {!isAnalyze && <section className="sec" data-sec="output-settings">
                   <div className="lab">Output settings <span>Based on model capabilities</span></div>
