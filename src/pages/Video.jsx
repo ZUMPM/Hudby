@@ -116,7 +116,6 @@ export default function Video() {
   const [duration, setDuration] = useState("");
   const [durationDraft, setDurationDraft] = useState("");
 
-  useEffect(() => setDurationDraft(duration), [duration]);
   const [resolution, setResolution] = useState("");
   const [aspectRatio, setAspectRatio] = useState("");
   const [generateAudio, setGenerateAudio] = useState(true);
