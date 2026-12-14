@@ -883,3 +883,22 @@
     min-height: 0 !important;
   }
 }
+
+
+/* Keep Video Studio reference attachment cards the same compact size as Image and Voice. */
+.video-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .slot {
+  flex: 0 0 64px !important;
+  width: 64px !important;
+  height: 64px !important;
+  min-width: 64px !important;
+  min-height: 64px !important;
+}
+@media (max-width: 900px) {
+  .video-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .slot {
+    flex-basis: 56px !important;
+    width: 56px !important;
+    height: 56px !important;
+    min-width: 56px !important;
+    min-height: 56px !important;
+  }
+}
