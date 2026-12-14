@@ -14,6 +14,7 @@ import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import AudioCreationTools from "@/components/hudby/AudioCreationTools";
 import StudioPromptBar from "@/components/hudby/StudioPromptBar";
+import StudioSettingsSkeleton from "@/components/hudby/StudioSettingsSkeleton";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import ExpiredOutputDialog from "@/components/hudby/ExpiredOutputDialog";
 import "./VoiceAudio.css";
@@ -1200,7 +1201,7 @@ export default function VoiceAudio() {
           <aside className="card side" id="settings-panel" data-component="SettingsPanel">
             <div className="tabs" role="tablist"><button type="button" role="tab" aria-selected={settingsTab==="set"} className={settingsTab==="set"?"on":""} onClick={()=>setSettingsTab("set")}>Settings</button><button type="button" role="tab" aria-selected={settingsTab==="lib"} className={settingsTab==="lib"?"on":""} onClick={()=>setSettingsTab("lib")}>Library</button></div>
             <div className="sb" id="sb">
-              {settingsTab==="set"?<>
+              {settingsTab==="set"&&catalogLoading&&categoryId!=="creation"?<StudioSettingsSkeleton/>:settingsTab==="set"?<>
                 {categoryId==="voice"&&<>
                   <div className="sec" data-sec="model"><div className="lab">Model <span>{models.length} via OpenRouter</span></div><ModelPicker kind="audio" models={models} value={modelId} onChange={setModelId} disabled={submitting} loading={capabilityLoading} onRetry={retryModelCatalog}/></div>
                   {!isCloningTool&&!isScriptedTool&&<div className="sec"><div className="lab">Voice</div>{capabilities?.voices?.length?<select className="fi" value={voice} onChange={(event)=>setVoice(event.target.value)} disabled={submitting}>{capabilities.voices.map((item)=><option key={item} value={item}>{item}</option>)}</select>:<p className="hint">{capabilityLoading?"Checking voice support…":"No verified voice list for this model."}</p>}</div>}
