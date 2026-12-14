@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Github, Cloud, Check, Zap, FolderGit2, Plus, ArrowRight } from "lucide-react";
 import CodeConnectButton from "./CodeConnectButton";
 import CodeHostingPicker from "./CodeHostingPicker";
+import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import { useT } from "@/lib/i18n";
 
 // The initial path is a private local workspace and needs no external connection.
@@ -17,12 +18,13 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
 
   if (!project) {
     return (
-      <div className="flex h-full flex-col items-center justify-center px-8">
+      <div className="relative isolate flex h-full flex-col items-center justify-center overflow-hidden px-8">
+        <GradientASCIIBackground />
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45 }}
-          className="w-full max-w-lg text-center"
+          className="relative z-10 w-full max-w-lg text-center"
         >
           <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.12)" }}>
             <Zap size={25} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
@@ -50,12 +52,13 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
   }
 
   return (
-    <div className="flex h-full flex-col items-center justify-center px-8">
+    <div className="relative isolate flex h-full flex-col items-center justify-center overflow-hidden px-8">
+      <GradientASCIIBackground />
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="w-full max-w-lg"
+        className="relative z-10 w-full max-w-lg"
       >
         <div className="mb-6 flex flex-col items-center text-center">
           <h2 className="hudby-text-bright text-[22px] font-semibold tracking-tight">
