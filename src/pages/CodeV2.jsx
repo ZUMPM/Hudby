@@ -7,6 +7,7 @@ import ToolApprovalCard from "@/components/connectors/ToolApprovalCard";
 import CodeConnectButton from "@/components/code/CodeConnectButton";
 import CodeModeChat from "@/components/code/CodeModeChat";
 import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
+import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import { Github, Cloud, Loader2, RefreshCw, ExternalLink } from "lucide-react";
 import "./Code.css";
 
@@ -427,7 +428,7 @@ export default function Code() {
       <div className="flex-1"/>{project?.repo_full_name && <a href={project.repo_url || `https://github.com/${project.repo_full_name}`} target="_blank" rel="noreferrer" className="hudby-muted flex items-center gap-1.5 text-xs"><Github size={14}/> Repository <ExternalLink size={12}/></a>}
       <button onClick={() => { void refreshConnections(); void refreshProjects(); }} className="hudby-muted rounded-lg p-2" title="Refresh connections"><RefreshCw size={14}/></button>
     </header>
-    {!project ? <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-5"><div className="hudby-surface-2 hudby-border w-full max-w-xl rounded-2xl border p-6 sm:p-8">
+    {!project ? <div className="relative isolate flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-5"><GradientASCIIBackground /><div className="hudby-surface-2 hudby-border relative z-10 w-full max-w-xl rounded-2xl border p-6 sm:p-8">
       <h1 className="hudby-text-bright text-xl font-semibold">Start a project</h1><p className="hudby-muted mt-2 text-sm">Connect GitHub and a hosting MCP, name your project, and HUDBY will create the repository and live environment.</p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2"><div className="hudby-border rounded-xl border p-4"><div className="flex items-center gap-2 text-sm font-medium"><Github size={16}/> GitHub <span className="hudby-muted ml-auto text-xs">Required</span></div><div className="mt-3">{connections?.github ? <span className="text-xs text-emerald-400">Connected</span> : <CodeConnectButton providerId="github" connected={false} onConnected={refreshConnections} label="Connect GitHub"/>}</div></div>
       <div className="hudby-border rounded-xl border p-4"><div className="flex items-center gap-2 text-sm font-medium"><Cloud size={16}/> Hosting <span className="hudby-muted ml-auto text-xs">Required</span></div><div className="mt-3 flex gap-2"><button onClick={() => setHosting("cloudflare")} className={`rounded-lg px-3 py-1.5 text-xs ${hosting === "cloudflare" ? "hudby-accent-bg text-white" : "hudby-surface-3 hudby-text"}`}>Cloudflare</button><button onClick={() => setHosting("netlify")} className={`rounded-lg px-3 py-1.5 text-xs ${hosting === "netlify" ? "hudby-accent-bg text-white" : "hudby-surface-3 hudby-text"}`}>Netlify</button></div><div className="mt-3">{connections?.[hosting] ? <span className="text-xs text-emerald-400">Connected</span> : <CodeConnectButton providerId={hosting} connected={false} onConnected={refreshConnections} label={`Connect ${hosting === "cloudflare" ? "Cloudflare" : "Netlify"}`}/>}</div></div></div>
