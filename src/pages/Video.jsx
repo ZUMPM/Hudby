@@ -16,6 +16,7 @@ import ExpiredOutputDialog from "@/components/hudby/ExpiredOutputDialog";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import { extractAudioFromVideo } from "@/lib/videoAudioExtraction";
 import StudioPromptBar from "@/components/hudby/StudioPromptBar";
+import StudioSettingsSkeleton from "@/components/hudby/StudioSettingsSkeleton";
 import {
   VIDEO_STUDIO_TOOLS,
   VIDEO_STUDIO_TOOL_MAP,
@@ -953,7 +954,7 @@ export default function Video() {
               <button type="button" role="tab" aria-selected={settingsTab === "library"} className={settingsTab === "library" ? "on" : ""} onClick={() => setSettingsTab("library")}>Library</button>
             </div>
             <div className="sb">
-              {settingsTab === "settings" ? <>
+              {settingsTab === "settings" && loading ? <StudioSettingsSkeleton /> : settingsTab === "settings" ? <>
                 <section className="sec" data-sec="model">
                   <div className="lab">Model <span>{availableModels.length} via OpenRouter</span></div>
                   <ModelPicker models={availableModels} value={modelId} onChange={setModelId} disabled={submitting} loading={loading} onRetry={() => loadModels().catch((error) => toast.error(error.message || "Could not reload video models."))} />
