@@ -902,3 +902,54 @@
     min-height: 56px !important;
   }
 }
+
+/* Duration control: editable numeric field plus model-aware stepper buttons. */
+.video-studio--reference .video-duration-control {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: stretch;
+  gap: 5px;
+}
+.video-studio--reference .video-duration-control .video-duration-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: text;
+  font-variant-numeric: tabular-nums;
+}
+.video-studio--reference .video-duration-input::-webkit-inner-spin-button,
+.video-studio--reference .video-duration-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.video-studio--reference .video-duration-input {
+  -moz-appearance: textfield;
+}
+.video-studio--reference .video-duration-stepper {
+  display: flex;
+  flex: 0 0 30px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgb(var(--hudby-border-rgb));
+  border-radius: 8px;
+  background: rgb(var(--hudby-surface-2-rgb) / .55);
+}
+.video-studio--reference .video-duration-stepper button {
+  display: grid;
+  flex: 1 1 50%;
+  min-height: 18px;
+  place-items: center;
+  color: rgb(var(--hudby-muted-rgb));
+  transition: background .12s ease, color .12s ease;
+}
+.video-studio--reference .video-duration-stepper button + button {
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .65);
+}
+.video-studio--reference .video-duration-stepper button:hover:not(:disabled) {
+  background: rgb(var(--hudby-accent-rgb) / .12);
+  color: rgb(var(--hudby-text-bright-rgb));
+}
+.video-studio--reference .video-duration-stepper button:disabled {
+  opacity: .35;
+  cursor: not-allowed;
+}
