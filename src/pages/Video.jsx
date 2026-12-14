@@ -5,7 +5,7 @@ import DotGrid from "@/components/DotGrid";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, Captions, ChevronDown, Clock3, Mic, Music2,
-  Film, Loader2, Plus, Copy,
+  Film, Loader2, Plus, Copy, ChevronUp,
   Sparkles, Trash2, Upload, X, ImagePlus, Images, Package, MessageCircle, Presentation, Scissors, Palette, Languages, Mic2, ArrowUpRight, ScanEye, FileText,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -973,37 +973,55 @@ export default function Video() {
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec" data-sec="video-format">
                   <div className="lab">Duration <b>{duration ? duration + "s" : "—"}</b></div>
-                  <input
-                    className="fld video-duration-input"
-                    type="number"
-                    min={supportedDurations[0] ?? 1}
-                    max={supportedDurations[supportedDurations.length - 1] ?? 30}
-                    step="1"
-                    inputMode="numeric"
-                    value={durationDraft}
-                    disabled={!selectedModel || supportedDurations.length === 0 || submitting}
-                    onChange={(event) => setDurationDraft(event.target.value)}
-                    onBlur={() => {
-                      if (!durationDraft.trim() || !Number.isFinite(Number(durationDraft))) {
-                        setDurationDraft(duration);
-                        return;
-                      }
-                      const entered = Math.round(Number(durationDraft));
-                      const next = supportedDurations.reduce((closest, value) =>
-                        Math.abs(value - entered) < Math.abs(closest - entered) ? value : closest,
-                        supportedDurations[0]
-                      );
-                      setDuration(String(next));
-                      setDurationDraft(String(next));
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        event.currentTarget.blur();
-                      }
-                    }}
-                    aria-label="Video duration in seconds"
-                  />
+                  <div className="video-duration-control">
+                    <input
+                      className="fld video-duration-input"
+                      type="number"
+                      min={supportedDurations[0] ?? 1}
+                      max={supportedDurations[supportedDurations.length - 1] ?? 30}
+                      step="1"
+                      inputMode="numeric"
+                      value={durationDraft}
+                      disabled={!selectedModel || supportedDurations.length === 0 || submitting}
+                      onChange={(event) => setDurationDraft(event.target.value)}
+                      onBlur={() => {
+                        if (!durationDraft.trim() || !Number.isFinite(Number(durationDraft))) {
+                          setDurationDraft(duration);
+                          return;
+                        }
+                        const entered = Math.round(Number(durationDraft));
+                        const next = supportedDurations.reduce((closest, value) =>
+                          Math.abs(value - entered) < Math.abs(closest - entered) ? value : closest,
+                          supportedDurations[0]
+                        );
+                        setDuration(String(next));
+                        setDurationDraft(String(next));
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          event.currentTarget.blur();
+                        }
+                      }}
+                      aria-label="Video duration in seconds"
+                    />
+                    <div className="video-duration-stepper" aria-label="Adjust duration">
+                      <button type="button" aria-label="Increase duration" disabled={!selectedModel || supportedDurations.length < 2 || submitting} onClick={() => {
+                        const current = Number(durationDraft || duration || supportedDurations[0]);
+                        const closestIndex = supportedDurations.reduce((best, value, index) =>
+                          Math.abs(value - current) < Math.abs(supportedDurations[best] - current) ? index : best, 0);
+                        const next = supportedDurations[Math.min(closestIndex + 1, supportedDurations.length - 1)];
+                        setDuration(String(next)); setDurationDraft(String(next));
+                      }}><ChevronUp size={13} /></button>
+                      <button type="button" aria-label="Decrease duration" disabled={!selectedModel || supportedDurations.length < 2 || submitting} onClick={() => {
+                        const current = Number(durationDraft || duration || supportedDurations[0]);
+                        const closestIndex = supportedDurations.reduce((best, value, index) =>
+                          Math.abs(value - current) < Math.abs(supportedDurations[best] - current) ? index : best, 0);
+                        const next = supportedDurations[Math.max(closestIndex - 1, 0)];
+                        setDuration(String(next)); setDurationDraft(String(next));
+                      }}><ChevronDown size={13} /></button>
+                    </div>
+                  </div>
                   <p className="hint">
                     {supportedDurations.length
                       ? (supportedDurations.every((value, index) => index === 0 || value === supportedDurations[index - 1] + 1)
