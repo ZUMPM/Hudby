@@ -5858,3 +5858,16 @@ prompt
   transform: rotate(225deg);
   border-color: rgb(var(--hudby-accent-bright-rgb));
 }
+
+
+/* Image Studio settings: keep keyboard focus visible without the heavy accent-purple halo. */
+.image-studio--reference .side .image-control :is(select, input:not([type="range"]), textarea):focus,
+.image-studio--reference .side .image-control :is(select, input:not([type="range"]), textarea):focus-visible {
+  border-color: rgb(var(--hudby-border-rgb) / .95) !important;
+  outline: 1px solid rgb(var(--hudby-muted-rgb) / .28) !important;
+  outline-offset: 1px !important;
+  box-shadow: none !important;
+}
+.image-studio--reference .side select:is(:focus, :active) {
+  border-color: rgb(var(--hudby-border-rgb) / .95) !important;
+}
