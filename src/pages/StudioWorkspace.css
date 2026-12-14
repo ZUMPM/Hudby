@@ -1872,7 +1872,7 @@
 }
 
 /* Welcome stage sizing: fill the complete centre panel and keep its content centred. */
-:is(.image-studio--reference, .video-studio--reference) .studio > .body > .canvas > .stage > #intro.studio-empty-state {
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage > #intro.studio-empty-state {
   display: grid !important;
   flex: 1 0 100% !important;
   place-items: center !important;
