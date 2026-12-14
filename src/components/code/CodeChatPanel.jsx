@@ -6,6 +6,7 @@ import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
+import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import BotPicker from "@/components/hudby/BotPicker";
 import VoiceButton from "@/components/hudby/VoiceButton";
 import RoutingTierControl from "@/components/hudby/RoutingTierControl";
@@ -105,7 +106,9 @@ export default function CodeChatPanel({
     <div className="hudby-code-chat-panel hudby-border flex h-full flex-col border-r">
       <div ref={scrollRef} className="hudby-scroll flex-1 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center px-2 text-center">
+          <div className="relative isolate flex h-full min-h-full flex-col items-center justify-center overflow-hidden px-2 text-center">
+            {!canBuild && !isPlan && <GradientASCIIBackground />}
+            <div className="relative z-10 flex w-full flex-col items-center justify-center">
             <motion.div initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}>
               <HudbyLogo size={48} glow />
             </motion.div>
@@ -135,6 +138,7 @@ export default function CodeChatPanel({
             ) : (
               <p className="hudby-muted mt-2 max-w-[280px] text-[12px] leading-relaxed">Connect GitHub and a hosting provider to build and publish your app. You can still plan with Hudby first.</p>
             )}
+            </div>
           </div>
         ) : (
           <div className="space-y-3">
