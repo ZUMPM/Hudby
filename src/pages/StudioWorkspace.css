@@ -2171,3 +2171,13 @@
 :is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side :is(select):focus-visible {
   border-color: rgb(var(--hudby-accent-rgb) / .58) !important;
 }
+
+
+/* Use the browser's built-in select indicator instead of a CSS-drawn icon.
+   The custom background chevron was being hidden/reset by page control styles. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side select {
+  -webkit-appearance: menulist !important;
+  appearance: menulist !important;
+  background-image: none !important;
+  padding-right: 8px !important;
+}
