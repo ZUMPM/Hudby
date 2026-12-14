@@ -5,7 +5,7 @@ import DotGrid from "@/components/DotGrid";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, Captions, ChevronDown, Clock3, Mic, Music2,
-  Film, Loader2, Plus, Copy,
+  Film, Loader2, Plus, Copy, ChevronUp,
   Sparkles, Trash2, Upload, X, ImagePlus, Images, Package, MessageCircle, Presentation, Scissors, Palette, Languages, Mic2, ArrowUpRight, ScanEye, FileText,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -114,6 +114,8 @@ export default function Video() {
   const [composerExpanded, setComposerExpanded] = useState(true);
   const [mode, setMode] = useState("text");
   const [duration, setDuration] = useState("");
+  const [durationDraft, setDurationDraft] = useState("");
+
   const [resolution, setResolution] = useState("");
   const [aspectRatio, setAspectRatio] = useState("");
   const [generateAudio, setGenerateAudio] = useState(true);
@@ -144,6 +146,19 @@ export default function Video() {
   const pricingAudioMode = selectedModel?.generate_audio === true ? Boolean(generateAudio) : Boolean(selectedModel?.hudby_audio_pricing_mode);
   const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) => Boolean(option.generate_audio) === pricingAudioMode) || [];
   const supportedDurations = [...new Set(pricedOptions.map((option) => Number(option.duration)))].sort((a, b) => a - b);
+  const durationControlActive = activeTool.modelPool === "generation" || activeTool.requiresParent;
+  const durationDraftNumber = durationDraft.trim() === "" ? NaN : Number(durationDraft);
+  const durationDraftValid = !durationControlActive || (Number.isInteger(durationDraftNumber) && supportedDurations.includes(durationDraftNumber));
+  const durationDraftOutOfRange = durationControlActive && Number.isFinite(durationDraftNumber) && supportedDurations.length > 0 &&
+    (durationDraftNumber < supportedDurations[0] || durationDraftNumber > supportedDurations[supportedDurations.length - 1]);
+  const durationDraftInvalid = durationControlActive && durationDraft.trim() !== "" && !durationDraftValid;
+  const durationDraftMessage = durationDraftInvalid
+    ? durationDraftOutOfRange
+      ? `Unsupported duration. Enter between ${supportedDurations[0]} and ${supportedDurations[supportedDurations.length - 1]} seconds.`
+      : supportedDurations.every((value, index) => index === 0 || value === supportedDurations[index - 1] + 1)
+        ? `Enter a whole number between ${supportedDurations[0]} and ${supportedDurations[supportedDurations.length - 1]} seconds.`
+        : `Unsupported duration. Choose ${supportedDurations.join(", ")} seconds.`
+    : "";
   const selectedDuration = duration ? Number(duration) : supportedDurations[0];
   const supportedResolutions = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration).map((option) => option.resolution))];
   const selectedResolution = resolution || supportedResolutions[0] || "";
@@ -239,11 +254,12 @@ export default function Video() {
       : Boolean(selectedModel.hudby_audio_pricing_mode);
     const options = (selectedModel.hudby_pricing_options || []).filter((option) => option.generate_audio === initialPricingAudio);
     const availableDurations = [...new Set(options.map((option) => Number(option.duration)))].sort((a, b) => a - b);
-    const initialDuration = availableDurations[0];
+    const initialDuration = availableDurations.includes(3) ? 3 : availableDurations[0];
     const availableResolutions = [...new Set(options.filter((option) => Number(option.duration) === initialDuration).map((option) => option.resolution))];
     const initialResolution = availableResolutions[0];
     const availableRatios = [...new Set(options.filter((option) => Number(option.duration) === initialDuration && option.resolution === initialResolution).map((option) => option.aspect_ratio))];
     setDuration(initialDuration ? String(initialDuration) : "");
+    setDurationDraft(initialDuration ? String(initialDuration) : "");
     setResolution(initialResolution || "");
     setAspectRatio(availableRatios[0] || "");
     if (activeTool.mode) setMode(activeTool.mode);
@@ -551,6 +567,7 @@ export default function Video() {
 
   const createVideo = async () => {
     if (!selectedModel) return toast.error("No verified model is available for this tool.");
+    if ((activeTool.modelPool === "generation" || activeTool.requiresParent) && !durationDraftValid) return;
     const promptRequired = !activeTool.analysis && !activeTool.language && activeTool.id !== "video-upscaling";
     if (promptRequired && !prompt.trim()) return toast.error("Enter a prompt or script before continuing.");
     if (activeTool.requiresVideoUpload && !videoUpload) return toast.error("Upload an MP4 video first.");
@@ -716,7 +733,7 @@ export default function Video() {
     !(activeTool.mode !== "text" && activeTool.requiresImages && !images.length) &&
     !(activeTool.modelPool === "avatar" && estimateScriptDurationSeconds(prompt) > 180) &&
     !(activeTool.id !== "video-upscaling" && !activeTool.analysis && !activeTool.language && !prompt.trim()) &&
-    estimatedCost !== null;
+    estimatedCost !== null && durationDraftValid;
 
   const completed = Boolean(activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status));
   useEffect(() => {
@@ -969,7 +986,60 @@ export default function Video() {
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec" data-sec="video-format">
                   <div className="lab">Duration <b>{duration ? duration + "s" : "—"}</b></div>
-                  <div className="seg" role="group" aria-label="Video duration">{supportedDurations.map((value) => <button key={value} type="button" className={Number(duration) === value ? "on" : ""} aria-pressed={Number(duration) === value} onClick={() => setDuration(String(value))}>{value}s</button>)}</div>
+                  <div className="video-duration-control">
+                    <input
+                      className={`fld video-duration-input${durationDraftInvalid ? " is-invalid" : ""}`}
+                      type="number"
+                      min={supportedDurations[0] ?? 1}
+                      max={supportedDurations[supportedDurations.length - 1] ?? 30}
+                      step="1"
+                      inputMode="numeric"
+                      value={durationDraft}
+                      disabled={!selectedModel || supportedDurations.length === 0 || submitting}
+                      aria-invalid={durationDraftInvalid}
+                      aria-describedby={durationDraftInvalid ? "video-duration-hint" : undefined}
+                      onChange={(event) => {
+                        const nextDraft = event.target.value;
+                        setDurationDraft(nextDraft);
+                        const nextValue = nextDraft.trim() === "" ? NaN : Number(nextDraft);
+                        if (Number.isInteger(nextValue) && supportedDurations.includes(nextValue)) {
+                          setDuration(String(nextValue));
+                        }
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          event.currentTarget.blur();
+                        }
+                      }}
+                      aria-label="Video duration in seconds"
+                    />
+                    <div className="video-duration-stepper" aria-label="Adjust duration">
+                      <button type="button" aria-label="Increase duration" disabled={!selectedModel || supportedDurations.length < 2 || submitting} onClick={() => {
+                        const current = Number(durationDraft || duration || supportedDurations[0]);
+                        const closestIndex = supportedDurations.reduce((best, value, index) =>
+                          Math.abs(value - current) < Math.abs(supportedDurations[best] - current) ? index : best, 0);
+                        const next = supportedDurations[Math.min(closestIndex + 1, supportedDurations.length - 1)];
+                        setDuration(String(next)); setDurationDraft(String(next));
+                      }}><ChevronUp size={13} /></button>
+                      <button type="button" aria-label="Decrease duration" disabled={!selectedModel || supportedDurations.length < 2 || submitting} onClick={() => {
+                        const current = Number(durationDraft || duration || supportedDurations[0]);
+                        const closestIndex = supportedDurations.reduce((best, value, index) =>
+                          Math.abs(value - current) < Math.abs(supportedDurations[best] - current) ? index : best, 0);
+                        const next = supportedDurations[Math.max(closestIndex - 1, 0)];
+                        setDuration(String(next)); setDurationDraft(String(next));
+                      }}><ChevronDown size={13} /></button>
+                    </div>
+                  </div>
+                  <p id="video-duration-hint" className={`hint video-duration-hint${durationDraftInvalid ? " is-invalid" : ""}`} role={durationDraftInvalid ? "status" : undefined}>
+                    {durationDraftInvalid
+                      ? durationDraftMessage
+                      : supportedDurations.length
+                        ? (supportedDurations.every((value, index) => index === 0 || value === supportedDurations[index - 1] + 1)
+                          ? `Enter ${supportedDurations[0]}–${supportedDurations[supportedDurations.length - 1]} seconds.`
+                          : `Supported durations: ${supportedDurations.join(", ")} seconds.`)
+                        : "No verified durations are available for this model."}
+                  </p>
                   <div className="lab" style={{ marginTop: 14 }}>Resolution <b>{resolution || "—"}</b></div>
                   <div className="seg" role="group" aria-label="Video resolution">{supportedResolutions.map((value) => <button key={value} type="button" className={resolution === value ? "on" : ""} aria-pressed={resolution === value} onClick={() => setResolution(value)}>{value}</button>)}</div>
                   <div className="lab" style={{ marginTop: 14 }}>Aspect ratio <b>{aspectRatio || "—"}</b></div>
