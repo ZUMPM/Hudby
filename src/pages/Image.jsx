@@ -1189,7 +1189,6 @@ export default function ImageStudio() {
                   </div>
                 </section>}
                 {!isAnalyze && <section className="sec image-studio__additional-settings" data-sec="additional-settings">
-                  <div className="lab">Additional settings</div>
                   <div>
                     {seedSupported && <label className="image-control"><span>Seed (optional)</span><input className="fld" type="number" min="0" value={settings.seed || ""} onChange={(event) => updateSetting("seed", event.target.value)} placeholder="Random" /></label>}
                     {compressionRange && ["jpeg", "webp"].includes(String(settings.output_format || "").toLowerCase()) && <label className="image-control"><span>Output compression · {settings.output_compression ?? 90}</span><input type="range" min={compressionRange.min} max={compressionRange.max} value={settings.output_compression ?? 90} onChange={(event) => updateSetting("output_compression", Number(event.target.value))} /> </label>}
