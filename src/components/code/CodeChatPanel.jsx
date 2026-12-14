@@ -17,7 +17,6 @@ import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 import CodeModeChat from "./CodeModeChat";
 import { isLocalWorkspaceProject } from "@/lib/codeProjectWorkspace";
-import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 
 function canRetryCodeError(message, project) {
   const text = String(message || "");
@@ -106,8 +105,7 @@ export default function CodeChatPanel({
     <div className="hudby-code-chat-panel hudby-border flex h-full flex-col border-r">
       <div ref={scrollRef} className="hudby-scroll flex-1 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
-          <div className="relative isolate flex h-full flex-col items-center justify-center overflow-hidden px-2 text-center">
-            <GradientASCIIBackground />
+          <div className="flex h-full flex-col items-center justify-center px-2 text-center">
             <motion.div initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}>
               <HudbyLogo size={48} glow />
             </motion.div>
