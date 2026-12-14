@@ -2083,3 +2083,66 @@
     transition: none;
   }
 }
+
+ 
+/* Shared settings-panel loading state: stable full-size placeholders while live
+   model capabilities arrive, preventing empty/tiny controls from flashing in. */
+.studio-settings-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  min-width: 0;
+}
+.studio-settings-skeleton__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 17px;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .42);
+}
+.studio-settings-skeleton__label {
+  display: block;
+  width: 38%;
+  height: 11px;
+  border-radius: 5px;
+  background: rgb(var(--hudby-muted-rgb) / .17);
+}
+.studio-settings-skeleton__control {
+  display: block;
+  width: 100%;
+  height: 38px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .48);
+  border-radius: 9px;
+  background: rgb(var(--hudby-surface-2-rgb) / .42);
+}
+.studio-settings-skeleton__control--tiles {
+  height: 62px;
+  border-radius: 10px;
+}
+.studio-settings-skeleton__control--short {
+  width: 72%;
+}
+.studio-settings-skeleton__label,
+.studio-settings-skeleton__control {
+  position: relative;
+  overflow: hidden;
+}
+.studio-settings-skeleton__label::after,
+.studio-settings-skeleton__control::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(var(--hudby-text-rgb) / .045), transparent);
+  animation: studio-settings-shimmer 1.35s ease-in-out infinite;
+}
+@keyframes studio-settings-shimmer {
+  to { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-settings-skeleton__label::after,
+  .studio-settings-skeleton__control::after {
+    animation: none;
+  }
+}
