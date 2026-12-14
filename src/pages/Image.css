@@ -5694,3 +5694,17 @@ prompt
     padding: 8px 10px 10px !important;
   }
 }
+
+
+/* Preserve the shared Video/Voice upload-slot hover treatment after Image's sizing overrides. */
+.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .slot {
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .slot:hover {
+  border-color: rgb(var(--hudby-accent-rgb) / .58);
+  box-shadow: 0 5px 14px -10px rgb(0 0 0 / .68);
+}
+.image-studio--reference .studio > .body > .canvas > .studio-prompt-wrap .studio-prompt-content .composer .slot > button:not(.sx):hover:not(:disabled) {
+  background: rgb(var(--hudby-accent-rgb) / .07);
+  color: rgb(var(--hudby-text-bright-rgb));
+}
