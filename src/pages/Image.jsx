@@ -54,6 +54,13 @@ const statusLabels = {
 const providerName = (endpoint) => endpoint?.provider_name || endpoint?.provider_slug || "Default provider";
 const enumValues = (capabilities, key) => capabilities?.[key]?.type === "enum" ? capabilities[key].values || [] : [];
 
+const aspectRatioShape = (ratio) => {
+  const [width, height] = String(ratio).split(":").map(Number);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return [28, 20];
+  const scale = Math.min(34 / width, 22 / height);
+  return [Math.max(8, Math.round(width * scale)), Math.max(8, Math.round(height * scale))];
+};
+
 const IMAGE_TOOL_ICONS = {
   "text-to-image": ImageIcon, portrait: UserRound, "product-photography": Package, logo: PenTool, character: Smile, art: Palette,
   "image-to-image": Images, "image-editing": WandSparkles, inpainting: Paintbrush, outpainting: Expand, background: Layers,
@@ -1165,8 +1172,14 @@ export default function ImageStudio() {
                 {!isAnalyze && <section className="sec" data-sec="output-settings">
                   <div className="lab">Output settings <span>Based on model capabilities</span></div>
                   <div className="image-studio__controls">
+                    {enumValues(supported, "aspect_ratio").length > 0 && <div className="image-control image-control--aspect"><span>Aspect ratio</span><div className="image-studio__aspect-ratios" role="group" aria-label="Image aspect ratio">
+                      {enumValues(supported, "aspect_ratio").map((ratio) => {
+                        const shape = aspectRatioShape(ratio);
+                        const selectedRatio = enumValues(supported, "aspect_ratio").includes(settings.aspect_ratio) ? settings.aspect_ratio : enumValues(supported, "aspect_ratio")[0];
+                        return <button key={ratio} type="button" className={"image-studio__ratio-option " + (selectedRatio === ratio ? "on" : "")} aria-pressed={selectedRatio === ratio} onClick={() => updateSetting("aspect_ratio", ratio)}><i style={{ width: shape[0], height: shape[1] }} />{ratio}</button>;
+                      })}
+                    </div></div>}
                     {renderEnum("resolution", "Resolution")}
-                    {renderEnum("aspect_ratio", "Aspect ratio")}
                     {renderEnum("quality", "Quality")}
                     {renderEnum("output_format", "Output format")}
                     {renderEnum("background", "Background")}

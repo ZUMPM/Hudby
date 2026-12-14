@@ -5708,3 +5708,119 @@ prompt
   background: rgb(var(--hudby-accent-rgb) / .07);
   color: rgb(var(--hudby-text-bright-rgb));
 }
+
+
+/* Image aspect-ratio selector mirrors Video Studio's visual ratio tiles. */
+.image-studio--reference .image-control--aspect {
+  grid-column: 1 / -1;
+}
+.image-studio--reference .image-studio__aspect-ratios {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.image-studio--reference .image-studio__ratio-option {
+  display: flex;
+  min-width: 0;
+  height: 62px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  padding: 0 0 8px;
+  border: 1px solid rgb(var(--hudby-border-rgb));
+  border-radius: 10px;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 11px;
+  font-weight: 600;
+  transition: border-color .14s ease, background .14s ease, color .14s ease;
+}
+.image-studio--reference .image-studio__ratio-option i {
+  display: block;
+  border: 1.6px solid currentColor;
+  border-radius: 3px;
+}
+.image-studio--reference .image-studio__ratio-option:hover {
+  border-color: rgb(var(--hudby-accent-rgb) / .5);
+  color: rgb(var(--hudby-text-rgb));
+}
+.image-studio--reference .image-studio__ratio-option.on {
+  border-color: rgb(var(--hudby-accent-rgb) / .65);
+  background: rgb(var(--hudby-accent-rgb) / .11);
+  color: rgb(var(--hudby-text-bright-rgb));
+}
+
+
+/* Keep Image Output settings as a flat settings group like Video and Voice & Audio.
+   Preserve borders on individual selects and ratio tiles; remove any wrapper-card treatment. */
+.image-studio--reference .studio > .body > .side .sec[data-sec="output-settings"] .image-studio__controls,
+.image-studio--reference .studio > .body > .side .sec[data-sec="output-settings"] .image-control--aspect {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+
+/* Refine Image output controls: a flat, balanced two-column settings grid. */
+.image-studio--reference .side .sec[data-sec="output-settings"] .image-studio__controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px 12px;
+  min-width: 0;
+}
+.image-studio--reference .side .sec[data-sec="output-settings"] .image-control:not(.image-control--aspect) {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.image-studio--reference .side .sec[data-sec="output-settings"] .image-control:not(.image-control--aspect) > span {
+  min-height: 14px;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.image-studio--reference .side .sec[data-sec="output-settings"] .image-control select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .85) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb)) !important;
+  box-shadow: none !important;
+  font-size: 11px;
+}
+.image-studio--reference .side .sec[data-sec="output-settings"] .image-control select:hover {
+  border-color: rgb(var(--hudby-border-rgb)) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.image-studio--reference .side .sec[data-sec="output-settings"] .image-control--aspect {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+@media (max-width: 1199px) {
+  .image-studio--reference .side .sec[data-sec="output-settings"] .image-studio__controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 9px;
+  }
+}
+@media (max-width: 420px) {
+  .image-studio--reference .side .sec[data-sec="output-settings"] .image-studio__controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .image-studio--reference .side .sec[data-sec="output-settings"] .image-control--aspect {
+    grid-column: auto;
+  }
+}
