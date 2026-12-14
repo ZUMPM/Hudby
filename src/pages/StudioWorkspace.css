@@ -1687,3 +1687,199 @@
   .studio-output-toolbar { min-height: 42px; gap: 6px; padding: 5px 9px; }
   .studio-output-toolbar .studio-output-action { min-height: 31px; padding: 0 9px; font-size: 10px; }
 }
+
+
+/* Inline recovery card rendered inside each studio output stage. */
+.studio-expired-panel-wrap {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  width: 100%;
+  min-height: min(48vh, 460px);
+  place-items: center;
+  padding: clamp(12px, 2vw, 22px);
+  pointer-events: none;
+}
+.studio-expired-panel-wrap .studio-expired-dialog { pointer-events: auto; }
+/* An expired selection replaces the normal empty state and any stale result/feed content. */
+.stage:has(.studio-expired-panel-wrap) > :not(.studio-dot-grid):not(.studio-expired-panel-wrap) {
+  display: none !important;
+}
+.stage:has(.studio-expired-panel-wrap) > .studio-expired-panel-wrap {
+  min-height: min(48vh, 460px);
+}
+.studio-expired-dialog {
+  position: relative;
+  width: min(100%, 520px);
+  max-height: min(78vh, 640px);
+  overflow-y: auto;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9);
+  border-radius: 16px;
+  padding: 20px 22px 18px;
+  background: rgb(var(--hudby-surface-rgb));
+  color: rgb(var(--hudby-text-rgb));
+  box-shadow: 0 28px 100px rgb(0 0 0 / .56), inset 0 1px 0 rgb(255 255 255 / .045);
+}
+.studio-expired-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #e6ad70;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .14em;
+}
+.studio-expired-dialog h2 {
+  margin: 10px 0 6px;
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -.035em;
+}
+.studio-expired-description {
+  margin: 0;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 11px;
+  line-height: 1.65;
+}
+.studio-expired-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 22px;
+  margin-top: 12px;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .62);
+}
+.studio-expired-meta > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .45);
+}
+.studio-expired-meta span,
+.studio-expired-prompt__heading > span {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 9px;
+  font-weight: 550;
+}
+.studio-expired-meta strong {
+  overflow-wrap: anywhere;
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.studio-expired-prompt {
+  margin-top: 13px;
+  overflow: hidden;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .72);
+  border-radius: 10px;
+  background: rgb(var(--hudby-bg-rgb) / .42);
+}
+.studio-expired-prompt__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .58);
+}
+.studio-expired-prompt__heading button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 10px;
+  font-weight: 600;
+}
+.studio-expired-prompt__heading button:disabled { opacity: .4; cursor: not-allowed; }
+.studio-expired-prompt > p {
+  max-height: 150px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 10px;
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 10px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.studio-expired-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  margin-top: 12px;
+}
+.studio-expired-footer > span {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 9px;
+  line-height: 1.5;
+}
+@media (max-width: 520px) {
+  .studio-expired-panel-wrap { min-height: 360px; padding: 10px; }
+  .studio-expired-dialog { padding: 18px 16px 16px; border-radius: 13px; }
+  .studio-expired-dialog h2 { font-size: 18px; }
+  .studio-expired-meta { gap: 0 12px; }
+  .studio-expired-footer { align-items: flex-start; }
+}
+
+
+/* Final scroll sizing: keep the prompt dock in-flow while allowing the centre stage
+   to give up space and scroll instead of clipping either end of the workspace. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas {
+  display: flex !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  flex-direction: column !important;
+  overflow: visible !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px;
+  scrollbar-gutter: stable;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage:has(> #intro.studio-empty-state) {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 18px;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage > #intro.studio-empty-state {
+  flex: 0 0 auto !important;
+  min-height: clamp(240px, 36vh, 440px);
+  scroll-margin-block: 18px;
+}
+
+
+/* Keep centred content reachable when it is taller than the viewport.
+   Flexbox's centred overflow can otherwise clip the top edge of the expired card. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage:has(.studio-expired-panel-wrap) {
+  justify-content: flex-start !important;
+  padding-block: 24px !important;
+  scroll-padding-block: 24px !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .studio > .body > .canvas > .stage > .studio-expired-panel-wrap {
+  flex: 0 0 auto !important;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding-block: 24px;
+}
+
+/* Welcome stage sizing: fill the complete centre panel and keep its content centred. */
+:is(.image-studio--reference, .video-studio--reference) .studio > .body > .canvas > .stage > #intro.studio-empty-state {
+  display: grid !important;
+  flex: 1 0 100% !important;
+  place-items: center !important;
+  align-self: stretch !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 100% !important;
+  margin: 0 !important;
+  box-sizing: border-box;
+}

@@ -15,6 +15,7 @@ import ModelPicker from "@/components/hudby/ModelPicker";
 import AudioCreationTools from "@/components/hudby/AudioCreationTools";
 import StudioPromptBar from "@/components/hudby/StudioPromptBar";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
+import ExpiredOutputDialog from "@/components/hudby/ExpiredOutputDialog";
 import "./VoiceAudio.css";
 import "./StudioWorkspace.css";
 
@@ -284,6 +285,7 @@ export default function VoiceAudio() {
   const [estimateLoading, setEstimateLoading] = useState(false);
   const [generations, setGenerations] = useState([]);
   const [activeId, setActiveId] = useState(null);
+  const [expiredOutput, setExpiredOutput] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [audioFile, setAudioFile] = useState(null);
   const [sourceVideoGenerationId, setSourceVideoGenerationId] = useState(null);
@@ -1161,6 +1163,7 @@ export default function VoiceAudio() {
                 </>}
                 {toolGuideOpen && <div className="guide"><div className="exh">How this workflow works</div><p>HUDBY loads live model information, verifies provider capabilities and checks a safe credit estimate before enabling generation.</p><p>Your generated outputs are saved to your private history where supported. Temporary audio expires after 24 hours.</p></div>}
               </div>
+              {expiredOutput && <ExpiredOutputDialog generation={expiredOutput} mediaType="audio" modelName={audioResultModelRecord?.name} providerName={audioResultProvider} onClose={() => setExpiredOutput(null)} />}
               <div id="feed" aria-live="polite">
                 {catalogError && categoryId==="voice" && <div className="none"><AlertCircle size={15}/>{catalogError}<button type="button" className="ab" onClick={()=>{setCatalogLoading(true);Promise.all([loadModels(),loadHistory()]).finally(()=>setCatalogLoading(false));}}><RefreshCw size={13}/>Retry</button></div>}
                 {catalogLoading && categoryId!=="creation" && <div className="none"><Loader2 size={16} className="spin"/>Loading live {categoryId==="voice"?"speech":categoryId==="processing"?"transcription":"audio-input"} models…</div>}
@@ -1228,7 +1231,7 @@ export default function VoiceAudio() {
                   const itemIsAudio = audioOutputTools.includes(item.tool);
                   const itemCanPlay = itemIsAudio && Number(item.output_bytes)>0 && ["completed","completed_settlement_pending"].includes(item.status);
                   return <div key={item.id} className={activeId===item.id?"history-card on":"history-card"}>
-                    <button type="button" className="history-select" onClick={()=>setActiveId(item.id)} aria-label={`Open ${toolName(item.tool)} generation`}>
+                    <button type="button" className="history-select" onClick={()=>{setActiveId(item.id);setExpiredOutput(item.status==="expired"||item.settings?.output_expired===true||(item.expires_at&&Date.parse(item.expires_at)<=Date.now())?item:null);}} aria-label={`Open ${toolName(item.tool)} generation`}>
                       <span className="history-thumb"><AudioLines size={17}/></span>
                       <span className="history-copy"><b>{toolName(item.tool)}</b><small>{item.actual_model||item.model}</small><small>{statusLabels[item.status]||item.status} · {new Date(item.created_at).toLocaleDateString()}</small></span>
                     </button>
@@ -1251,6 +1254,7 @@ export default function VoiceAudio() {
           </aside>
         </div>
       </div>
+
     </div>
   );
 
