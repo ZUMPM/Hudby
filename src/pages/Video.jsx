@@ -1067,8 +1067,8 @@ export default function Video() {
               </>}
             </div>
             <div className="costbox">
-              <div><small>Estimated cost</small><b><Sparkles size={15} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}<em>credits</em></b></div>
-              <span>{estimatedCost === null ? "Choose verified settings" : "Based on provider pricing"}</span>
+              <div><small>Estimated credits</small><b><Sparkles size={14} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}<em>credits</em></b></div>
+              <span>{estimatedCost === null ? "Set model and options to see estimate." : "Provider estimate · final charge may vary."}</span>
             </div>
             <div className="note"><Clock3 size={14} />Outputs are kept privately for 24 hours, then deleted.</div>
           </aside>
