@@ -416,7 +416,12 @@ export default function VoiceAudio() {
     .filter((item) => !isLongFormTool || ["mp3", "wav"].includes(item));
   const outputFormatLabel = (item) => isScriptedTool && item === "pcm" ? "WAV" : String(item).toUpperCase();
   const selectedMultiSpeakerProvider = (capabilities?.multi_speaker_providers_by_format?.[format] || []).find((provider) => capabilities?.multi_speaker_voices_by_provider?.[provider]?.length > 0) || "";
-  const scriptedVoiceChoices = capabilities?.multi_speaker_voices_by_provider?.[selectedMultiSpeakerProvider] || [];
+  // Prefer the selected provider's endpoint-specific voice list. When OpenRouter
+  // publishes voices at the model level instead, use the same verified voice list
+  // exposed to the other Voice & Audio tools.
+  const scriptedVoiceChoices = capabilities?.multi_speaker_voices_by_provider?.[selectedMultiSpeakerProvider]?.length
+    ? capabilities.multi_speaker_voices_by_provider[selectedMultiSpeakerProvider]
+    : (capabilities?.voices || []);
   const scriptedVoiceChoiceKey = scriptedVoiceChoices.join("|");
   useEffect(() => {
     if (!isLongFormTool && !isCloningTool && !isScriptedTool) return;
@@ -566,7 +571,8 @@ export default function VoiceAudio() {
           const choicesByProvider = data.multi_speaker_voices_by_provider || {};
           const provider = (data.multi_speaker_providers_by_format?.[nextFormats.includes(format) ? format : nextFormats[0]] || [])
             .find((item) => Array.isArray(choicesByProvider[item]) && choicesByProvider[item].length) || "";
-          const choices = Array.isArray(choicesByProvider[provider]) ? choicesByProvider[provider] : [];
+          const providerChoices = Array.isArray(choicesByProvider[provider]) ? choicesByProvider[provider] : [];
+          const choices = providerChoices.length ? providerChoices : (Array.isArray(data.voices) ? data.voices : []);
           setSpeakerConfigs((current) => current.map((speaker) => ({
             ...speaker,
             voice: choices.includes(speaker.voice) ? speaker.voice : choices[0] || "",
