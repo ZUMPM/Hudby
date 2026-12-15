@@ -5872,8 +5872,36 @@ prompt
   border-color: rgb(var(--hudby-border-rgb) / .95) !important;
 }
 
-/* Keep Image Studio settings dropdown focus/active states consistent with Voice & Audio. */
-.image-studio--reference .side .image-control :is(select):is(:focus,:focus-visible,:active),
+/* Match every native Image Studio settings dropdown to the Voice & Audio select
+   treatment. ModelPicker is a separate component and is intentionally excluded. */
+.image-studio--reference .side .image-control:has(> select) {
+  position: relative;
+}
+.image-studio--reference .side .image-control > select,
+.image-studio--reference .side .sec > select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 0 32px 0 10px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .85) !important;
+  border-radius: 8px !important;
+  background-color: rgb(var(--hudby-bg-rgb)) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  font-size: 11px !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  outline: none !important;
+  outline-offset: 0 !important;
+}
+.image-studio--reference .side .image-control > select:hover,
+.image-studio--reference .side .sec > select:hover {
+  border-color: rgb(var(--hudby-border-rgb)) !important;
+  background-color: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.image-studio--reference .side .image-control > select:is(:focus,:focus-visible,:active),
 .image-studio--reference .side .sec > select:is(:focus,:focus-visible,:active) {
   border-color: rgb(var(--hudby-border-rgb) / .95) !important;
   outline: none !important;
