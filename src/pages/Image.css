@@ -5871,3 +5871,12 @@ prompt
 .image-studio--reference .side select:is(:focus, :active) {
   border-color: rgb(var(--hudby-border-rgb) / .95) !important;
 }
+
+/* Keep Image Studio settings dropdown focus/active states consistent with Voice & Audio. */
+.image-studio--reference .side .image-control :is(select):is(:focus,:focus-visible,:active),
+.image-studio--reference .side .sec > select:is(:focus,:focus-visible,:active) {
+  border-color: rgb(var(--hudby-border-rgb) / .95) !important;
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+}
