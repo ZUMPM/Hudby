@@ -999,3 +999,12 @@
   transform: rotate(225deg);
   border-color: rgb(var(--hudby-accent-bright-rgb));
 }
+
+/* Keep Video Studio settings dropdown focus/active states consistent with Voice & Audio. */
+.video-studio--reference .side :is(.sec, .image-control) > select:is(:focus,:focus-visible,:active),
+.video-studio--reference .side select:is(:focus,:focus-visible,:active) {
+  border-color: rgb(var(--hudby-border-rgb) / .95) !important;
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+}
