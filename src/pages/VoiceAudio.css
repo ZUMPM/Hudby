@@ -1053,8 +1053,9 @@
 }
 
 
-/* Match the Image Studio dropdown chevron exactly in the Voice & Audio settings rail.
-   Clear the shared SVG background icon and use the same lightweight CSS chevron. */
+ 
+/* Voice & Audio settings selects: mirror Image Studio's quiet native-select treatment.
+   Keep the arrow attached to the settings row and remove the inherited purple focus halo. */
 .voice-audio-scope .side .sec:has(> select) {
   position: relative;
 }
@@ -1063,6 +1064,7 @@
   appearance: none !important;
   padding-right: 32px !important;
   background: rgb(var(--hudby-bg-rgb)) !important;
+  box-shadow: none !important;
 }
 .voice-audio-scope .side .sec:has(> select)::after {
   content: "";
@@ -1080,5 +1082,15 @@
 }
 .voice-audio-scope .side .sec:has(> select:active)::after {
   transform: rotate(225deg);
-  border-color: rgb(var(--hudby-accent-bright-rgb));
+  border-color: rgb(var(--hudby-muted-rgb));
+}
+.voice-audio-scope .side .sec > select:is(:focus, :focus-visible, :active) {
+  border-color: rgb(var(--hudby-border-rgb) / .95) !important;
+  outline: 1px solid rgb(var(--hudby-muted-rgb) / .28) !important;
+  outline-offset: 1px !important;
+  box-shadow: none !important;
+}
+.voice-audio-scope .side .sec > select:hover {
+  border-color: rgb(var(--hudby-border-rgb)) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
 }
