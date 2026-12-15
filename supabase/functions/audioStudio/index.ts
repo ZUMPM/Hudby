@@ -734,7 +734,7 @@ async function voiceCapabilities(model: ModelRecord) {
     const provider = String(endpoint.tag || "").toLowerCase();
     return (/^google(?:-|$)/.test(provider) && /tts/i.test(modelLabel)) ||
       (provider.includes("fish-audio") && !/(?:^|[\/_-])s1(?:$|[\/_-])/i.test(modelLabel)) ||
-      (provider.includes("speechify") && /dialogue/i.test(modelLabel));
+      (provider.includes("speechify") && /(?:dialogue|simba)/i.test(modelLabel));
   });
   const multiSpeakerProviderTags = [...new Set(multiSpeakerEndpoints.map((endpoint) => String(endpoint.tag || "").toLowerCase()).filter(Boolean))];
   // OpenRouter publishes the model-level supported_voices catalog separately
