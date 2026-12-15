@@ -236,6 +236,14 @@ function safeModel(model: ModelRecord, speechModel?: ModelRecord) {
     supported_parameters: params,
     supported_voices: supportedVoices,
     catalog_supported_voices: catalogSupportedVoices,
+    // Keep the dedicated Speech Models API endpoint metadata. The general
+    // Models API endpoint details can omit speech-specific parameters, which
+    // otherwise makes verified multi-speaker discovery incorrectly return 0.
+    speech_endpoints: endpoints.map((endpoint: ModelRecord) => ({
+      ...endpoint,
+      tag: String(endpoint.tag || endpoint.provider_slug || "").toLowerCase(),
+      provider_slug: String(endpoint.provider_slug || endpoint.tag || "").toLowerCase(),
+    })),
     supports_streaming: model.supports_streaming === true,
   };
 }
@@ -708,8 +716,14 @@ async function voiceCapabilities(model: ModelRecord) {
   const voiceValues = params.voice?.type === "enum" && Array.isArray(params.voice.values)
     ? params.voice.values
     : model.supported_voices;
-  let endpoints: ModelRecord[] = [];
-  try { endpoints = await getModelEndpoints(model); } catch { endpoints = []; }
+  let endpoints: ModelRecord[] = Array.isArray(model.speech_endpoints)
+    ? model.speech_endpoints
+    : [];
+  // Legacy/fallback models may not have endpoint metadata from the dedicated
+  // Speech Models API. Only then consult the general model endpoint details.
+  if (!endpoints.length) {
+    try { endpoints = await getModelEndpoints(model); } catch { endpoints = []; }
+  }
   const voiceCloningEndpoints = endpoints.filter((endpoint) => endpoint.supports_voice_cloning === true);
   const voiceCloningProviders = voiceCloningEndpoints
     .map((endpoint) => endpoint.tag)
