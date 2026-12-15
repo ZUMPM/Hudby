@@ -218,6 +218,7 @@ function safeModel(model: ModelRecord, speechModel?: ModelRecord) {
   const supportedVoices = params.voice?.type === "enum" && Array.isArray(params.voice.values)
     ? params.voice.values
     : endpoints.length <= 1 && Array.isArray(model.supported_voices) ? model.supported_voices : [];
+  const catalogSupportedVoices = Array.isArray(model.supported_voices) ? model.supported_voices : [];
   const limitsSource = speechModel ? { ...speechModel, ...model, description: model.description || speechModel.description } : model;
   const declaredMax = declaredMaxInputCharacters(limitsSource);
   return {
@@ -234,6 +235,15 @@ function safeModel(model: ModelRecord, speechModel?: ModelRecord) {
     details_path: typeof model?.links?.details === "string" ? model.links.details : "",
     supported_parameters: params,
     supported_voices: supportedVoices,
+    catalog_supported_voices: catalogSupportedVoices,
+    // Keep the dedicated Speech Models API endpoint metadata. The general
+    // Models API endpoint details can omit speech-specific parameters, which
+    // otherwise makes verified multi-speaker discovery incorrectly return 0.
+    speech_endpoints: endpoints.map((endpoint: ModelRecord) => ({
+      ...endpoint,
+      tag: String(endpoint.tag || endpoint.provider_slug || "").toLowerCase(),
+      provider_slug: String(endpoint.provider_slug || endpoint.tag || "").toLowerCase(),
+    })),
     supports_streaming: model.supports_streaming === true,
   };
 }
@@ -706,8 +716,14 @@ async function voiceCapabilities(model: ModelRecord) {
   const voiceValues = params.voice?.type === "enum" && Array.isArray(params.voice.values)
     ? params.voice.values
     : model.supported_voices;
-  let endpoints: ModelRecord[] = [];
-  try { endpoints = await getModelEndpoints(model); } catch { endpoints = []; }
+  let endpoints: ModelRecord[] = Array.isArray(model.speech_endpoints)
+    ? model.speech_endpoints
+    : [];
+  // Legacy/fallback models may not have endpoint metadata from the dedicated
+  // Speech Models API. Only then consult the general model endpoint details.
+  if (!endpoints.length) {
+    try { endpoints = await getModelEndpoints(model); } catch { endpoints = []; }
+  }
   const voiceCloningEndpoints = endpoints.filter((endpoint) => endpoint.supports_voice_cloning === true);
   const voiceCloningProviders = voiceCloningEndpoints
     .map((endpoint) => endpoint.tag)
@@ -730,29 +746,49 @@ async function voiceCapabilities(model: ModelRecord) {
   const modelLabel = String(model.id) + " " + String(model.name || "");
   const multiSpeakerEndpoints = endpoints.filter((endpoint) => {
     const provider = String(endpoint.tag || "").toLowerCase();
-    return ( /^google(?:-|$)/.test(provider) && /tts/i.test(modelLabel) ) ||
-      (provider.includes("fish-audio") && !/(?:^|[\\/_-])s1(?:$|[\\/_-])/i.test(modelLabel)) ||
-      (provider.includes("speechify") && /dialogue/i.test(modelLabel));
+    return (/^google(?:-|$)/.test(provider) && /tts/i.test(modelLabel)) ||
+      (provider.includes("fish-audio") && !/(?:^|[\/_-])s1(?:$|[\/_-])/i.test(modelLabel)) ||
+      (provider.includes("speechify") && /(?:dialogue|simba)/i.test(modelLabel));
   });
+  const multiSpeakerProviderTags = [...new Set(multiSpeakerEndpoints.map((endpoint) => String(endpoint.tag || "").toLowerCase()).filter(Boolean))];
+  // OpenRouter publishes the model-level supported_voices catalog separately
+  // from endpoint parameter enums. Some endpoints omit their own voice enum even
+  // though the model catalog has valid voices; use that catalog as the fallback
+  // for those endpoints rather than hiding the speaker selector.
+  const catalogVoices = Array.isArray(model.catalog_supported_voices) ? model.catalog_supported_voices : [];
+  const commonVoiceFallback = params.voice?.type === "enum" && Array.isArray(params.voice.values) && params.voice.values.length
+    ? params.voice.values
+    : catalogVoices.length ? catalogVoices : [];
   const multiSpeakerProvidersByFormat: Record<string, string[]> = {};
   const multiSpeakerVoicesByProvider: Record<string, string[]> = {};
   for (const endpoint of multiSpeakerEndpoints) {
+    const providerTag = String(endpoint.tag || "").toLowerCase();
+    if (!providerTag) continue;
     const speechOutput = Array.isArray(endpoint.output_modalities)
       ? endpoint.output_modalities.find((item: ModelRecord) => item.type === "speech")
       : null;
     const endpointParams = speechOutput?.supported_parameters || endpoint.supported_parameters || {};
     const formats = endpointParams.response_format?.type === "enum" && Array.isArray(endpointParams.response_format.values)
-      ? endpointParams.response_format.values : [];
-    const endpointVoices = endpointParams.voice?.type === "enum" && Array.isArray(endpointParams.voice.values)
-      ? endpointParams.voice.values : (Array.isArray(voiceValues) ? voiceValues : []);
-    multiSpeakerVoicesByProvider[endpoint.tag] = endpointVoices;
+      ? endpointParams.response_format.values.map((item: string) => String(item).toLowerCase()).filter((item: string) =>
+        ["mp3", "wav"].includes(item) || (item === "pcm" && /^google(?:-|$)/.test(providerTag))
+      )
+      : [];
+    const endpointVoiceValues = endpointParams.voice?.type === "enum" && Array.isArray(endpointParams.voice.values)
+      ? endpointParams.voice.values
+      : [];
+    const rawVoices = endpointVoiceValues.length >= 2 ? endpointVoiceValues : commonVoiceFallback;
+    const endpointVoices = [...new Set((Array.isArray(rawVoices) ? rawVoices : [])
+      .map((item: unknown) => String(item || "").trim())
+      .filter(Boolean))];
+    if (endpointVoices.length < 2 || !formats.length) continue;
+    multiSpeakerVoicesByProvider[providerTag] = endpointVoices;
     for (const format of formats) {
-      const key = String(format).toLowerCase();
-      multiSpeakerProvidersByFormat[key] ||= [];
-      if (!multiSpeakerProvidersByFormat[key].includes(endpoint.tag)) multiSpeakerProvidersByFormat[key].push(endpoint.tag);
+      multiSpeakerProvidersByFormat[format] ||= [];
+      if (!multiSpeakerProvidersByFormat[format].includes(providerTag)) multiSpeakerProvidersByFormat[format].push(providerTag);
     }
   }
-  const multiSpeakerProviders = [...new Set(multiSpeakerEndpoints.map((endpoint) => endpoint.tag).filter(Boolean))];
+  const multiSpeakerProviders = Object.keys(multiSpeakerVoicesByProvider)
+    .filter((provider) => Object.values(multiSpeakerProvidersByFormat).some((providers) => providers.includes(provider)));
   const multiSpeakerFormats = Object.keys(multiSpeakerProvidersByFormat);
   const multiSpeakerVoices = [...new Set(Object.values(multiSpeakerVoicesByProvider).flat())];
   const supportedFormats = params.response_format?.type === "enum" ? params.response_format.values : [];
@@ -782,6 +818,49 @@ async function voiceCapabilities(model: ModelRecord) {
   };
 }
 
+let multiSpeakerModelCache: { expiresAt: number; data: ModelRecord[] } | null = null;
+
+async function discoverMultiSpeakerModels(catalog: Awaited<ReturnType<typeof fetchModelCatalog>>) {
+  if (multiSpeakerModelCache && multiSpeakerModelCache.expiresAt > Date.now()) return multiSpeakerModelCache.data;
+  const candidates = catalog.speech.filter((model: ModelRecord) => {
+    const id = String(model.id || "").toLowerCase();
+    const label = id + " " + String(model.name || "").toLowerCase();
+    return (/^google\\//.test(id) && /tts/.test(label)) ||
+      (/^fish-audio\\//.test(id) && !/(?:^|[\\\\/_-])s1(?:$|[\\\\/_-])/.test(id)) ||
+      // Speechify publishes dialogue-capable TTS under the Simba family too;
+      // its model name/description does not always contain the word "dialogue".
+      (/^speechify\\//.test(id) && /(?:dialogue|simba)/.test(label));
+  });
+  const checks = await Promise.allSettled(candidates.map(async (model: ModelRecord) => {
+    const capabilities = await voiceCapabilities(model);
+    const formats = (Array.isArray(capabilities.multi_speaker_formats) ? capabilities.multi_speaker_formats : [])
+      .filter((format: string) => ["mp3", "wav", "pcm"].includes(String(format).toLowerCase()));
+    const providersByFormat: Record<string, string[]> = {};
+    for (const format of formats) {
+      const providers = capabilities.multi_speaker_providers_by_format?.[format] || [];
+      const usable = providers.filter((provider: string) =>
+        (capabilities.multi_speaker_voices_by_provider?.[provider] || []).length >= 2
+      );
+      if (usable.length) providersByFormat[format] = usable;
+    }
+    const supportedFormats = Object.keys(providersByFormat);
+    if (!supportedFormats.length) return null;
+    return {
+      model: publicModelSummary(model),
+      capabilities: {
+        ...capabilities,
+        supports_multi_speaker: true,
+        multi_speaker_formats: supportedFormats,
+        multi_speaker_providers_by_format: providersByFormat,
+      },
+    };
+  }));
+  const data = checks
+    .filter((result) => result.status === "fulfilled" && result.value)
+    .map((result: any) => result.value);
+  multiSpeakerModelCache = data.length ? { data, expiresAt: Date.now() + MODEL_CACHE_TTL_MS } : null;
+  return data;
+}
 async function getFinalProviderCost(apiKey: string, payload: any) {
   const rawCost = payload?.usage?.cost ?? payload?.usage?.total_cost;
   let cost = rawCost == null ? Number.NaN : Number(rawCost);
@@ -882,7 +961,11 @@ function validateAudioBytes(bytes: Uint8Array, mimeType: string) {
   return false;
 }
 
-async function readAudioResponse(response: Response, requestedFormat: string) {
+async function readAudioResponse(
+  response: Response,
+  requestedFormat: string,
+  pcmWavOptions?: { sampleRate: number; channels: number },
+) {
   const mimeType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!mimeType.startsWith("audio/")) {
     await response.body?.cancel().catch(() => {});
@@ -916,13 +999,20 @@ async function readAudioResponse(response: Response, requestedFormat: string) {
   } finally {
     reader.releaseLock();
   }
-  const bytes = new Uint8Array(totalBytes);
+  let bytes = new Uint8Array(totalBytes);
+  let outputMimeType = mimeType;
+  let outputExtension = extension;
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  if (!validateAudioBytes(bytes, mimeType)) {
+  if (mimeType === "audio/pcm" && requestedFormat === "pcm" && pcmWavOptions) {
+    bytes = wrapPcm16AsWav(bytes, pcmWavOptions.sampleRate, pcmWavOptions.channels);
+    outputMimeType = "audio/wav";
+    outputExtension = "wav";
+  }
+  if (!validateAudioBytes(bytes, outputMimeType)) {
     throw httpError("The provider response did not pass audio-file validation.", 502, false, "invalid_audio_file");
   }
-  return { bytes, mimeType, extension };
+  return { bytes, mimeType: outputMimeType, extension: outputExtension };
 }
 
 
@@ -1317,18 +1407,19 @@ async function processLongFormSegment(db: ReturnType<typeof getServiceClient>) {
   if (!model) return await failSegment("The selected speech model is no longer available.");
   const capabilities = await voiceCapabilities(model);
   let payload: Record<string, unknown>;
+  let scriptedProvider = "";
 
   if (isScripted) {
-    const provider = String(requestSettings.multi_speaker_provider || "");
+    scriptedProvider = String(requestSettings.multi_speaker_provider || "");
     const dialogue = Array.isArray(requestSettings.multi_speaker_input) ? requestSettings.multi_speaker_input : [];
     const providerCandidates = capabilities.multi_speaker_providers_by_format?.[requestedFormat] || [];
-    const providerVoices = capabilities.multi_speaker_voices_by_provider?.[provider] || [];
+    const providerVoices = capabilities.multi_speaker_voices_by_provider?.[scriptedProvider] || [];
     const cleanDialogue = dialogue.map((turn: ModelRecord) => ({
       text: String(turn?.text || "").trim(),
       voice: String(turn?.voice || "").trim(),
     }));
     const totalCharacters = cleanDialogue.reduce((sum: number, turn: ModelRecord) => sum + String(turn.text || "").length, 0);
-    if (!capabilities.supports_multi_speaker || !providerCandidates.includes(provider) ||
+    if (!capabilities.supports_multi_speaker || !providerCandidates.includes(scriptedProvider) ||
         cleanDialogue.length < 2 || cleanDialogue.length > 24 ||
         totalCharacters > Number(generation.settings.max_script_characters || 0) ||
         cleanDialogue.some((turn: ModelRecord) => !turn.text || !turn.voice || !providerVoices.includes(turn.voice)) ||
@@ -1339,7 +1430,7 @@ async function processLongFormSegment(db: ReturnType<typeof getServiceClient>) {
       model: modelId,
       input: cleanDialogue,
       response_format: requestedFormat,
-      provider: { only: [provider] },
+      provider: { only: [scriptedProvider] },
     };
   } else {
     if (!textValue.trim() || textValue.length > Number(generation.settings.max_input_characters || 0) ||
@@ -1378,7 +1469,13 @@ async function processLongFormSegment(db: ReturnType<typeof getServiceClient>) {
   const responseRef = response.headers.get("X-Generation-Id") || "";
   let audio: { bytes: Uint8Array; mimeType: string; extension: string };
   try {
-    audio = await readAudioResponse(response, requestedFormat);
+    audio = await readAudioResponse(
+      response,
+      requestedFormat,
+      isScripted && /^google(?:-|$)/.test(scriptedProvider) && requestedFormat === "pcm"
+        ? { sampleRate: 24_000, channels: 1 }
+        : undefined,
+    );
   } catch (error) {
     const costResult = await getFinalProviderCost(getOpenRouterKey(), { id: responseRef });
     const providerRef = costResult.generationId || responseRef || null;
@@ -1457,6 +1554,14 @@ Deno.serve(async (req: Request) => {
           translation: catalog.translation.map(publicModelSummary),
           creation: catalog.creation.map(publicModelSummary),
         },
+        capabilities_verified_at: new Date().toISOString(),
+      });
+    }
+
+    if (action === "multi_speaker_models") {
+      const catalog = await fetchModelCatalog();
+      return json({
+        models: await discoverMultiSpeakerModels(catalog),
         capabilities_verified_at: new Date().toISOString(),
       });
     }
@@ -1775,7 +1880,7 @@ Deno.serve(async (req: Request) => {
       if (isScripted) {
         if (!capabilities.supports_multi_speaker || !scriptModel) return json({ error: "Choose a text model and a speech model with verified multi-speaker support.", code: "multi_speaker_unsupported" }, 409);
         if (textValue.length > 2_000) return json({ error: "Podcast and conversation topics are limited to 2,000 characters." }, 413);
-        if (!["mp3", "wav"].includes(requestedFormat)) return json({ error: "Multi-speaker generation currently supports MP3 or WAV output for reliable playback." }, 400);
+        if (!["mp3", "wav", "pcm"].includes(requestedFormat)) return json({ error: "Multi-speaker generation currently supports MP3, WAV, or verified Google PCM output." }, 400);
         if (speakerCount < 2 || speakerCount > 4 || speakersInput.length !== speakerCount) return json({ error: "Choose between 2 and 4 speakers and assign each one a voice." }, 400);
         normalizedSpeakers = speakersInput.map((item: ModelRecord) => ({
           name: String(item?.name || "").trim().slice(0, 32),

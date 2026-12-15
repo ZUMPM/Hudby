@@ -248,6 +248,7 @@ export default function VoiceAudio() {
   const [toolGuideOpen, setToolGuideOpen] = useState(false);
   const [toolId, setToolId] = useState("text-to-speech");
   const [models, setModels] = useState([]);
+  const [multiSpeakerModels, setMultiSpeakerModels] = useState([]);
   const [transcriptionModels, setTranscriptionModels] = useState([]);
   const [transcriptionModelId, setTranscriptionModelId] = useState("");
   const [understandingModels, setUnderstandingModels] = useState([]);
@@ -410,10 +411,17 @@ export default function VoiceAudio() {
   const isLongFormTool = ["narrator", "audiobook"].includes(toolId);
   const isCloningTool = toolId === "voice-cloning";
   const isScriptedTool = ["podcast", "conversation"].includes(toolId);
+  const scriptedModelOptions = multiSpeakerModels.map((item) => item.model).filter((item) => item?.id);
   const outputFormats = (isCloningTool ? capabilities?.voice_cloning_formats || [] : isScriptedTool ? capabilities?.multi_speaker_formats || [] : capabilities?.supported_formats || [])
     .filter((item) => !isLongFormTool || ["mp3", "wav"].includes(item));
+  const outputFormatLabel = (item) => isScriptedTool && item === "pcm" ? "WAV" : String(item).toUpperCase();
   const selectedMultiSpeakerProvider = (capabilities?.multi_speaker_providers_by_format?.[format] || []).find((provider) => capabilities?.multi_speaker_voices_by_provider?.[provider]?.length > 0) || "";
-  const scriptedVoiceChoices = capabilities?.multi_speaker_voices_by_provider?.[selectedMultiSpeakerProvider] || [];
+  // Prefer the selected provider's endpoint-specific voice list. When OpenRouter
+  // publishes voices at the model level instead, use the same verified voice list
+  // exposed to the other Voice & Audio tools.
+  const scriptedVoiceChoices = capabilities?.multi_speaker_voices_by_provider?.[selectedMultiSpeakerProvider]?.length
+    ? capabilities.multi_speaker_voices_by_provider[selectedMultiSpeakerProvider]
+    : (capabilities?.voices || []);
   const scriptedVoiceChoiceKey = scriptedVoiceChoices.join("|");
   useEffect(() => {
     if (!isLongFormTool && !isCloningTool && !isScriptedTool) return;
@@ -474,8 +482,13 @@ export default function VoiceAudio() {
   }, [hasLongFormInProgress, loadHistory]);
 
   const loadModels = useCallback(async () => {
-    const data = await invokeAudio({ action: "models" });
+    const [data, scriptedData] = await Promise.all([
+      invokeAudio({ action: "models" }),
+      invokeAudio({ action: "multi_speaker_models" }).catch(() => ({ models: [] })),
+    ]);
     const speechModels = Array.isArray(data.models?.speech) ? data.models.speech : [];
+    const compatibleScriptedModels = Array.isArray(scriptedData.models) ? scriptedData.models : [];
+    setMultiSpeakerModels(compatibleScriptedModels);
     const durationModels = (Array.isArray(data.models?.transcription) ? data.models.transcription : [])
       .filter((item) => ["duration", "token"].includes(item.pricing_basis));
     const audioInputModels = Array.isArray(data.models?.understanding) ? data.models.understanding : [];
@@ -502,6 +515,13 @@ export default function VoiceAudio() {
     setCatalogError("");
     return speechModels;
   }, []);
+
+  useEffect(() => {
+    if (!isScriptedTool || !scriptedModelOptions.length) return;
+    setModelId((current) => scriptedModelOptions.some((item) => item.id === current)
+      ? current
+      : scriptedModelOptions[0].id);
+  }, [isScriptedTool, multiSpeakerModels]);
 
   const retryModelCatalog = useCallback(async () => {
     setCatalogLoading(true);
@@ -530,6 +550,7 @@ export default function VoiceAudio() {
   useEffect(() => {
     if (!modelId) {
       setCapabilities(null);
+      setCapabilityLoading(false);
       return;
     }
     let cancelled = false;
@@ -539,11 +560,24 @@ export default function VoiceAudio() {
         if (cancelled) return;
         setCapabilities(data);
         const nextVoices = Array.isArray(data.voices) ? data.voices : [];
-        const nextFormats = Array.isArray(data.supported_formats) ? data.supported_formats : [];
+        const nextFormats = isScriptedTool
+          ? (Array.isArray(data.multi_speaker_formats) ? data.multi_speaker_formats : [])
+          : (Array.isArray(data.supported_formats) ? data.supported_formats : []);
         setVoice((current) => nextVoices.includes(current) ? current : nextVoices[0] || "");
         const nextLanguages = Array.isArray(data.languages) ? data.languages : [];
         setLanguage((current) => nextLanguages.includes(current) ? current : nextLanguages[0] || "");
         setFormat((current) => nextFormats.includes(current) ? current : nextFormats.includes("mp3") ? "mp3" : nextFormats[0] || "");
+        if (isScriptedTool) {
+          const choicesByProvider = data.multi_speaker_voices_by_provider || {};
+          const provider = (data.multi_speaker_providers_by_format?.[nextFormats.includes(format) ? format : nextFormats[0]] || [])
+            .find((item) => Array.isArray(choicesByProvider[item]) && choicesByProvider[item].length) || "";
+          const providerChoices = Array.isArray(choicesByProvider[provider]) ? choicesByProvider[provider] : [];
+          const choices = providerChoices.length ? providerChoices : (Array.isArray(data.voices) ? data.voices : []);
+          setSpeakerConfigs((current) => current.map((speaker) => ({
+            ...speaker,
+            voice: choices.includes(speaker.voice) ? speaker.voice : choices[0] || "",
+          })));
+        }
         if (data.supports_speed && data.speed_range) {
           setSpeed((current) => Math.min(data.speed_range.max, Math.max(data.speed_range.min, current)));
         }
@@ -556,7 +590,7 @@ export default function VoiceAudio() {
       })
       .finally(() => { if (!cancelled) setCapabilityLoading(false); });
     return () => { cancelled = true; };
-  }, [modelId]);
+  }, [modelId, isScriptedTool]);
 
   useEffect(() => {
     setEstimate(null);
@@ -1203,14 +1237,14 @@ export default function VoiceAudio() {
             <div className="sb" id="sb">
               {settingsTab==="set"&&catalogLoading&&categoryId!=="creation"?<StudioSettingsSkeleton/>:settingsTab==="set"?<>
                 {categoryId==="voice"&&<>
-                  <div className="sec" data-sec="model"><div className="lab">Model <span>{models.length} via OpenRouter</span></div><ModelPicker kind="audio" models={models} value={modelId} onChange={setModelId} disabled={submitting} loading={capabilityLoading} onRetry={retryModelCatalog}/></div>
+                  <div className="sec" data-sec="model"><div className="lab">Model <span>{isScriptedTool ? `${scriptedModelOptions.length} compatible` : `${models.length} via OpenRouter`}</span></div><ModelPicker kind="audio" models={isScriptedTool ? scriptedModelOptions : models} value={modelId} onChange={setModelId} disabled={submitting || (isScriptedTool && !scriptedModelOptions.length)} onRetry={retryModelCatalog}/>{isScriptedTool && !scriptedModelOptions.length && <p className="hint">No verified multi-speaker speech models are currently available. Refresh the model catalog and try again.</p>}</div>
                   {!isCloningTool&&!isScriptedTool&&<div className="sec"><div className="lab">Voice</div>{capabilities?.voices?.length?<select className="fi" value={voice} onChange={(event)=>setVoice(event.target.value)} disabled={submitting}>{capabilities.voices.map((item)=><option key={item} value={item}>{item}</option>)}</select>:<p className="hint">{capabilityLoading?"Checking voice support…":"No verified voice list for this model."}</p>}</div>}
-                  <div className="sec"><div className="lab">Output format</div>{outputFormats.length===1&&(isCloningTool||isScriptedTool)?<div className="voice-audio__format-single" aria-label={`Output format: ${outputFormats[0].toUpperCase()}`}>{outputFormats[0].toUpperCase()}</div>:outputFormats.length>0?<div className={`seg voice-audio__format-options${isCloningTool||isScriptedTool?" voice-audio__format-options--special":""}`}>{outputFormats.map((item)=><button key={item} type="button" className={format===item?"on":""} onClick={()=>setFormat(item)} disabled={submitting}>{item.toUpperCase()}</button>)}</div>:<p className="hint">{capabilityLoading?"Checking supported formats…":"No verified output format is available for this model and workflow."}</p>}</div>
+                  <div className="sec"><div className="lab">Output format</div>{outputFormats.length===1&&(isCloningTool||isScriptedTool)?<div className="voice-audio__format-single" aria-label={`Output format: ${outputFormatLabel(outputFormats[0])}`}>{outputFormatLabel(outputFormats[0])}</div>:outputFormats.length>0?<div className={`seg voice-audio__format-options${isCloningTool||isScriptedTool?" voice-audio__format-options--special":""}`}>{outputFormats.map((item)=><button key={item} type="button" className={format===item?"on":""} onClick={()=>setFormat(item)} disabled={submitting}>{outputFormatLabel(item)}</button>)}</div>:<p className="hint">{capabilityLoading?"Checking supported formats…":"No verified output format is available for this model and workflow."}</p>}</div>
                   {!isCloningTool&&!isScriptedTool&&capabilities?.supports_language&&capabilities.languages?.length>0&&<div className="sec"><div className="lab">Language</div><select className="fi" value={language} onChange={(event)=>setLanguage(event.target.value)} disabled={submitting}>{capabilities.languages.map((item)=><option key={item} value={item}>{item}</option>)}</select></div>}
                   {!isCloningTool&&!isScriptedTool&&capabilities?.supports_speed&&capabilities.speed_range&&<div className="sec"><div className="lab">Speaking speed <b>{Number(speed).toFixed(2)}×</b></div><input type="range" min={capabilities.speed_range.min} max={capabilities.speed_range.max} step="0.05" value={speed} onChange={(event)=>setSpeed(Number(event.target.value))} disabled={submitting}/><div className="rngl"><span>{capabilities.speed_range.min}×</span><span>{capabilities.speed_range.max}×</span></div></div>}
                   {toolId==="voice-emotion"&&capabilities?.supports_instructions&&<div className="sec"><div className="lab">Delivery style</div><select className="fi" value={emotion} onChange={(event)=>setEmotion(event.target.value)}>{voicePresets.map((preset)=><option key={preset.value} value={preset.value}>{preset.label}</option>)}</select></div>}
                   {toolId!=="voice-emotion"&&!isScriptedTool&&capabilities?.supports_instructions&&<div className="sec"><div className="lab">Voice instructions <span>Optional</span></div><textarea className="fi" rows={3} value={instructions} onChange={(event)=>setInstructions(event.target.value)} maxLength={2000} placeholder="Tone, pacing, accent and delivery notes…" disabled={submitting}/></div>}
-                  {isScriptedTool&&<><div className="sec"><div className="lab">Script model</div><select className="fi" value={scriptModelId} onChange={(event)=>setScriptModelId(event.target.value)} disabled={!translationModels.length||submitting}>{translationModels.map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="sec"><div className="lab">Speakers</div><div className="seg">{[2,3,4].map((count)=><button key={count} type="button" className={speakerCount===count?"on":""} onClick={()=>setSpeakerCount(count)}>{count}</button>)}</div></div><div className="sec"><div className="lab">Show style</div><select className="fi" value={scriptStyle} onChange={(event)=>setScriptStyle(event.target.value)}>{["Conversational","Educational","Interview","Storytelling","Professional","Debate"].map((style)=><option key={style} value={style}>{style}</option>)}</select></div>{activeSpeakers.map((speaker,index)=><div className="sec speaker-setting" key={index}><div className="lab">Speaker {index+1}</div><input className="fi" value={speaker.name} maxLength={32} onChange={(event)=>setSpeakerConfigs((current)=>current.map((item,itemIndex)=>itemIndex===index?{...item,name:event.target.value}:item))}/><select className="fi" value={speaker.voice} onChange={(event)=>setSpeakerConfigs((current)=>current.map((item,itemIndex)=>itemIndex===index?{...item,voice:event.target.value}:item))} disabled={!scriptedVoiceChoices.length||submitting}>{scriptedVoiceChoices.map((item)=><option key={item} value={item}>{item}</option>)}</select></div>)}</>}
+                  {isScriptedTool&&<><div className="sec"><div className="lab">Script model <span>{translationModels.length} available</span></div><ModelPicker kind="text" models={translationModels} value={scriptModelId} onChange={setScriptModelId} disabled={!translationModels.length||submitting} onRetry={retryModelCatalog}/></div><div className="sec"><div className="lab">Speakers</div><div className="seg">{[2,3,4].map((count)=><button key={count} type="button" className={speakerCount===count?"on":""} onClick={()=>setSpeakerCount(count)}>{count}</button>)}</div></div><div className="sec"><div className="lab">Show style</div><select className="fi" value={scriptStyle} onChange={(event)=>setScriptStyle(event.target.value)}>{["Conversational","Educational","Interview","Storytelling","Professional","Debate"].map((style)=><option key={style} value={style}>{style}</option>)}</select></div>{!scriptedVoiceChoices.length && <p className="hint">{capabilityLoading ? "Loading available speaker voices…" : "No voice list is available for this model. Select a speech model with multi-speaker support."}</p>}{activeSpeakers.map((speaker,index)=><div className="sec speaker-setting" key={index}><div className="lab">Speaker {index+1}</div><input className="fi" value={speaker.name} maxLength={32} onChange={(event)=>setSpeakerConfigs((current)=>current.map((item,itemIndex)=>itemIndex===index?{...item,name:event.target.value}:item))}/><div className="speaker-voice-select"><select className="fi" value={scriptedVoiceChoices.includes(speaker.voice) ? speaker.voice : scriptedVoiceChoices[0] || ""} onChange={(event)=>setSpeakerConfigs((current)=>current.map((item,itemIndex)=>itemIndex===index?{...item,voice:event.target.value}:item))} disabled={!scriptedVoiceChoices.length||capabilityLoading||submitting}><option value="" disabled>{capabilityLoading ? "Loading voices…" : "Select a voice"}</option>{scriptedVoiceChoices.map((item)=><option key={item} value={item}>{item}</option>)}</select></div></div>)}</>}
                   {isCloningTool&&<div className="sec"><div className="lab">Voice reference <span>MP3/WAV · 5 MB max</span></div><label className="drop clone-drop"><Upload size={18}/><b>{voiceReferenceFile?voiceReferenceFile.name:"Choose reference recording"}</b><small>Use a recording you own or have permission to use.</small><input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" hidden disabled={submitting} onChange={(event)=>{const file=event.target.files?.[0]||null;if(file&&file.size>5*1024*1024){toast.error("Voice reference recordings are limited to 5 MB.");event.target.value="";return;}setVoiceReferenceFile(file);setVoiceCloneConsent(false);event.target.value="";}}/></label>{voiceReferenceFile&&<button type="button" className="ab" onClick={()=>{setVoiceReferenceFile(null);setVoiceCloneConsent(false);}}>Remove recording</button>}<label className="cons"><input type="checkbox" checked={voiceCloneConsent} onChange={(event)=>setVoiceCloneConsent(event.target.checked)} disabled={submitting}/>I own this voice or have explicit permission to use this recording. I will not use generated speech to impersonate, deceive, defraud, or misrepresent another person.</label><p className="hint">The reference recording is processed in memory and is not saved to HUDBY storage or generation history.</p></div>}
                 </>}
                 {categoryId==="processing"&&<>
