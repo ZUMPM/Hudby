@@ -1189,24 +1189,12 @@ export default function ImageStudio() {
                   </div>
                 </section>}
                 {!isAnalyze && <section className="sec image-studio__additional-settings" data-sec="additional-settings">
-                  <div className="lab">Additional settings</div>
                   <div>
                     {seedSupported && <label className="image-control"><span>Seed (optional)</span><input className="fld" type="number" min="0" value={settings.seed || ""} onChange={(event) => updateSetting("seed", event.target.value)} placeholder="Random" /></label>}
                     {compressionRange && ["jpeg", "webp"].includes(String(settings.output_format || "").toLowerCase()) && <label className="image-control"><span>Output compression · {settings.output_compression ?? 90}</span><input type="range" min={compressionRange.min} max={compressionRange.max} value={settings.output_compression ?? 90} onChange={(event) => updateSetting("output_compression", Number(event.target.value))} /> </label>}
                     {supportsGif && gifEnabled && <label className="image-control"><span>Animation frames</span><input className="fld" type="number" min="2" max="64" value={settings.frame_count || 8} onChange={(event) => updateSetting("frame_count", Math.max(2, Math.min(64, Number(event.target.value) || 2)))} /></label>}
                     {supportsGif && gifEnabled && <label className="image-control"><span>Frame duration (ms)</span><input className="fld" type="number" min="20" max="2000" value={settings.frame_duration_ms || 500} onChange={(event) => updateSetting("frame_duration_ms", Math.max(20, Math.min(2000, Number(event.target.value) || 20)))} /></label>}
-                    <label className="image-control"><span>Provider</span><select className="fld" value={providerSlug} onChange={(event) => setProviderSlug(event.target.value)}>
-                      <option value="">Automatic routing</option>
-                      {endpoints.filter((item) => item.provider_tag && (activeWorkspace !== "EDIT" || item.supported_parameters?.input_references?.type === "range")).map((item) => <option key={item.provider_slug} value={item.provider_slug}>{providerName(item)}</option>)}
-                    </select></label>
-                    <label className="image-control"><span>Route preference</span><select className="fld" value={providerSort} onChange={(event) => setProviderSort(event.target.value)}>
-                      <option value="price">Lowest price</option><option value="throughput">Fastest throughput</option><option value="latency">Lowest latency</option>
-                    </select></label>
-                    <label className="image-control"><span>Data policy</span><select className="fld" value={dataCollection} onChange={(event) => setDataCollection(event.target.value)}>
-                      <option value="deny">No model training</option><option value="allow">Provider default</option>
-                    </select></label>
-                    {allowedPassthrough.length > 0 && providerSlug && <label className="image-control"><span>Provider-specific options · JSON</span><textarea className="fi" value={providerOptionsText} onChange={(event) => setProviderOptionsText(event.target.value)} rows={3} spellCheck={false} /><small className="hint">Allowed keys: {allowedPassthrough.join(", ")}</small></label>}
-                    <p className="hint">Controls appear only when the selected provider endpoint advertises support.</p>
+                    {/* Provider routing and data-policy controls intentionally stay on automatic defaults in Image Studio. */}
                   </div>
                 </section>}
               </> : <>
@@ -1239,8 +1227,8 @@ export default function ImageStudio() {
               </>}
             </div>
             <div className="costbox">
-              <div><small>{isAnalyze ? "Analysis billing" : "Image billing"}</small><b><Sparkles size={15} />Usage-based credits</b></div>
-              <span>{isAnalyze ? "Vision analysis is billed from actual token usage." : "Final image charges use actual provider-reported usage."}</span>
+              <div><small>{isAnalyze ? "Analysis cost" : "Image cost"}</small><b><Sparkles size={14} />Usage-based<em>credits</em></b></div>
+              <span>{isAnalyze ? "Charged by actual token usage." : "Final charge reflects provider usage."}</span>
             </div>
             <div className="note"><Clock3 size={14} />Outputs are kept privately for 24 hours, then deleted.</div>
           </aside>

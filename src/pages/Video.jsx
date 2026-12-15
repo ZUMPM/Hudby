@@ -1051,7 +1051,6 @@ export default function Video() {
                   {supportedDurations.length === 0 && <p className="hint">The selected model has no verified duration and resolution combinations.</p>}
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec video-studio__additional-settings" data-sec="additional-settings">
-                  <div className="lab">Additional settings</div>
                   <div className="sw">
                     <div><b>Generate audio</b><small>{audioControlNote}</small></div>
                     <button type="button" role="switch" className={"tg " + (generateAudio && selectedModel?.generate_audio === true ? "on" : "")} aria-checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable || activeTool.forceAudio} onClick={() => setGenerateAudio((value) => !value)} />
@@ -1067,8 +1066,8 @@ export default function Video() {
               </>}
             </div>
             <div className="costbox">
-              <div><small>Estimated cost</small><b><Sparkles size={15} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}<em>credits</em></b></div>
-              <span>{estimatedCost === null ? "Choose verified settings" : "Based on provider pricing"}</span>
+              <div><small>Estimated credits</small><b><Sparkles size={14} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}<em>credits</em></b></div>
+              <span>{estimatedCost === null ? "Set model and options to see estimate." : "Provider estimate · final charge may vary."}</span>
             </div>
             <div className="note"><Clock3 size={14} />Outputs are kept privately for 24 hours, then deleted.</div>
           </aside>

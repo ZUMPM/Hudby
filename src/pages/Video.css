@@ -965,3 +965,46 @@
 .video-studio--reference .video-duration-hint.is-invalid {
   color: rgb(248 113 113);
 }
+
+
+/* Native settings selects: use a real CSS pseudo-element for a reliable chevron.
+   The select's own background/appearance was being overridden by page styles. */
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side select {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  padding-right: 32px !important;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec:has(> select),
+.image-studio--reference .side .image-control:has(> select) {
+  position: relative;
+}
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec:has(> select)::after,
+.image-studio--reference .side .image-control:has(> select)::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  top: 43px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid rgb(var(--hudby-muted-rgb));
+  border-bottom: 1.5px solid rgb(var(--hudby-muted-rgb));
+  transform: rotate(45deg);
+  transform-origin: center;
+  pointer-events: none;
+  transition: transform .15s ease, border-color .15s ease;
+}
+.image-studio--reference .side .image-control:has(> select)::after { top: 34px; }
+:is(.image-studio--reference, .video-studio--reference, .voice-audio-scope) .side .sec:has(> select:active)::after,
+.image-studio--reference .side .image-control:has(> select:active)::after {
+  transform: rotate(225deg);
+  border-color: rgb(var(--hudby-accent-bright-rgb));
+}
+
+/* Keep Video Studio settings dropdown focus/active states consistent with Voice & Audio. */
+.video-studio--reference .side :is(.sec, .image-control) > select:is(:focus,:focus-visible,:active),
+.video-studio--reference .side select:is(:focus,:focus-visible,:active) {
+  border-color: rgb(var(--hudby-border-rgb) / .95) !important;
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+}
