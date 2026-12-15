@@ -248,6 +248,7 @@ export default function VoiceAudio() {
   const [toolGuideOpen, setToolGuideOpen] = useState(false);
   const [toolId, setToolId] = useState("text-to-speech");
   const [models, setModels] = useState([]);
+  const [multiSpeakerModels, setMultiSpeakerModels] = useState([]);
   const [transcriptionModels, setTranscriptionModels] = useState([]);
   const [transcriptionModelId, setTranscriptionModelId] = useState("");
   const [understandingModels, setUnderstandingModels] = useState([]);
@@ -410,6 +411,7 @@ export default function VoiceAudio() {
   const isLongFormTool = ["narrator", "audiobook"].includes(toolId);
   const isCloningTool = toolId === "voice-cloning";
   const isScriptedTool = ["podcast", "conversation"].includes(toolId);
+  const scriptedModelOptions = multiSpeakerModels.map((item) => item.model).filter((item) => item?.id);
   const outputFormats = (isCloningTool ? capabilities?.voice_cloning_formats || [] : isScriptedTool ? capabilities?.multi_speaker_formats || [] : capabilities?.supported_formats || [])
     .filter((item) => !isLongFormTool || ["mp3", "wav"].includes(item));
   const outputFormatLabel = (item) => isScriptedTool && item === "pcm" ? "WAV" : String(item).toUpperCase();
@@ -475,8 +477,13 @@ export default function VoiceAudio() {
   }, [hasLongFormInProgress, loadHistory]);
 
   const loadModels = useCallback(async () => {
-    const data = await invokeAudio({ action: "models" });
+    const [data, scriptedData] = await Promise.all([
+      invokeAudio({ action: "models" }),
+      invokeAudio({ action: "multi_speaker_models" }).catch(() => ({ models: [] })),
+    ]);
     const speechModels = Array.isArray(data.models?.speech) ? data.models.speech : [];
+    const compatibleScriptedModels = Array.isArray(scriptedData.models) ? scriptedData.models : [];
+    setMultiSpeakerModels(compatibleScriptedModels);
     const durationModels = (Array.isArray(data.models?.transcription) ? data.models.transcription : [])
       .filter((item) => ["duration", "token"].includes(item.pricing_basis));
     const audioInputModels = Array.isArray(data.models?.understanding) ? data.models.understanding : [];
@@ -503,6 +510,13 @@ export default function VoiceAudio() {
     setCatalogError("");
     return speechModels;
   }, []);
+
+  useEffect(() => {
+    if (!isScriptedTool || !scriptedModelOptions.length) return;
+    setModelId((current) => scriptedModelOptions.some((item) => item.id === current)
+      ? current
+      : scriptedModelOptions[0].id);
+  }, [isScriptedTool, multiSpeakerModels]);
 
   const retryModelCatalog = useCallback(async () => {
     setCatalogLoading(true);
@@ -1217,7 +1231,7 @@ export default function VoiceAudio() {
             <div className="sb" id="sb">
               {settingsTab==="set"&&catalogLoading&&categoryId!=="creation"?<StudioSettingsSkeleton/>:settingsTab==="set"?<>
                 {categoryId==="voice"&&<>
-                  <div className="sec" data-sec="model"><div className="lab">Model <span>{models.length} via OpenRouter</span></div><ModelPicker kind="audio" models={models} value={modelId} onChange={setModelId} disabled={submitting} loading={capabilityLoading} onRetry={retryModelCatalog}/></div>
+                  <div className="sec" data-sec="model"><div className="lab">Model <span>{isScriptedTool ? `${scriptedModelOptions.length} compatible` : `${models.length} via OpenRouter`}</span></div><ModelPicker kind="audio" models={isScriptedTool ? scriptedModelOptions : models} value={modelId} onChange={setModelId} disabled={submitting || (isScriptedTool && !scriptedModelOptions.length)} loading={capabilityLoading} onRetry={retryModelCatalog}/>{isScriptedTool && !scriptedModelOptions.length && <p className="hint">No verified multi-speaker speech models are currently available. Refresh the model catalog and try again.</p>}</div>
                   {!isCloningTool&&!isScriptedTool&&<div className="sec"><div className="lab">Voice</div>{capabilities?.voices?.length?<select className="fi" value={voice} onChange={(event)=>setVoice(event.target.value)} disabled={submitting}>{capabilities.voices.map((item)=><option key={item} value={item}>{item}</option>)}</select>:<p className="hint">{capabilityLoading?"Checking voice support…":"No verified voice list for this model."}</p>}</div>}
                   <div className="sec"><div className="lab">Output format</div>{outputFormats.length===1&&(isCloningTool||isScriptedTool)?<div className="voice-audio__format-single" aria-label={`Output format: ${outputFormatLabel(outputFormats[0])}`}>{outputFormatLabel(outputFormats[0])}</div>:outputFormats.length>0?<div className={`seg voice-audio__format-options${isCloningTool||isScriptedTool?" voice-audio__format-options--special":""}`}>{outputFormats.map((item)=><button key={item} type="button" className={format===item?"on":""} onClick={()=>setFormat(item)} disabled={submitting}>{outputFormatLabel(item)}</button>)}</div>:<p className="hint">{capabilityLoading?"Checking supported formats…":"No verified output format is available for this model and workflow."}</p>}</div>
                   {!isCloningTool&&!isScriptedTool&&capabilities?.supports_language&&capabilities.languages?.length>0&&<div className="sec"><div className="lab">Language</div><select className="fi" value={language} onChange={(event)=>setLanguage(event.target.value)} disabled={submitting}>{capabilities.languages.map((item)=><option key={item} value={item}>{item}</option>)}</select></div>}
