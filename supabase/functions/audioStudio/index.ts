@@ -737,11 +737,14 @@ async function voiceCapabilities(model: ModelRecord) {
       (provider.includes("speechify") && /dialogue/i.test(modelLabel));
   });
   const multiSpeakerProviderTags = [...new Set(multiSpeakerEndpoints.map((endpoint) => String(endpoint.tag || "").toLowerCase()).filter(Boolean))];
+  // OpenRouter publishes the model-level supported_voices catalog separately
+  // from endpoint parameter enums. Some endpoints omit their own voice enum even
+  // though the model catalog has valid voices; use that catalog as the fallback
+  // for those endpoints rather than hiding the speaker selector.
+  const catalogVoices = Array.isArray(model.catalog_supported_voices) ? model.catalog_supported_voices : [];
   const commonVoiceFallback = params.voice?.type === "enum" && Array.isArray(params.voice.values) && params.voice.values.length
     ? params.voice.values
-    : multiSpeakerProviderTags.length === 1 && Array.isArray(model.catalog_supported_voices)
-      ? model.catalog_supported_voices
-      : [];
+    : catalogVoices.length ? catalogVoices : [];
   const multiSpeakerProvidersByFormat: Record<string, string[]> = {};
   const multiSpeakerVoicesByProvider: Record<string, string[]> = {};
   for (const endpoint of multiSpeakerEndpoints) {
