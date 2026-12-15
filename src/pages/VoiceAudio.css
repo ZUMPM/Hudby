@@ -1087,8 +1087,52 @@
   outline:none !important;outline-offset:0 !important;box-shadow:none !important;
 }
 
-/* Speaker rows contain a text input followed by the voice select. Keep the
-   chevron aligned with the voice select, not the speaker-name input. */
-.voice-audio-scope .side .speaker-setting::after {
-  top: 88px !important;
+/* Speaker voice chevrons are anchored to the voice control itself, so they
+   stay vertically centred even when the speaker row's spacing changes. */
+.voice-audio-scope .side .speaker-voice-select {
+  position: relative;
+  min-width: 0;
+  margin-top: 6px;
+}
+.voice-audio-scope .side .speaker-voice-select > select.fi {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+  margin-top: 0;
+  padding: 0 32px 0 10px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .85) !important;
+  border-radius: 8px !important;
+  background-color: rgb(var(--hudby-bg-rgb)) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  font-size: 11px;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+}
+.voice-audio-scope .side .speaker-voice-select::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid rgb(var(--hudby-muted-rgb));
+  border-bottom: 1.5px solid rgb(var(--hudby-muted-rgb));
+  transform: translateY(-65%) rotate(45deg);
+  transform-origin: center;
+  pointer-events: none;
+}
+.voice-audio-scope .side .speaker-voice-select:has(> select.fi:active)::after {
+  transform: translateY(-35%) rotate(225deg);
+}
+.voice-audio-scope .side .speaker-voice-select > select.fi:hover {
+  border-color: rgb(var(--hudby-border-rgb)) !important;
+  background-color: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.voice-audio-scope .side .speaker-voice-select > select.fi:is(:focus,:focus-visible,:active) {
+  border-color: rgb(var(--hudby-border-rgb) / .95) !important;
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
 }
