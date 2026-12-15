@@ -5908,3 +5908,14 @@ prompt
   outline-offset: 0 !important;
   box-shadow: none !important;
 }
+
+
+/* Image settings selects: suppress the extra native/focus ring on click.
+   Keep the resting border unchanged; scope strictly to Image Studio settings. */
+.image-studio--reference .side .image-control > select:is(:focus, :focus-visible, :active),
+.image-studio--reference .side .sec > select:is(:focus, :focus-visible, :active) {
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+  border-color: rgb(var(--hudby-border-rgb) / .95) !important;
+}
