@@ -1073,7 +1073,7 @@
   background-color:rgb(var(--hudby-surface-2-rgb)) !important;
 }
 .voice-audio-scope .side .sec:has(> select.fi)::after {
-  content:"";position:absolute;right:12px;top:43px;width:7px;height:7px;
+  content:"";position:absolute;right:12px;top:55px;width:7px;height:7px;
   border-right:1.5px solid rgb(var(--hudby-muted-rgb));
   border-bottom:1.5px solid rgb(var(--hudby-muted-rgb));
   transform:rotate(45deg);transform-origin:center;pointer-events:none;
