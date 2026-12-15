@@ -273,13 +273,6 @@ export default function VoiceAudio() {
   const [voiceCloneConsent, setVoiceCloneConsent] = useState(false);
   const [speakerCount, setSpeakerCount] = useState(2);
   const [speakerConfigs, setSpeakerConfigs] = useState([{ name: "Host", voice: "" }, { name: "Guest", voice: "" }, { name: "Speaker 3", voice: "" }, { name: "Speaker 4", voice: "" }]);
-  const [scriptedModels, setScriptedModels] = useState([]);
-  const [scriptedModelsLoading, setScriptedModelsLoading] = useState(false);
-  const [scriptedModelsLoaded, setScriptedModelsLoaded] = useState(false);
-  const [scriptedModelsError, setScriptedModelsError] = useState("");
-  const scriptedModelCapabilitiesRef = useRef(new Map());
-  const modelIdRef = useRef(modelId);
-  modelIdRef.current = modelId;
   const [scriptStyle, setScriptStyle] = useState("Conversational");
   const [generatedScript, setGeneratedScript] = useState("");
   const [generatedScriptTitle, setGeneratedScriptTitle] = useState("");
@@ -423,7 +416,6 @@ export default function VoiceAudio() {
   const selectedMultiSpeakerProvider = (capabilities?.multi_speaker_providers_by_format?.[format] || []).find((provider) => capabilities?.multi_speaker_voices_by_provider?.[provider]?.length > 0) || "";
   const scriptedVoiceChoices = capabilities?.multi_speaker_voices_by_provider?.[selectedMultiSpeakerProvider] || [];
   const scriptedVoiceChoiceKey = scriptedVoiceChoices.join("|");
-  const scriptedModelOptions = scriptedModels.map((entry) => entry.model).filter((item) => item?.id);
   useEffect(() => {
     if (!isLongFormTool && !isCloningTool && !isScriptedTool) return;
     if (!outputFormats.length) return;
