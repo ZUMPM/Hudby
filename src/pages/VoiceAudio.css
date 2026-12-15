@@ -1054,43 +1054,35 @@
 
 
  
-/* Voice & Audio settings selects: mirror Image Studio's quiet native-select treatment.
-   Keep the arrow attached to the settings row and remove the inherited purple focus halo. */
-.voice-audio-scope .side .sec:has(> select) {
-  position: relative;
+
+ 
+/* Match the actual Voice & Audio settings selects to Image Studio.
+   These controls are native select.fi elements inside .side .sec (not legacy .fld buttons). */
+.voice-audio-scope .side .sec:has(> select.fi) { position: relative; }
+.voice-audio-scope .side .sec > select.fi {
+  display:block;width:100%;min-width:0;min-height:38px;box-sizing:border-box;
+  padding:0 32px 0 10px !important;
+  border:1px solid rgb(var(--hudby-border-rgb) / .85) !important;
+  border-radius:8px !important;
+  background-color:rgb(var(--hudby-bg-rgb)) !important;
+  background-image:none !important;box-shadow:none !important;font-size:11px;
+  -webkit-appearance:none !important;appearance:none !important;
 }
-.voice-audio-scope .side .sec > select {
-  -webkit-appearance: none !important;
-  appearance: none !important;
-  padding-right: 32px !important;
-  background: rgb(var(--hudby-bg-rgb)) !important;
-  box-shadow: none !important;
+.voice-audio-scope .side .sec > select.fi:hover {
+  border-color:rgb(var(--hudby-border-rgb)) !important;
+  background-color:rgb(var(--hudby-surface-2-rgb)) !important;
 }
-.voice-audio-scope .side .sec:has(> select)::after {
-  content: "";
-  position: absolute;
-  right: 12px;
-  top: 43px;
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid rgb(var(--hudby-muted-rgb));
-  border-bottom: 1.5px solid rgb(var(--hudby-muted-rgb));
-  transform: rotate(45deg);
-  transform-origin: center;
-  pointer-events: none;
-  transition: transform .15s ease, border-color .15s ease;
+.voice-audio-scope .side .sec:has(> select.fi)::after {
+  content:"";position:absolute;right:12px;top:43px;width:7px;height:7px;
+  border-right:1.5px solid rgb(var(--hudby-muted-rgb));
+  border-bottom:1.5px solid rgb(var(--hudby-muted-rgb));
+  transform:rotate(45deg);transform-origin:center;pointer-events:none;
+  transition:transform .15s ease,border-color .15s ease;
 }
-.voice-audio-scope .side .sec:has(> select:active)::after {
-  transform: rotate(225deg);
-  border-color: rgb(var(--hudby-muted-rgb));
+.voice-audio-scope .side .sec:has(> select.fi:active)::after {
+  transform:rotate(225deg);border-color:rgb(var(--hudby-muted-rgb));
 }
-.voice-audio-scope .side .sec > select:is(:focus, :focus-visible, :active) {
-  border-color: rgb(var(--hudby-border-rgb) / .95) !important;
-  outline: 1px solid rgb(var(--hudby-muted-rgb) / .28) !important;
-  outline-offset: 1px !important;
-  box-shadow: none !important;
-}
-.voice-audio-scope .side .sec > select:hover {
-  border-color: rgb(var(--hudby-border-rgb)) !important;
-  background: rgb(var(--hudby-surface-2-rgb)) !important;
+.voice-audio-scope .side .sec > select.fi:is(:focus,:focus-visible,:active) {
+  border-color:rgb(var(--hudby-border-rgb) / .95) !important;
+  outline:none !important;outline-offset:0 !important;box-shadow:none !important;
 }
