@@ -2172,3 +2172,12 @@
   border-color: rgb(var(--hudby-accent-rgb) / .58) !important;
 }
 
+/* Image Studio only: neutralize the shared focus border on settings selects.
+   StudioWorkspace.css loads after Image.css, so this must follow the shared
+   focus treatment above. Keep Voice & Audio and Video behavior unchanged. */
+.image-studio--reference .side :is(select):is(:focus, :focus-visible, :active):not(:disabled) {
+  border-color: rgb(var(--hudby-border-rgb) / .95) !important;
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+}
