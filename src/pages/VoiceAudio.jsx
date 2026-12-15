@@ -573,11 +573,6 @@ export default function VoiceAudio() {
   }, [modelId, isScriptedTool]);
 
   useEffect(() => {
-    if (!isScriptedTool) return;
-    setSpeakerConfigs((current) => current.map((speaker) => ({ ...speaker, voice: "" })));
-  }, [toolId]);
-
-  useEffect(() => {
     setEstimate(null);
     if (!modelId || !prompt.trim() || !voiceReady) {
       setEstimateLoading(false);
