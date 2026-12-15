@@ -1086,3 +1086,9 @@
   border-color:rgb(var(--hudby-border-rgb) / .95) !important;
   outline:none !important;outline-offset:0 !important;box-shadow:none !important;
 }
+
+/* Speaker rows contain a text input followed by the voice select. Keep the
+   chevron aligned with the voice select, not the speaker-name input. */
+.voice-audio-scope .side .speaker-setting::after {
+  top: 88px !important;
+}
