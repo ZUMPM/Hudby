@@ -4,6 +4,12 @@ const VIDEO_BUCKET_MIME_TYPES = ["video/mp4"];
 
 export const VIDEO_OUTPUT_TTL_MS = 24 * 60 * 60 * 1000;
 
+function isExcludedVideoModelVariant(model: any) {
+  const id = String(model?.id || "").trim().toLowerCase();
+  const name = String(model?.name || "").trim().toLowerCase();
+  return /\(tee\)\s*$/i.test(id) || /\(tee\)\s*$/i.test(name) || /preview/i.test(id + " " + name);
+}
+
 function getVideoOutputBaseTimestamp(generation: any): number {
   if (!generation || generation.mode === "analysis") return Number.NaN;
   const settings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
@@ -157,7 +163,7 @@ export async function getVideoStudioCatalog(
       hudby_max_duration_seconds: override?.max_duration_seconds || null,
       hudby_supports_previous_job_id: override?.supports_previous_job_id === true,
     };
-  }).filter((model: any) => !String(model?.id || "").toLowerCase().endsWith(":free") && !failedModels.has(model.id));
+  }).filter((model: any) => !String(model?.id || "").toLowerCase().endsWith(":free") && !isExcludedVideoModelVariant(model) && !failedModels.has(model.id));
   const generation = allVideoModels.filter((model: any) =>
     !VERIFIED_VIDEO_WORKFLOWS[model.id] &&
     model.input_modalities.includes("text") && model.output_modalities.includes("video") &&
@@ -184,6 +190,7 @@ export async function getVideoStudioCatalog(
   const analysis = (Array.isArray(analysisPayload?.data) ? analysisPayload.data : [])
     .filter((model: any) =>
       !String(model?.id || "").toLowerCase().endsWith(":free") &&
+      !isExcludedVideoModelVariant(model) &&
       getModalities(model, "input").includes("video") &&
       getModalities(model, "output").includes("text") &&
       analysisReservationCents(model) !== null

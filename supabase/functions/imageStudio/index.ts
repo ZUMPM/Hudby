@@ -42,6 +42,12 @@ const IMAGE_WORKFLOW_CAPABILITIES: Record<string, { workspace: string; requiresR
   "style-transfer": { workspace: "edit", requiresReference: true },
 };
 
+function isExcludedImageModelVariant(model: any) {
+  const id = String(model?.id || "").trim().toLowerCase();
+  const name = String(model?.name || "").trim().toLowerCase();
+  return /\(tee\)\s*$/i.test(id) || /\(tee\)\s*$/i.test(name) || /preview/i.test(id + " " + name);
+}
+
 function getVerifiedImageCapabilities(model: any, endpoint: any = null) {
   const parameters = endpoint?.supported_parameters || model?.supported_parameters || {};
   const reference = parameters.input_references?.type === "range" ? parameters.input_references : null;
@@ -658,7 +664,7 @@ Deno.serve(async (req: Request) => {
       const pricingById = new Map((Array.isArray(pricingPayload?.data) ? pricingPayload.data : []).map((model: any) => [model.id, model.pricing || {}]));
       const models = (Array.isArray(payload?.data) ? payload.data : [])
         .filter((model: any) => {
-          if (String(model?.id || "").toLowerCase().endsWith(":free")) return false;
+          if (String(model?.id || "").toLowerCase().endsWith(":free") || isExcludedImageModelVariant(model)) return false;
           const pricing: any = pricingById.get(model?.id) || {};
           const prompt = Number(pricing.prompt), completion = Number(pricing.completion);
           const image = Number(pricing.image ?? 0), request = Number(pricing.request ?? 0);
@@ -685,7 +691,7 @@ Deno.serve(async (req: Request) => {
       const payload = await response.json();
       const models = (Array.isArray(payload?.data) ? payload.data : [])
         .filter((model: any) => {
-          if (String(model?.id || "").toLowerCase().endsWith(":free")) return false;
+          if (String(model?.id || "").toLowerCase().endsWith(":free") || isExcludedImageModelVariant(model)) return false;
           const input = model?.architecture?.input_modalities || [];
           const output = model?.architecture?.output_modalities || [];
           const promptPrice = Number(model?.pricing?.prompt);

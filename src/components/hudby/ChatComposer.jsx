@@ -117,7 +117,7 @@ function getProviderInfo(providerKey) {
 }
 function getDisplayModelName(model) {
   let name = String(model?.name || model?.label || model?.id || "");
-  const provider = normalizeProvider(model?.provider || "");
+  const provider = normalizeProvider(model?.provider || String(model?.id || "").split("/")[0] || "");
   const prefix = name.match(/^([^:]{2,40}):\s*/);
   if (prefix) {
     const prefixKey = normalizeProvider(prefix[1]);
@@ -325,8 +325,13 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
  const {theme}=useTheme(),C=theme==="light"?C_LIGHT:C_DARK;
  const availableModels=(Array.isArray(options)?options:[]).filter(item=>{
   const id=String(item?.id||"").toLowerCase();
+  const name=String(item?.name||item?.label||"").toLowerCase();
   const freeModel=id==="openrouter/free"||id==="hudby-free"||id.endsWith(":free");
-  if(freeModel)return false;
+  const isLyriaPreview=showAllModels&&["google/lyria-3-pro-preview","google/lyria-3-clip-preview"].includes(id);
+  const hiddenVariant=/\(tee\)\s*$/i.test(id)||/\(tee\)\s*$/i.test(name)
+   || /:latest$/i.test(id)||/(?:\s*\(latest\)|\s+latest)$/i.test(name)
+   || (!isLyriaPreview&&/preview/i.test(id+" "+name));
+  if(freeModel||hiddenVariant)return false;
   if(showAllModels||getProviderKey(item)!=="hudby")return true;
   const hidden=new Set(["auto router beta","body builder beta"]);
   return ![item?.name,item?.label,getDisplayModelName(item)].some(v=>hidden.has(String(v||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()));

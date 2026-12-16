@@ -15,6 +15,14 @@ function isCappedFreeOpenRouterModel(value: unknown) {
   return id === 'openrouter/free' || id === 'hudby-free' || id.endsWith(':free');
 }
 
+function isHiddenOpenRouterModelVariant(value: unknown, name = '') {
+  const id = String(value || '').trim().toLowerCase();
+  const label = String(name || '').trim().toLowerCase();
+  const isLyriaPreview = ['google/lyria-3-pro-preview', 'google/lyria-3-clip-preview'].includes(id);
+  return /\(tee\)\s*$/i.test(id) || /\(tee\)\s*$/i.test(label)
+    || (!isLyriaPreview && /preview/i.test(id + ' ' + label));
+}
+
 // SHA-256 hash of the API key — used to look up keys without storing the raw key.
 // Uses Web Crypto API (available in both browser and Deno/backend runtimes).
 export async function sha256Hash(key: string): Promise<string> {
@@ -174,6 +182,7 @@ async function getOpenRouterApiModels(): Promise<any[]> {
     // HUDBY's text chat and Code flows call Chat Completions, so require that
     // exact endpoint rather than assuming every text-output model is compatible.
     return !String(model?.id || '').toLowerCase().endsWith(':free') &&
+      !isHiddenOpenRouterModelVariant(model?.id, model?.name) &&
       (!Array.isArray(outputs) || outputs.includes('text')) &&
       Array.isArray(endpoints) && endpoints.includes('/api/v1/chat/completions');
   }).map((model: any) => ({
@@ -322,8 +331,8 @@ export async function handleMessages(req: Request): Promise<Response> {
     // ── Wallet + reservation: OpenRouter owns its request-scoped hold and settlement.
     const aiSettings = await getAIProviderSettings(base44);
     const isOpenRouter = aiSettings.provider === 'openrouter';
-    if (isOpenRouter && (isCappedFreeOpenRouterModel(modelKey) || isCappedFreeOpenRouterModel(apiModel))) {
-      return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'Free OpenRouter model variants are not available in HUDBY.' } }, { status: 400 });
+    if (isOpenRouter && (isCappedFreeOpenRouterModel(modelKey) || isCappedFreeOpenRouterModel(apiModel) || isHiddenOpenRouterModelVariant(modelKey) || isHiddenOpenRouterModelVariant(apiModel))) {
+      return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This OpenRouter model variant is not available in HUDBY.' } }, { status: 400 });
     }
     const wallet = await getWallet(base44, userId);
     if (!wallet || Number(wallet.balance || 0) <= 0) {
@@ -471,8 +480,8 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     // ── Wallet + reservation: OpenRouter owns its request-scoped hold and settlement.
     const aiSettings = await getAIProviderSettings(base44);
     const isOpenRouter = aiSettings.provider === 'openrouter';
-    if (isOpenRouter && (isCappedFreeOpenRouterModel(modelKey) || isCappedFreeOpenRouterModel(apiModel))) {
-      return Response.json({ error: { type: 'invalid_request_error', message: 'Free OpenRouter model variants are not available in HUDBY.' } }, { status: 400 });
+    if (isOpenRouter && (isCappedFreeOpenRouterModel(modelKey) || isCappedFreeOpenRouterModel(apiModel) || isHiddenOpenRouterModelVariant(modelKey) || isHiddenOpenRouterModelVariant(apiModel))) {
+      return Response.json({ error: { type: 'invalid_request_error', message: 'This OpenRouter model variant is not available in HUDBY.' } }, { status: 400 });
     }
     const wallet = await getWallet(base44, userId);
     if (!wallet || Number(wallet.balance || 0) <= 0) {
