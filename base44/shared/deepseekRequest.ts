@@ -36,20 +36,32 @@ const safeProviderError = (value: any) => String(value || '')
  
 // Availability telemetry is operational metadata, not billable usage. Never store prompts or responses.
 async function recordOpenRouterModelAvailabilityFailure(base44: any, userId: string, source: string, model: string, requestId: string, status: number, latencyMs: number) {
-  if (!base44 || !userId || !requestId || !["chat", "code"].includes(source)) return;
+  if (!base44 || !userId || !requestId || source !== "chat") return;
   const deno = (globalThis as any).Deno;
   const supabaseUrl = deno?.env?.get?.("SUPABASE_URL");
   const serviceRoleKey = deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceRoleKey) return;
   try {
-    const url = String(supabaseUrl).replace(/\/+$/, "") + "/rest/v1/usage_records";
-    const response = await fetch(url, {
+    const supabaseRoot = String(supabaseUrl).endsWith("/") ? String(supabaseUrl).slice(0, -1) : String(supabaseUrl);
+    const url = supabaseRoot + "/rest/v1/usage_records";
+    const headers = { apikey: serviceRoleKey, Authorization: "Bearer " + serviceRoleKey, "Content-Type": "application/json", Prefer: "return=representation" };
+    const query = new URLSearchParams({ provider: "eq.openrouter", request_id: "eq." + requestId });
+    const update = await fetch(url + "?" + query.toString(), {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ status: "failed", error_type: "provider_unavailable", latency_ms: Math.max(0, latencyMs) }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!update.ok) throw new Error("Health event update failed (HTTP " + update.status + ").");
+    const updatedRows = await update.json().catch(() => []);
+    if (Array.isArray(updatedRows) && updatedRows.length) return;
+    const insert = await fetch(url, {
       method: "POST",
-      headers: { apikey: serviceRoleKey, Authorization: "Bearer " + serviceRoleKey, "Content-Type": "application/json", Prefer: "return=minimal" },
+      headers: { ...headers, Prefer: "return=minimal" },
       body: JSON.stringify({ user_id: String(userId), source, provider: "openrouter", model, status: "failed", error_type: "provider_unavailable", request_id: requestId, latency_ms: Math.max(0, latencyMs), input_tokens: 0, output_tokens: 0, total_tokens: 0, customer_charge_cents: 0, provider_cost_cents: 0 }),
       signal: AbortSignal.timeout(4000),
     });
-    if (!response.ok) console.warn("[aiProvider] model availability telemetry write failed", { model, httpStatus: response.status, providerStatus: status });
+    if (!insert.ok) console.warn("[aiProvider] model availability telemetry write failed", { model, httpStatus: insert.status, providerStatus: status });
   } catch (error: any) {
     console.warn("[aiProvider] model availability telemetry write failed", { model, error: error?.message || error });
   }
@@ -804,7 +816,14 @@ export async function deepseekRequest(payload, opts = {}) {
         const unsupportedImageParameter = [400, 422].includes(res.status) && requestHasImageInput && /image|vision|modality|input.*type/i.test(detail);
         const unsupportedToolParameter = [400, 422].includes(res.status) && Array.isArray(payload?.tools) && payload.tools.length > 0 && /tool|function call|function calling/i.test(detail);
         const unsupportedPdfParameter = [400, 422].includes(res.status) && requestHasPdfInput && /pdf|file|document|modality|input.*type/i.test(detail);
-        const confirmedModelAvailabilityFailure = isConfirmedOpenRouterModelAvailabilityFailure(res.status, detail);
+        const canUseRequestForGlobalAvailabilityHealth = source === "chat" &&
+          !requestHasImageInput && !requestHasPdfInput &&
+          !(Array.isArray(payload?.tools) && payload.tools.length > 0) &&
+          !payload?.response_format && !payload?.reasoning && !payload?.provider &&
+          !(Array.isArray(payload?.plugins) && payload.plugins.length > 0) &&
+          !modelInfo?.supported_parameters?.includes("reasoning");
+        const confirmedModelAvailabilityFailure = canUseRequestForGlobalAvailabilityHealth &&
+          isConfirmedOpenRouterModelAvailabilityFailure(res.status, detail);
         last = {
           ok: false,
           status: res.status,

@@ -10,7 +10,7 @@ export function getUnavailableOpenRouterModelIds(events, now = Date.now(), windo
   const grouped = new Map();
   for (const event of Array.isArray(events) ? events : []) {
     const model = String(event?.model || "").toLowerCase();
-    if (!model || String(event?.provider || "openrouter") !== "openrouter" || !["chat", "code"].includes(String(event?.source || "chat"))) continue;
+    if (!model || String(event?.provider || "openrouter") !== "openrouter" || String(event?.source || "chat") !== "chat") continue;
     const timestamp = Date.parse(event?.created_date || "");
     if (!Number.isFinite(timestamp) || now - timestamp < 0 || now - timestamp > windowMs) continue;
     if (!grouped.has(model)) grouped.set(model, []);

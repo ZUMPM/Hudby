@@ -625,7 +625,7 @@ async function getTemporarilyUnavailableChatModelIds() {
       .from('usage_records')
       .select('model,provider,source,user_id,request_id,status,error_type,created_date')
       .eq('provider', 'openrouter')
-      .in('source', ['chat', 'code'])
+      .eq('source', 'chat')
       .gte('created_date', since)
       .order('created_date', { ascending: false })
       .limit(2000);
