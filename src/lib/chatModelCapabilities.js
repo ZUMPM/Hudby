@@ -16,10 +16,11 @@ export function getChatModelCapabilities(model) {
     ? model.architecture.input_modalities
     : null;
 
-  // Unknown metadata must not disable features speculatively. The backend remains
-  // authoritative and validates the actual OpenRouter request.
+  // Unknown capability metadata must fail closed for optional features. Basic
+  // text chat remains available; the backend still validates every requested
+  // capability against OpenRouter before sending a provider request.
   return {
-    supportsTools: supportedParameters ? supportedParameters.includes("tools") : true,
-    supportsImages: inputModalities ? inputModalities.includes("image") : true,
+    supportsTools: supportedParameters ? supportedParameters.includes("tools") : false,
+    supportsImages: inputModalities ? inputModalities.includes("image") : false,
   };
 }
