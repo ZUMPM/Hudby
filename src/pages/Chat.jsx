@@ -226,7 +226,7 @@ export default function Chat() {
 
   useEffect(() => {
     let active = true;
-    base44.functions.invoke("adminAction", { action: "get_ai_provider_config" })
+    const loadProviderConfig = () => base44.functions.invoke("adminAction", { action: "get_ai_provider_config" })
       .then((res) => {
         if (!active) return;
         const config = res.data || {};
@@ -240,18 +240,22 @@ export default function Chat() {
           })
           : [];
         if (Array.isArray(config.models)) setModelOptions(configuredModels);
-        const configuredDefault = RETIRED_CHAT_MODEL_IDS.has(String(config.default_model || "").toLowerCase())
-          ? "openrouter/auto"
-          : (config.default_model || "openrouter/auto");
-        if (botContext?.model_id && !RETIRED_CHAT_MODEL_IDS.has(String(botContext.model_id).toLowerCase())) setModelId(botContext.model_id);
+        const availableModelIds = new Set(configuredModels.map((model) => String(model.id || "").toLowerCase()));
+        const requestedDefault = String(config.default_model || "openrouter/auto").toLowerCase();
+        const configuredDefault = availableModelIds.has(requestedDefault)
+          ? requestedDefault
+          : availableModelIds.has("openrouter/auto") ? "openrouter/auto" : (configuredModels[0]?.id || "openrouter/auto");
+        const requestedBotModel = String(botContext?.model_id || "").toLowerCase();
+        if (requestedBotModel && availableModelIds.has(requestedBotModel)) setModelId(botContext.model_id);
         else if (config.provider === "openrouter") setModelId((current) =>
-          !current || current === "openrouter/auto" || RETIRED_CHAT_MODEL_IDS.has(String(current).toLowerCase())
-            ? configuredDefault
-            : current
+          availableModelIds.has(String(current || "").toLowerCase()) ? current : configuredDefault
         );
       })
       .catch(() => {});
-    return () => { active = false; };
+    };
+    loadProviderConfig();
+    const refreshId = window.setInterval(loadProviderConfig, 60_000);
+    return () => { active = false; window.clearInterval(refreshId); };
   }, [botContext?.model_id]);
 
   useEffect(() => {
@@ -962,7 +966,7 @@ export default function Chat() {
             busy={busy}
             modelId={modelId}
             onModelChange={setModelId}
-            modelLocked={!!botContext?.model_id}
+            modelLocked={!!botContext?.model_id && modelOptions.some((model) => model.id === botContext.model_id)}
             costTier={costTier}
             onCostTierChange={setCostTier}
             placeholder={hasChat ? t("chat.placeholderReply") : t("chat.placeholderNew")}

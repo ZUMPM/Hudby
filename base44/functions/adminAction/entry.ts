@@ -2,6 +2,7 @@ import { createClientFromRequest } from 'hudby:supabase-compat';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { secrets } from 'hudby:runtime';
 import { requireMfaForRequest } from '../../shared/mfa.ts';
+import { getUnavailableOpenRouterModelIds } from '../../../src/lib/openRouterModelHealth.js';
 import { removeUserStorageObjects, runDeletionOperations } from '../../shared/accountDeletion.ts';
 
 // ============================================================================
@@ -615,6 +616,29 @@ async function updateSettings(base44, body) {
 }
 
 let openRouterCatalogCache: { models: any[]; at: number } | null = null;
+let openRouterModelHealthCache: { unavailableIds: Set<string>; at: number } | null = null;
+async function getTemporarilyUnavailableChatModelIds() {
+  if (openRouterModelHealthCache && Date.now() - openRouterModelHealthCache.at < 30000) return openRouterModelHealthCache.unavailableIds;
+  try {
+    const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const { data, error } = await createAdminSupabaseClient()
+      .from('usage_records')
+      .select('model,provider,source,user_id,request_id,status,error_type,created_date')
+      .eq('provider', 'openrouter')
+      .in('source', ['chat', 'code'])
+      .gte('created_date', since)
+      .order('created_date', { ascending: false })
+      .limit(2000);
+    if (error) throw error;
+    const unavailableIds = getUnavailableOpenRouterModelIds(data || []);
+    openRouterModelHealthCache = { unavailableIds, at: Date.now() };
+    return unavailableIds;
+  } catch (error: any) {
+    console.warn('[aiProvider] model health lookup failed; leaving catalogue unchanged:', error?.message || error);
+    return new Set<string>();
+  }
+}
+
 async function getAIProviderConfig(base44: any) {
   const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
   const settings = page.items?.[0] || {};
@@ -635,7 +659,7 @@ async function getAIProviderConfig(base44: any) {
   };
   const key = secrets.get('OPENROUTER_API_KEY');
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: 'OpenRouter API key is not configured.' }, { status: 503 });
-  const orderedModels = (catalog: any[]) => {
+  const orderedModels = (catalog: any[], unavailableIds = new Set<string>()) => {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || '').toLowerCase();
       const prompt = Number(model?.pricing?.prompt);
@@ -644,7 +668,7 @@ async function getAIProviderConfig(base44: any) {
       const freeModel = ['openrouter/free', 'hudby-free'].includes(id) ||
         (Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0 &&
          Number.isFinite(request) && request === 0);
-      return !freeModel && !['openrouter/auto', 'openrouter/auto-code'].includes(id);
+      return !freeModel && !unavailableIds.has(id) && !['openrouter/auto', 'openrouter/auto-code'].includes(id);
     });
     return [auto, autoCode, ...rest];
   };
@@ -656,9 +680,10 @@ async function getAIProviderConfig(base44: any) {
     if (!response.ok) {
       const detail = (await response.text().catch(() => '')).slice(0, 300);
       const cached = openRouterCatalogCache?.models || [];
+      const unavailableIds = await getTemporarilyUnavailableChatModelIds();
       return Response.json({
         provider, default_model: defaultModel,
-        models: orderedModels(cached),
+        models: orderedModels(cached, unavailableIds),
         error: `OpenRouter catalogue refresh failed (${response.status}); using the last available list.`,
         detail,
       });
@@ -720,5 +745,6 @@ async function getAIProviderConfig(base44: any) {
     }).filter((model: any) => model.id) : [];
     openRouterCatalogCache = { models, at: Date.now() };
   }
-  return Response.json({ provider, default_model: defaultModel, models: orderedModels(openRouterCatalogCache.models) });
+  const unavailableIds = await getTemporarilyUnavailableChatModelIds();
+  return Response.json({ provider, default_model: defaultModel, models: orderedModels(openRouterCatalogCache.models, unavailableIds), temporarily_unavailable_count: unavailableIds.size });
 }

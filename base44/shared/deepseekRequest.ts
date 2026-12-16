@@ -13,6 +13,7 @@ import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } 
 import { buildOpenRouterModelInfoUrl } from "./openRouterModelInfo.ts";
 import { readOpenRouterStream } from "../../src/lib/openRouterStream.js";
 import { shouldAllowCrossModelFallback, selectedModelMatchesResponse } from "../../src/lib/chatModelCapabilities.js";
+import { isConfirmedOpenRouterModelAvailabilityFailure } from "../../src/lib/openRouterModelHealth.js";
 
 export const AI_BUSY_MESSAGE = 'The AI service is busy right now. Please try again in a moment.';
 
@@ -30,6 +31,29 @@ const safeProviderError = (value: any) => String(value || '')
   .replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s"',;]+/gi, '$1[REDACTED]')
   .replace(/\s+/g, ' ').slice(0, 300);
 
+
+
+ 
+// Availability telemetry is operational metadata, not billable usage. Never store prompts or responses.
+async function recordOpenRouterModelAvailabilityFailure(base44: any, userId: string, source: string, model: string, requestId: string, status: number, latencyMs: number) {
+  if (!base44 || !userId || !requestId || !["chat", "code"].includes(source)) return;
+  const deno = (globalThis as any).Deno;
+  const supabaseUrl = deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) return;
+  try {
+    const url = String(supabaseUrl).replace(/\/+$/, "") + "/rest/v1/usage_records";
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { apikey: serviceRoleKey, Authorization: "Bearer " + serviceRoleKey, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ user_id: String(userId), source, provider: "openrouter", model, status: "failed", error_type: "provider_unavailable", request_id: requestId, latency_ms: Math.max(0, latencyMs), input_tokens: 0, output_tokens: 0, total_tokens: 0, customer_charge_cents: 0, provider_cost_cents: 0 }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!response.ok) console.warn("[aiProvider] model availability telemetry write failed", { model, httpStatus: response.status, providerStatus: status });
+  } catch (error: any) {
+    console.warn("[aiProvider] model availability telemetry write failed", { model, error: error?.message || error });
+  }
+}
 
 // Combine cancellation and deadline signals without relying on AbortSignal.any,
 // which may not be exposed consistently by every Supabase Edge runtime build.
@@ -780,10 +804,12 @@ export async function deepseekRequest(payload, opts = {}) {
         const unsupportedImageParameter = [400, 422].includes(res.status) && requestHasImageInput && /image|vision|modality|input.*type/i.test(detail);
         const unsupportedToolParameter = [400, 422].includes(res.status) && Array.isArray(payload?.tools) && payload.tools.length > 0 && /tool|function call|function calling/i.test(detail);
         const unsupportedPdfParameter = [400, 422].includes(res.status) && requestHasPdfInput && /pdf|file|document|modality|input.*type/i.test(detail);
+        const confirmedModelAvailabilityFailure = isConfirmedOpenRouterModelAvailabilityFailure(res.status, detail);
         last = {
           ok: false,
           status: res.status,
           error: friendly,
+          ...(confirmedModelAvailabilityFailure ? { modelAvailabilityFailure: true } : {}),
           ...(unsupportedImageParameter ? { code: "unsupported_image_input" } : unsupportedToolParameter ? { code: "unsupported_tools" } : unsupportedPdfParameter ? { code: "unsupported_pdf_input" } : {}),
           retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0,
         };
@@ -805,7 +831,7 @@ export async function deepseekRequest(payload, opts = {}) {
             return { ok: false, status: 502, error: "OpenRouter did not generate a billable response, but Hudby could not release the credit reservation automatically. Please contact support before retrying." };
           }
         }
-        if (!openRouterRetryable || hasBillableUsage(failedRecord?.usage)) return last;
+        if (!openRouterRetryable || hasBillableUsage(failedRecord?.usage)) { if (last.modelAvailabilityFailure) await recordOpenRouterModelAvailabilityFailure(base44, userId, source, resolvedModel, settlementRequestId, res.status, Date.now() - providerRequestStartedAt); return last; }
       } catch (error) {
         const detail = safeProviderError(error?.message || "Network error");
         if (opts.signal?.aborted) {
@@ -843,6 +869,7 @@ export async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 504, error: "OpenRouter did not return a confirmed response. The request may still have been processed, so Hudby did not automatically resubmit it. Check OpenRouter activity before retrying." };
       }
     }
+    if (last.modelAvailabilityFailure) await recordOpenRouterModelAvailabilityFailure(base44, userId, source, resolvedModel, settlementRequestId, Number(last.status || 0), Date.now() - providerRequestStartedAt);
     return last;
   };
   if (base44 && userId) {
