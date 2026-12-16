@@ -813,7 +813,7 @@ async function getAIProviderConfig(base44: any) {
          Number.isFinite(request) && request === 0);
       return !freeModel && !unavailableIds.has(id) && verifiedIds.has(id) && !['openrouter/auto', 'openrouter/auto-code'].includes(id);
     });
-    return [...(['openrouter/auto', 'openrouter/auto-code'].filter((id) => verifiedIds.has(id)).map((id) => id === 'openrouter/auto' ? auto : autoCode)), ...rest];
+    return [auto, autoCode, ...rest];
   };
   if (!openRouterCatalogCache || Date.now() - openRouterCatalogCache.at > 15 * 60 * 1000) {
     const response = await fetch('https://openrouter.ai/api/v1/models?endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions&output_modalities=text', {
