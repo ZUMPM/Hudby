@@ -17,7 +17,7 @@ function weightedPrice(model) {
 function priceTier(model, models) {
   const price = weightedPrice(model);
   if (price == null) return null;
-  if (price === 0) return { label: "Free", className: "text-emerald-600 bg-emerald-500/10" };
+  if (price === 0) return PRICE_TIERS[0];
   const prices = models.map(weightedPrice).filter((value) => value != null && value > 0).sort((a, b) => a - b);
   if (prices.length < 3) return PRICE_TIERS[1];
   const low = prices[Math.floor((prices.length - 1) * 0.33)];

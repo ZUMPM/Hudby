@@ -282,24 +282,24 @@ async function fetchModelCatalog() {
   const hasPositiveEstimate = (estimate: any) =>
     Number.isFinite(Number(estimate?.providerCostUsd)) && Number(estimate.providerCostUsd) > 0;
   const speech = speechModels
-    .filter((item: ModelRecord) => typeof item?.id === "string" && item.input_modalities?.some((input: any) => input === "text" || input?.type === "text") && item.output_modalities?.some((output: any) => output?.type === "speech" || output === "speech"))
+    .filter((item: ModelRecord) => typeof item?.id === "string" && !item.id.toLowerCase().endsWith(":free") && item.input_modalities?.some((input: any) => input === "text" || input?.type === "text") && item.output_modalities?.some((output: any) => output?.type === "speech" || output === "speech"))
     .map((item: ModelRecord) => safeModel(speechPricing.get(item.id) || item, item))
     .filter((model: ModelRecord) => model.pricing_basis !== "unknown" && hasPositiveEstimate(estimateSpeech(model, "HUDBY pricing validation", 1)));
   const transcription = (Array.isArray(transcriptionPayload?.data) ? transcriptionPayload.data : [])
-    .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("audio") && item.architecture?.output_modalities?.includes("transcription"))
+    .filter((item: ModelRecord) => typeof item?.id === "string" && !item.id.toLowerCase().endsWith(":free") && item.architecture?.input_modalities?.includes("audio") && item.architecture?.output_modalities?.includes("transcription"))
     .map((item: ModelRecord) => safeModel(item))
     .filter((model: ModelRecord) => hasPositiveEstimate(estimateTranscription(model, 60, 1)));
   const understanding = (Array.isArray(understandingPayload?.data) ? understandingPayload.data : [])
-    .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("audio") && item.architecture?.output_modalities?.includes("text"))
+    .filter((item: ModelRecord) => typeof item?.id === "string" && !item.id.toLowerCase().endsWith(":free") && item.architecture?.input_modalities?.includes("audio") && item.architecture?.output_modalities?.includes("text"))
     .map((item: ModelRecord) => safeModel(item))
     .filter((model: ModelRecord) => model.pricing_basis === "token" && hasPositiveEstimate(estimateUnderstanding(model, 1)));
   const translation = (Array.isArray(translationPayload?.data) ? translationPayload.data : [])
-    .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("text") && item.architecture?.output_modalities?.includes("text") && Number(item.context_length || 0) > 0 && item.pricing?.prompt != null && item.pricing?.completion != null && item.pricing?.prompt !== "" && item.pricing?.completion !== "" && Number.isFinite(Number(item.pricing.prompt)) && Number.isFinite(Number(item.pricing.completion)))
+    .filter((item: ModelRecord) => typeof item?.id === "string" && !item.id.toLowerCase().endsWith(":free") && item.architecture?.input_modalities?.includes("text") && item.architecture?.output_modalities?.includes("text") && Number(item.context_length || 0) > 0 && item.pricing?.prompt != null && item.pricing?.completion != null && item.pricing?.prompt !== "" && item.pricing?.completion !== "" && Number.isFinite(Number(item.pricing.prompt)) && Number.isFinite(Number(item.pricing.completion)))
     .slice(0, 80)
     .map((item: ModelRecord) => safeModel(item))
     .filter((model: ModelRecord) => model.pricing_basis === "token" && hasPositiveEstimate(estimateTranslation(model, 1)));
   const creation = (Array.isArray(creationPayload?.data) ? creationPayload.data : [])
-    .filter((item: ModelRecord) => typeof item?.id === "string" &&
+    .filter((item: ModelRecord) => typeof item?.id === "string" && !item.id.toLowerCase().endsWith(":free") &&
       ["google/lyria-3-pro-preview", "google/lyria-3-clip-preview"].includes(item.id) &&
       item.architecture?.input_modalities?.includes("text") && item.architecture?.output_modalities?.includes("audio"))
     .map((item: ModelRecord) => safeModel(item))

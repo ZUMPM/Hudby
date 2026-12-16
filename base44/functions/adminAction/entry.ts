@@ -805,6 +805,7 @@ async function getAIProviderConfig(base44: any) {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || '').toLowerCase();
       return id && !['openrouter/free', 'hudby-free', 'openrouter/auto', 'openrouter/auto-code'].includes(id)
+        && !id.endsWith(':free')
         && !isLatestModelAlias(model)
         && !unavailableIds.has(id);
     });
