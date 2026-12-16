@@ -292,7 +292,7 @@ with health_conn.cursor() as cur:
       $roles$;
     """)
     cur.execute("ALTER ROLE service_role BYPASSRLS")
-    cur.execute(Path("supabase/migrations/20261216150000_openrouter_model_health_verification.sql").read_text())
+    cur.execute(Path("supabase/migrations/20261216221559_20261216150000_openrouter_model_health_verification.sql").read_text())
     for signature in (
         "public.reserve_openrouter_model_health_test(text,numeric)",
         "public.finish_openrouter_model_health_test(uuid,text,numeric,text,text,text,integer)",
