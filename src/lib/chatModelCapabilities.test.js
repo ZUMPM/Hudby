@@ -13,26 +13,32 @@ test("uses explicit OpenRouter tool and image capabilities", () => {
   }), { supportsTools: false, supportsImages: false });
 });
 
-test("does not disable capabilities when model metadata is unknown", () => {
-  assert.deepEqual(getChatModelCapabilities({ id: "openrouter/auto" }), {
-    supportsTools: true,
-    supportsImages: true,
+test("fails closed for optional capabilities when model metadata is unknown", () => {
+  assert.deepEqual(getChatModelCapabilities({ id: "unknown/model" }), {
+    supportsTools: false,
+    supportsImages: false,
   });
 });
 
-test("supports synthetic Auto model metadata", () => {
+test("supports documented Auto Router image input without synthetic architecture metadata", () => {
   assert.deepEqual(getChatModelCapabilities({
     id: "openrouter/auto",
     supported_parameters: ["tools", "response_format"],
     architecture: {},
   }), { supportsTools: true, supportsImages: true });
+  assert.deepEqual(getChatModelCapabilities({
+    id: "openrouter/auto-code",
+    supported_parameters: ["tools", "response_format"],
+    architecture: {},
+  }), { supportsTools: true, supportsImages: false });
 });
 
-test("only code routing and explicit Auto beta may cross model routes", () => {
+test("never silently substitutes another model, including Code and Auto beta", () => {
   assert.equal(shouldAllowCrossModelFallback("chat", "anthropic/claude-sonnet"), false);
   assert.equal(shouldAllowCrossModelFallback("chat", "openrouter/auto"), false);
-  assert.equal(shouldAllowCrossModelFallback("chat", "openrouter/auto-beta"), true);
-  assert.equal(shouldAllowCrossModelFallback("code", "anthropic/claude-sonnet"), true);
+  assert.equal(shouldAllowCrossModelFallback("chat", "openrouter/auto-beta"), false);
+  assert.equal(shouldAllowCrossModelFallback("code", "openrouter/pareto-code"), false);
+  assert.equal(shouldAllowCrossModelFallback("code", "anthropic/claude-sonnet"), false);
 });
 
 test("verifies the actual model returned by OpenRouter", () => {

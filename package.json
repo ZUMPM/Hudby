@@ -10,7 +10,7 @@
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc -p ./jsconfig.json",
     "preview": "vite preview",
-    "test:code-workspace": "node --test src/lib/codeProjectWorkspace.test.js src/lib/codeProjectFiles.test.js src/lib/browserCodeRuntime.test.js src/lib/chatAttachmentContext.test.js src/lib/chatModelCapabilities.test.js src/lib/openRouterStream.test.js src/lib/hudbyResponseFormat.test.js"
+    "test:code-workspace": "node --test src/lib/codeProjectWorkspace.test.js src/lib/codeProjectFiles.test.js src/lib/browserCodeRuntime.test.js src/lib/chatAttachmentContext.test.js src/lib/chatModelCapabilities.test.js src/lib/openRouterModelHealth.test.js src/lib/openRouterModelVerification.test.js src/lib/openRouterStream.test.js src/lib/hudbyResponseFormat.test.js"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^17.0.0",
@@ -108,6 +108,7 @@
     "postcss-selector-parser": "6.1.5",
     "source-map-js": "1.2.2",
     "cross-spawn": "7.1.2",
-    "dompurify": "3.5.0"
+    "dompurify": "3.5.0",
+    "semver@^6.0.0": "6.3.2"
   }
 }

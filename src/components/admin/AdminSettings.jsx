@@ -15,6 +15,8 @@ export default function AdminSettings() {
   const [savingMaintenance, setSavingMaintenance] = useState(false);
   const [flash, setFlash] = useState(null);
   const [error, setError] = useState(null);
+  const [testingModels, setTestingModels] = useState(false);
+  const [modelTestReport, setModelTestReport] = useState(null);
 
   useEffect(() => { loadSettings(); }, []);
 
@@ -67,6 +69,22 @@ export default function AdminSettings() {
     } finally { setSavingMaintenance(false); }
   };
 
+  const runModelTests = async () => {
+    setTestingModels(true);
+    setError(null);
+    try {
+      const response = await base44.functions.invoke("adminAction", {
+        action: "run_openrouter_model_health_checks",
+        limit: 5,
+      });
+      setModelTestReport(response.data || null);
+    } catch (e) {
+      setError(e?.response?.data?.error || e?.message || "Model verification failed");
+    } finally {
+      setTestingModels(false);
+    }
+  };
+
   const multiplierChanged = multiplier !== originalMultiplier;
   const maintenanceChanged = maintenanceMode !== originalMaintenance || maintenanceMessage !== originalMessage;
 
@@ -97,8 +115,25 @@ export default function AdminSettings() {
               <div className="hudby-text-bright text-[13px] font-semibold">OpenRouter</div>
               <div className="hudby-muted mt-0.5 text-[11px]">Hudby Auto, model catalogue, and Pareto Code routing</div>
             </div>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={runModelTests} disabled={testingModels} className="hudby-glass-btn flex items-center gap-2 px-4 py-2 text-[12.5px] disabled:opacity-50">
+                {testingModels ? <Loader2 size={14} className="animate-spin" /> : <Brain size={14} />}
+                {testingModels ? "Testing models…" : "Test next 5 models"}
+              </button>
+              <span className="hudby-muted text-[11px]">Maximum platform test budget: $0.25 USD</span>
+            </div>
+            {modelTestReport && (
+              <div className="mt-3 rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.55)" }}>
+                <div className="hudby-text text-[12px] font-semibold">Tested {modelTestReport.tested || 0} models</div>
+                <div className="hudby-muted mt-1 text-[11px]">
+                  {modelTestReport.results?.filter((item) => item.status === "passed").length || 0} passed · {modelTestReport.results?.filter((item) => item.status === "failed").length || 0} failed · {modelTestReport.results?.filter((item) => item.status === "indeterminate").length || 0} inconclusive
+                </div>
+                {modelTestReport.budget && <div className="hudby-muted mt-1 text-[11px]">Budget accounted: ${Number(modelTestReport.budget.accounted_usd || 0).toFixed(4)} / ${Number(modelTestReport.budget.hard_limit_usd || 0.25).toFixed(2)}</div>}
+                {modelTestReport.budget_exhausted && <div className="mt-1 text-[11px]" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>Budget limit reached. No further model tests were started.</div>}
+              </div>
+            )}
             <p className="hudby-muted mt-3 text-[11.5px] leading-relaxed">
-              Requests use OpenRouter with the existing per-request credit reservation and provider-reported usage settlement. If OpenRouter is unavailable or its key is missing, requests fail safely rather than switching providers.
+              Requests use OpenRouter with the existing per-request credit reservation and provider-reported usage settlement. If OpenRouter is unavailable or its key is missing, requests fail safely rather than switching providers. Fixed models only appear in Chat after an exact-model generation test passes.
             </p>
           </motion.div>
 

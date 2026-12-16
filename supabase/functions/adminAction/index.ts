@@ -184,6 +184,77 @@ async function requireMfaIfEnrolled(userId, accessToken) {
   }
 }
 
+// src/lib/openRouterModelHealth.js
+function getUnavailableOpenRouterModelIds(events, now = Date.now(), windowMs = 15 * 60 * 1e3) {
+  const grouped = /* @__PURE__ */ new Map();
+  for (const event of Array.isArray(events) ? events : []) {
+    const model = String(event?.model || "").toLowerCase();
+    if (!model || String(event?.provider || "openrouter") !== "openrouter" || String(event?.source || "chat") !== "chat") continue;
+    const timestamp = Date.parse(event?.created_date || "");
+    if (!Number.isFinite(timestamp) || now - timestamp < 0 || now - timestamp > windowMs) continue;
+    if (!grouped.has(model)) grouped.set(model, []);
+    grouped.get(model).push({ ...event, timestamp });
+  }
+  const unavailable = /* @__PURE__ */ new Set();
+  for (const [model, rows] of grouped) {
+    const failures = rows.filter((row) => row.status === "failed" && row.error_type === "provider_unavailable");
+    if (!failures.length) continue;
+    const latestFailureAt = Math.max(...failures.map((row) => row.timestamp));
+    const latestSuccessAt = Math.max(-Infinity, ...rows.filter((row) => row.status === "success").map((row) => row.timestamp));
+    if (latestSuccessAt >= latestFailureAt) continue;
+    const recentFailures = failures.filter((row) => row.timestamp > latestSuccessAt);
+    const requestIds = new Set(recentFailures.map((row) => String(row.request_id || "")).filter(Boolean));
+    const userIds = new Set(recentFailures.map((row) => String(row.user_id || "")).filter(Boolean));
+    if (requestIds.size >= 3 && userIds.size >= 2) unavailable.add(model);
+  }
+  return unavailable;
+}
+
+// src/lib/openRouterModelVerification.js
+var OPENROUTER_MODEL_TEST_MAX_OUTPUT_TOKENS = 16;
+var OPENROUTER_MODEL_TEST_INPUT_TOKEN_CEILING = 64;
+var OPENROUTER_MODEL_TEST_MAX_RESERVATION_USD = 0.01;
+function estimateOpenRouterModelTestReservation(model) {
+  const prompt = Number(model?.pricing?.prompt);
+  const completion = Number(model?.pricing?.completion);
+  const request = Number(model?.pricing?.request ?? 0);
+  if (![prompt, completion, request].every((value) => Number.isFinite(value) && value >= 0)) return null;
+  const estimated = OPENROUTER_MODEL_TEST_INPUT_TOKEN_CEILING * prompt + OPENROUTER_MODEL_TEST_MAX_OUTPUT_TOKENS * completion + request;
+  const reservation = Math.max(1e-6, estimated * 2);
+  if (!Number.isFinite(reservation) || reservation > OPENROUTER_MODEL_TEST_MAX_RESERVATION_USD) return null;
+  return Number(reservation.toFixed(8));
+}
+function getOpenRouterModelTestMaxPrice(model) {
+  const prompt = Number(model?.pricing?.prompt);
+  const completion = Number(model?.pricing?.completion);
+  const request = Number(model?.pricing?.request ?? 0);
+  if (![prompt, completion, request].every((value) => Number.isFinite(value) && value >= 0)) return null;
+  return {
+    prompt: prompt * 2 * 1e6,
+    completion: completion * 2 * 1e6,
+    request: request * 2
+  };
+}
+function validateOpenRouterModelTestResponse(selectedModel, payload) {
+  const returnedModel = String(payload?.model || "");
+  const content = String(payload?.choices?.[0]?.message?.content || "").trim();
+  const normalize = (value) => String(value || "").toLowerCase().split(":")[0];
+  if (!returnedModel || normalize(returnedModel) !== normalize(selectedModel)) {
+    return { ok: false, error_code: "model_mismatch", error: "OpenRouter returned a different model than the one requested." };
+  }
+  if (!content) return { ok: false, error_code: "empty_completion", error: "The model returned an empty completion." };
+  return { ok: true, response_model: returnedModel };
+}
+function classifyOpenRouterModelTestFailure(status, detail) {
+  const text = String(detail || "").toLowerCase();
+  if (status === 404 || /no endpoints|model not found|does not exist/.test(text)) return "model_unavailable";
+  if (status === 429) return "rate_limited";
+  if (status === 402 || /insufficient credits|payment required/.test(text)) return "account_billing";
+  if (status >= 500) return "provider_error";
+  if (/timeout|timed out|aborted/.test(text)) return "timeout";
+  return "request_failed";
+}
+
 // base44/shared/accountDeletion.ts
 async function runDeletionOperations(operations) {
   const results = await Promise.allSettled(
@@ -255,6 +326,8 @@ async function entry_default(req) {
       return Response.json({ error: "Admin access required" }, { status: 403 });
     }
     switch (action) {
+      case "run_openrouter_model_health_checks":
+        return await runOpenRouterModelHealthChecks(body, user);
       case "list_users":
         return await listUsers(base44, body);
       case "get_user_details":
@@ -814,6 +887,130 @@ async function updateSettings(base44, body) {
   return Response.json({ success: true, ...updates });
 }
 var openRouterCatalogCache = null;
+var openRouterModelHealthCache = null;
+async function getTemporarilyUnavailableChatModelIds() {
+  if (openRouterModelHealthCache && Date.now() - openRouterModelHealthCache.at < 3e4) return openRouterModelHealthCache.unavailableIds;
+  try {
+    const since = new Date(Date.now() - 15 * 60 * 1e3).toISOString();
+    const { data, error } = await createAdminSupabaseClient().from("usage_records").select("model,provider,source,user_id,request_id,status,error_type,created_date").eq("provider", "openrouter").eq("source", "chat").gte("created_date", since).order("created_date", { ascending: false }).limit(2e3);
+    if (error) throw error;
+    const unavailableIds = getUnavailableOpenRouterModelIds(data || []);
+    openRouterModelHealthCache = { unavailableIds, at: Date.now() };
+    return unavailableIds;
+  } catch (error) {
+    console.warn("[aiProvider] model health lookup failed; leaving catalogue unchanged:", error?.message || error);
+    return /* @__PURE__ */ new Set();
+  }
+}
+async function runOpenRouterModelHealthChecks(body, adminUser) {
+  const apiKey = secrets.get("OPENROUTER_API_KEY");
+  if (!apiKey) return Response.json({ error: "OpenRouter API key is not configured." }, { status: 503 });
+  const client = createAdminSupabaseClient();
+  const batchSize = Math.max(1, Math.min(5, Number.parseInt(body?.limit, 10) || 5));
+  const { data: recentChecks, error: checksError } = await client.from("openrouter_model_health_checks").select("model_id,status,tested_at").gte("tested_at", new Date(Date.now() - 6 * 60 * 60 * 1e3).toISOString());
+  if (checksError) throw checksError;
+  const recentlyTested = new Set((recentChecks || []).map((row) => String(row.model_id).toLowerCase()));
+  const response = await fetch("https://openrouter.ai/api/v1/models?endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions&output_modalities=text", {
+    headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-Title": "Hudby" },
+    signal: AbortSignal.timeout(2e4)
+  });
+  if (!response.ok) throw new Error(`OpenRouter catalogue request failed (${response.status}). No model tests were started.`);
+  const catalogue = await response.json();
+  const models = Array.isArray(catalogue?.data) ? catalogue.data : [];
+  const candidates = models.filter((model) => {
+    const id = String(model?.id || "").toLowerCase();
+    const pricing = model?.pricing || {};
+    const prompt = Number(pricing.prompt), completion = Number(pricing.completion);
+    return id && !recentlyTested.has(id) && Number.isFinite(prompt) && prompt >= 0 && Number.isFinite(completion) && completion >= 0 && (prompt > 0 || completion > 0);
+  }).map((model) => ({ model, reservation: estimateOpenRouterModelTestReservation(model) })).filter((item) => item.reservation !== null).slice(0, batchSize);
+  const results = [];
+  let budgetExhausted = false;
+  for (const item of candidates) {
+    const model = item.model;
+    const modelId = String(model.id);
+    const reservation = Number(item.reservation);
+    const { data: reservationId, error: reserveError } = await client.rpc("reserve_openrouter_model_health_test", {
+      p_model_id: modelId,
+      p_reserved_usd: reservation
+    });
+    if (reserveError) throw reserveError;
+    if (!reservationId) {
+      budgetExhausted = true;
+      break;
+    }
+    const startedAt = Date.now();
+    let status = "indeterminate";
+    let errorCode = null;
+    let errorMessage = null;
+    let responseModel = null;
+    let reportedCost = 0;
+    try {
+      const testResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": "https://hudby.io",
+          "X-Title": "Hudby"
+        },
+        body: JSON.stringify({
+          model: modelId,
+          messages: [{ role: "user", content: "Reply OK." }],
+          max_tokens: 16,
+          temperature: 0,
+          stream: false,
+          usage: { include: true },
+          provider: { max_price: getOpenRouterModelTestMaxPrice(model) }
+        }),
+        signal: AbortSignal.timeout(15e3)
+      });
+      const payload = await testResponse.json().catch(() => ({}));
+      const usage = payload?.usage || {};
+      const rawCost = Number(usage.provider_cost_usd ?? usage.cost ?? usage.total_cost ?? 0);
+      if (Number.isFinite(rawCost) && rawCost > 0) reportedCost = rawCost;
+      if (testResponse.ok) {
+        const validation = validateOpenRouterModelTestResponse(modelId, payload);
+        status = validation.ok ? "passed" : "failed";
+        responseModel = validation.response_model || String(payload?.model || "") || null;
+        errorCode = validation.error_code || null;
+        errorMessage = validation.error || null;
+      } else {
+        errorCode = classifyOpenRouterModelTestFailure(testResponse.status, payload?.error?.message || payload?.message || "");
+        status = ["rate_limited", "account_billing", "provider_error", "timeout"].includes(errorCode) ? "indeterminate" : "failed";
+        errorMessage = String(payload?.error?.message || payload?.message || `OpenRouter returned HTTP ${testResponse.status}.`).slice(0, 500);
+      }
+    } catch (error) {
+      status = "indeterminate";
+      errorCode = classifyOpenRouterModelTestFailure(0, error?.message || "");
+      errorMessage = String(error?.message || "Model test request failed.").slice(0, 500);
+    }
+    const accountedCost = Math.max(reservation, reportedCost);
+    const { error: finishError } = await client.rpc("finish_openrouter_model_health_test", {
+      p_run_id: reservationId,
+      p_status: status,
+      p_actual_cost_usd: accountedCost,
+      p_response_model: responseModel,
+      p_error_code: errorCode,
+      p_error_message: errorMessage,
+      p_latency_ms: Date.now() - startedAt
+    });
+    if (finishError) throw finishError;
+    results.push({ model_id: modelId, status, error_code: errorCode, cost_accounted_usd: accountedCost });
+  }
+  const { data: budget, error: budgetError } = await client.from("openrouter_model_health_budget").select("hard_limit_usd,reserved_usd,actual_cost_usd").eq("id", 1).single();
+  if (budgetError) throw budgetError;
+  return Response.json({
+    results,
+    tested: results.length,
+    budget_exhausted: budgetExhausted,
+    budget: {
+      hard_limit_usd: Number(budget.hard_limit_usd),
+      accounted_usd: Number(budget.actual_cost_usd),
+      reserved_usd: Number(budget.reserved_usd),
+      remaining_usd: Math.max(0, Number(budget.hard_limit_usd) - Number(budget.actual_cost_usd) - Number(budget.reserved_usd))
+    }
+  });
+}
 async function getAIProviderConfig(base44) {
   const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
   const settings = page.items?.[0] || {};
@@ -844,14 +1041,15 @@ async function getAIProviderConfig(base44) {
   };
   const key = secrets.get("OPENROUTER_API_KEY");
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: "OpenRouter API key is not configured." }, { status: 503 });
-  const orderedModels = (catalog) => {
+  const isLatestModelAlias = (model) => {
+    const id = String(model?.id || "").trim();
+    const name = String(model?.name || "").trim();
+    return name.toLowerCase() === "deepseek flash latest (tee)" || /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name);
+  };
+  const orderedModels = (catalog, unavailableIds2 = /* @__PURE__ */ new Set()) => {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || "").toLowerCase();
-      const prompt = Number(model?.pricing?.prompt);
-      const completion = Number(model?.pricing?.completion);
-      const request = Number(model?.pricing?.request ?? 0);
-      const freeModel = ["openrouter/free", "hudby-free"].includes(id) || Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0 && Number.isFinite(request) && request === 0;
-      return !freeModel && !["openrouter/auto", "openrouter/auto-code"].includes(id);
+      return id && !["openrouter/free", "hudby-free", "openrouter/auto", "openrouter/auto-code"].includes(id) && !isLatestModelAlias(model) && !unavailableIds2.has(id);
     });
     return [auto, autoCode, ...rest];
   };
@@ -863,10 +1061,11 @@ async function getAIProviderConfig(base44) {
     if (!response.ok) {
       const detail = (await response.text().catch(() => "")).slice(0, 300);
       const cached = openRouterCatalogCache?.models || [];
+      const unavailableIds2 = await getTemporarilyUnavailableChatModelIds();
       return Response.json({
         provider,
         default_model: defaultModel,
-        models: orderedModels(cached),
+        models: orderedModels(cached, unavailableIds2),
         error: `OpenRouter catalogue refresh failed (${response.status}); using the last available list.`,
         detail
       });
@@ -877,7 +1076,8 @@ async function getAIProviderConfig(base44) {
       if (Array.isArray(outputs) && !outputs.includes("text")) return false;
       const promptRate = Number(model.pricing?.prompt);
       const completionRate = Number(model.pricing?.completion);
-      return Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && (promptRate > 0 || completionRate > 0);
+      const requestRate = Number(model.pricing?.request ?? 0);
+      return Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && Number.isFinite(requestRate) && requestRate >= 0;
     }).map((model) => {
       const provider2 = String(model.id || "").split("/")[0] || "OpenRouter";
       const logoAliases = {
@@ -936,7 +1136,13 @@ async function getAIProviderConfig(base44) {
     }).filter((model) => model.id) : [];
     openRouterCatalogCache = { models, at: Date.now() };
   }
-  return Response.json({ provider, default_model: defaultModel, models: orderedModels(openRouterCatalogCache.models) });
+  const unavailableIds = await getTemporarilyUnavailableChatModelIds();
+  return Response.json({
+    provider,
+    default_model: defaultModel,
+    models: orderedModels(openRouterCatalogCache.models, unavailableIds),
+    temporarily_unavailable_count: unavailableIds.size
+  });
 }
 
 // scripts/scripts/adminAction-runtime.ts

@@ -13,6 +13,7 @@ import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } 
 import { buildOpenRouterModelInfoUrl } from "./openRouterModelInfo.ts";
 import { readOpenRouterStream } from "../../src/lib/openRouterStream.js";
 import { shouldAllowCrossModelFallback, selectedModelMatchesResponse } from "../../src/lib/chatModelCapabilities.js";
+import { isConfirmedOpenRouterModelAvailabilityFailure } from "../../src/lib/openRouterModelHealth.js";
 
 export const AI_BUSY_MESSAGE = 'The AI service is busy right now. Please try again in a moment.';
 
@@ -30,6 +31,41 @@ const safeProviderError = (value: any) => String(value || '')
   .replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s"',;]+/gi, '$1[REDACTED]')
   .replace(/\s+/g, ' ').slice(0, 300);
 
+
+
+ 
+// Availability telemetry is operational metadata, not billable usage. Never store prompts or responses.
+async function recordOpenRouterModelAvailabilityFailure(base44: any, userId: string, source: string, model: string, requestId: string, status: number, latencyMs: number) {
+  if (!base44 || !userId || !requestId || source !== "chat") return;
+  const deno = (globalThis as any).Deno;
+  const supabaseUrl = deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) return;
+  try {
+    const supabaseRoot = String(supabaseUrl).endsWith("/") ? String(supabaseUrl).slice(0, -1) : String(supabaseUrl);
+    const url = supabaseRoot + "/rest/v1/usage_records";
+    const headers = { apikey: serviceRoleKey, Authorization: "Bearer " + serviceRoleKey, "Content-Type": "application/json", Prefer: "return=representation" };
+    const query = new URLSearchParams({ provider: "eq.openrouter", request_id: "eq." + requestId });
+    const update = await fetch(url + "?" + query.toString(), {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ status: "failed", error_type: "provider_unavailable", latency_ms: Math.max(0, latencyMs) }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!update.ok) throw new Error("Health event update failed (HTTP " + update.status + ").");
+    const updatedRows = await update.json().catch(() => []);
+    if (Array.isArray(updatedRows) && updatedRows.length) return;
+    const insert = await fetch(url, {
+      method: "POST",
+      headers: { ...headers, Prefer: "return=minimal" },
+      body: JSON.stringify({ user_id: String(userId), source, provider: "openrouter", model, status: "failed", error_type: "provider_unavailable", request_id: requestId, latency_ms: Math.max(0, latencyMs), input_tokens: 0, output_tokens: 0, total_tokens: 0, customer_charge_cents: 0, provider_cost_cents: 0 }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!insert.ok) console.warn("[aiProvider] model availability telemetry write failed", { model, httpStatus: insert.status, providerStatus: status });
+  } catch (error: any) {
+    console.warn("[aiProvider] model availability telemetry write failed", { model, error: error?.message || error });
+  }
+}
 
 // Combine cancellation and deadline signals without relying on AbortSignal.any,
 // which may not be exposed consistently by every Supabase Edge runtime build.
@@ -335,7 +371,8 @@ export async function deepseekRequest(payload, opts = {}) {
     const endpoint = "https://openrouter.ai/api/v1/chat/completions", deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
     let providerRequestStartedAt = Date.now();
-    const fallbackModels = isRouterModel || source !== "code" ? [] : (Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"]);
+    // Fixed model requests must not carry OpenRouter's cross-model fallback list.
+    // A deliberate Auto model performs its own routing inside OpenRouter.
     const settlementRequestId = base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
     if (base44 && userId) {
       try {
@@ -405,10 +442,9 @@ export async function deepseekRequest(payload, opts = {}) {
           : null;
         const promptRate = paretoCeiling ? paretoCeiling.prompt : Number(pricing?.prompt);
         const completionRate = paretoCeiling ? paretoCeiling.completion : Number(pricing?.completion);
-        const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
-        const hasVerifiedPricing = !hasUnpricedFallback && (paretoCeiling !== null || (
-          hasVerifiedPaidPricing(promptRate, completionRate)
-        ));
+        // There is no cross-model fallback list: reserve against the selected
+        // model's own verified pricing (or the bounded router safety hold).
+        const hasVerifiedPricing = paretoCeiling !== null || hasVerifiedPaidPricing(promptRate, completionRate);
         const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing
           ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate
@@ -613,11 +649,10 @@ export async function deepseekRequest(payload, opts = {}) {
             // request's tool/JSON response parameters instead of accepting empty output.
             body.provider = { ...(body.provider && typeof body.provider === 'object' ? body.provider : {}), require_parameters: true };
           }
-          if (isRouterModel || source !== "code") {
-            // Fixed-model Chat requests must never inherit OpenRouter's cross-model fallback list.
-            delete body.models;
-            if (isRouterModel && Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
-          } else if (fallbackModels.length) body.models = fallbackModels;
+          // Do not pass a models[] fallback list for any selected model. This
+          // keeps OpenRouter from silently substituting another model on errors.
+          delete body.models;
+          if (isRouterModel && Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
           const routerPlugin = ["openrouter/auto", "openrouter/auto-beta"].includes(resolvedModel) ? "auto-router" : null;
           if (routerPlugin && costTier) {
             const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== routerPlugin) : [];
@@ -781,10 +816,19 @@ export async function deepseekRequest(payload, opts = {}) {
         const unsupportedImageParameter = [400, 422].includes(res.status) && requestHasImageInput && /image|vision|modality|input.*type/i.test(detail);
         const unsupportedToolParameter = [400, 422].includes(res.status) && Array.isArray(payload?.tools) && payload.tools.length > 0 && /tool|function call|function calling/i.test(detail);
         const unsupportedPdfParameter = [400, 422].includes(res.status) && requestHasPdfInput && /pdf|file|document|modality|input.*type/i.test(detail);
+        const canUseRequestForGlobalAvailabilityHealth = source === "chat" &&
+          !requestHasImageInput && !requestHasPdfInput &&
+          !(Array.isArray(payload?.tools) && payload.tools.length > 0) &&
+          !payload?.response_format && !payload?.reasoning && !payload?.provider &&
+          !(Array.isArray(payload?.plugins) && payload.plugins.length > 0) &&
+          !modelInfo?.supported_parameters?.includes("reasoning");
+        const confirmedModelAvailabilityFailure = canUseRequestForGlobalAvailabilityHealth &&
+          isConfirmedOpenRouterModelAvailabilityFailure(res.status, detail);
         last = {
           ok: false,
           status: res.status,
           error: friendly,
+          ...(confirmedModelAvailabilityFailure ? { modelAvailabilityFailure: true } : {}),
           ...(unsupportedImageParameter ? { code: "unsupported_image_input" } : unsupportedToolParameter ? { code: "unsupported_tools" } : unsupportedPdfParameter ? { code: "unsupported_pdf_input" } : {}),
           retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0,
         };
@@ -806,7 +850,7 @@ export async function deepseekRequest(payload, opts = {}) {
             return { ok: false, status: 502, error: "OpenRouter did not generate a billable response, but Hudby could not release the credit reservation automatically. Please contact support before retrying." };
           }
         }
-        if (!openRouterRetryable || hasBillableUsage(failedRecord?.usage)) return last;
+        if (!openRouterRetryable || hasBillableUsage(failedRecord?.usage)) { if (last.modelAvailabilityFailure) await recordOpenRouterModelAvailabilityFailure(base44, userId, source, resolvedModel, settlementRequestId, res.status, Date.now() - providerRequestStartedAt); return last; }
       } catch (error) {
         const detail = safeProviderError(error?.message || "Network error");
         if (opts.signal?.aborted) {
@@ -844,6 +888,7 @@ export async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 504, error: "OpenRouter did not return a confirmed response. The request may still have been processed, so Hudby did not automatically resubmit it. Check OpenRouter activity before retrying." };
       }
     }
+    if (last.modelAvailabilityFailure) await recordOpenRouterModelAvailabilityFailure(base44, userId, source, resolvedModel, settlementRequestId, Number(last.status || 0), Date.now() - providerRequestStartedAt);
     return last;
   };
   if (base44 && userId) {
@@ -989,7 +1034,7 @@ export async function chatCompletion(
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, fallbackOpts);
   }
   if (r.ok) {
-    if (reqOpts.source !== "code" && !selectedModelIsRouter) {
+    if (!selectedModelIsRouter) {
       const actualModel = String(r.data?.model || "");
       if (!selectedModelMatchesResponse(selectedModel, actualModel)) {
         console.error("[aiProvider] selected model routing mismatch; withholding response:", {

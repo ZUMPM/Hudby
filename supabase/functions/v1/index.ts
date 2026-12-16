@@ -955,10 +955,49 @@ function selectedModelMatchesResponse(selectedModel, actualModel) {
   return normalize(selectedModel) === normalize(actualModel);
 }
 
+// src/lib/openRouterModelHealth.js
+function isConfirmedOpenRouterModelAvailabilityFailure(status, detail) {
+  const message = String(detail || "").toLowerCase();
+  if (Number(status) === 404) return /no endpoints? (?:were )?(?:found|available)|no provider endpoints|model (?:was )?not found|model does not exist/.test(message);
+  if (Number(status) === 503) return /no (?:eligible )?(?:providers?|endpoints?) (?:are )?(?:available|found)|no available providers|all providers? (?:are )?(?:unavailable|down)/.test(message);
+  return false;
+}
+
 // base44/shared/deepseekRequest.ts
 var safeUserId = (u) => String(u || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "u";
 var safeAvailableBalanceCents = (value) => Math.floor(Math.max(0, Number(value) || 0) * 1e6) / 1e6;
 var safeProviderError = (value) => String(value || "").replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, "Bearer [REDACTED]").replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s"',;]+/gi, "$1[REDACTED]").replace(/\s+/g, " ").slice(0, 300);
+async function recordOpenRouterModelAvailabilityFailure(base44, userId, source, model, requestId, status, latencyMs) {
+  if (!base44 || !userId || !requestId || source !== "chat") return;
+  const deno = globalThis.Deno;
+  const supabaseUrl = deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) return;
+  try {
+    const supabaseRoot = String(supabaseUrl).endsWith("/") ? String(supabaseUrl).slice(0, -1) : String(supabaseUrl);
+    const url = supabaseRoot + "/rest/v1/usage_records";
+    const headers = { apikey: serviceRoleKey, Authorization: "Bearer " + serviceRoleKey, "Content-Type": "application/json", Prefer: "return=representation" };
+    const query = new URLSearchParams({ provider: "eq.openrouter", request_id: "eq." + requestId });
+    const update = await fetch(url + "?" + query.toString(), {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ status: "failed", error_type: "provider_unavailable", latency_ms: Math.max(0, latencyMs) }),
+      signal: AbortSignal.timeout(4e3)
+    });
+    if (!update.ok) throw new Error("Health event update failed (HTTP " + update.status + ").");
+    const updatedRows = await update.json().catch(() => []);
+    if (Array.isArray(updatedRows) && updatedRows.length) return;
+    const insert = await fetch(url, {
+      method: "POST",
+      headers: { ...headers, Prefer: "return=minimal" },
+      body: JSON.stringify({ user_id: String(userId), source, provider: "openrouter", model, status: "failed", error_type: "provider_unavailable", request_id: requestId, latency_ms: Math.max(0, latencyMs), input_tokens: 0, output_tokens: 0, total_tokens: 0, customer_charge_cents: 0, provider_cost_cents: 0 }),
+      signal: AbortSignal.timeout(4e3)
+    });
+    if (!insert.ok) console.warn("[aiProvider] model availability telemetry write failed", { model, httpStatus: insert.status, providerStatus: status });
+  } catch (error) {
+    console.warn("[aiProvider] model availability telemetry write failed", { model, error: error?.message || error });
+  }
+}
 function combineAbortSignals(signals) {
   const active = signals.filter((signal) => Boolean(signal));
   if (!active.length) return void 0;
@@ -1074,7 +1113,6 @@ async function deepseekRequest(payload, opts = {}) {
     const endpoint = "https://openrouter.ai/api/v1/chat/completions", deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
     let providerRequestStartedAt = Date.now();
-    const fallbackModels = isRouterModel || source !== "code" ? [] : Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"];
     const settlementRequestId = base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
     if (base44 && userId) {
       try {
@@ -1124,8 +1162,7 @@ async function deepseekRequest(payload, opts = {}) {
         const paretoCeiling = source === "code" && resolvedModel === PARETO_CODE_MODEL ? getParetoCodePricingCeiling(costTier) : null;
         const promptRate = paretoCeiling ? paretoCeiling.prompt : Number(pricing?.prompt);
         const completionRate = paretoCeiling ? paretoCeiling.completion : Number(pricing?.completion);
-        const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
-        const hasVerifiedPricing = !hasUnpricedFallback && (paretoCeiling !== null || hasVerifiedPaidPricing(promptRate, completionRate));
+        const hasVerifiedPricing = paretoCeiling !== null || hasVerifiedPaidPricing(promptRate, completionRate);
         const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate : 0;
         const hasWebSearch = requestedServerToolTypes.has("openrouter:web_search");
@@ -1295,10 +1332,8 @@ async function deepseekRequest(payload, opts = {}) {
           if (Array.isArray(body.tools) && body.tools.length > 0 || body.response_format || body.reasoning) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
           }
-          if (isRouterModel || source !== "code") {
-            delete body.models;
-            if (isRouterModel && Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
-          } else if (fallbackModels.length) body.models = fallbackModels;
+          delete body.models;
+          if (isRouterModel && Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
           const routerPlugin = ["openrouter/auto", "openrouter/auto-beta"].includes(resolvedModel) ? "auto-router" : null;
           if (routerPlugin && costTier) {
             const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== routerPlugin) : [];
@@ -1459,10 +1494,13 @@ async function deepseekRequest(payload, opts = {}) {
         const unsupportedImageParameter = [400, 422].includes(res.status) && requestHasImageInput && /image|vision|modality|input.*type/i.test(detail);
         const unsupportedToolParameter = [400, 422].includes(res.status) && Array.isArray(payload?.tools) && payload.tools.length > 0 && /tool|function call|function calling/i.test(detail);
         const unsupportedPdfParameter = [400, 422].includes(res.status) && requestHasPdfInput && /pdf|file|document|modality|input.*type/i.test(detail);
+        const canUseRequestForGlobalAvailabilityHealth = source === "chat" && !requestHasImageInput && !requestHasPdfInput && !(Array.isArray(payload?.tools) && payload.tools.length > 0) && !payload?.response_format && !payload?.reasoning && !payload?.provider && !(Array.isArray(payload?.plugins) && payload.plugins.length > 0) && !modelInfo?.supported_parameters?.includes("reasoning");
+        const confirmedModelAvailabilityFailure = canUseRequestForGlobalAvailabilityHealth && isConfirmedOpenRouterModelAvailabilityFailure(res.status, detail);
         last = {
           ok: false,
           status: res.status,
           error: friendly,
+          ...confirmedModelAvailabilityFailure ? { modelAvailabilityFailure: true } : {},
           ...unsupportedImageParameter ? { code: "unsupported_image_input" } : unsupportedToolParameter ? { code: "unsupported_tools" } : unsupportedPdfParameter ? { code: "unsupported_pdf_input" } : {},
           retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0
         };
@@ -1481,7 +1519,10 @@ async function deepseekRequest(payload, opts = {}) {
             return { ok: false, status: 502, error: "OpenRouter did not generate a billable response, but Hudby could not release the credit reservation automatically. Please contact support before retrying." };
           }
         }
-        if (!openRouterRetryable || hasBillableUsage(failedRecord?.usage)) return last;
+        if (!openRouterRetryable || hasBillableUsage(failedRecord?.usage)) {
+          if (last.modelAvailabilityFailure) await recordOpenRouterModelAvailabilityFailure(base44, userId, source, resolvedModel, settlementRequestId, res.status, Date.now() - providerRequestStartedAt);
+          return last;
+        }
       } catch (error) {
         const detail = safeProviderError(error?.message || "Network error");
         if (opts.signal?.aborted) {
@@ -1519,6 +1560,7 @@ async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 504, error: "OpenRouter did not return a confirmed response. The request may still have been processed, so Hudby did not automatically resubmit it. Check OpenRouter activity before retrying." };
       }
     }
+    if (last.modelAvailabilityFailure) await recordOpenRouterModelAvailabilityFailure(base44, userId, source, resolvedModel, settlementRequestId, Number(last.status || 0), Date.now() - providerRequestStartedAt);
     return last;
   };
   if (base44 && userId) {
@@ -1771,7 +1813,7 @@ async function getOpenRouterApiModels() {
   if (cached && Date.now() - cached.at < 15 * 60 * 1e3) return cached.data;
   const key = secrets.get("OPENROUTER_API_KEY");
   if (!key) throw new Error("OpenRouter API key is not configured.");
-  const response = await fetch("https://openrouter.ai/api/v1/models", {
+  const response = await fetch("https://openrouter.ai/api/v1/models?endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions", {
     headers: { Authorization: `Bearer ${key}`, "HTTP-Referer": "https://hudby.io", "X-Title": "Hudby" },
     signal: AbortSignal.timeout(2e4)
   });
@@ -1782,7 +1824,8 @@ async function getOpenRouterApiModels() {
   const payload = await response.json();
   const models = Array.isArray(payload?.data) ? payload.data.filter((model) => {
     const outputs = model?.architecture?.output_modalities;
-    return !Array.isArray(outputs) || outputs.includes("text");
+    const endpoints = model?.endpoints;
+    return (!Array.isArray(outputs) || outputs.includes("text")) && Array.isArray(endpoints) && endpoints.includes("/api/v1/chat/completions");
   }).map((model) => ({
     id: String(model.id || ""),
     object: "model",
@@ -1790,9 +1833,22 @@ async function getOpenRouterApiModels() {
     owned_by: String(model.id || "").split("/")[0] || "openrouter",
     name: String(model.name || model.id || ""),
     description: String(model.description || "").slice(0, 300),
+    endpoints: model.endpoints.filter((endpoint) => typeof endpoint === "string"),
     context_length: Number(model.context_length || 0),
     pricing: model.pricing || {},
-    supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : []
+    supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters.filter((parameter) => typeof parameter === "string") : [],
+    // Preserve the capability metadata consumed by the model picker. Omitting
+    // architecture made the client assume every model accepted image input.
+    architecture: model.architecture && typeof model.architecture === "object" ? {
+      input_modalities: Array.isArray(model.architecture.input_modalities) ? model.architecture.input_modalities.filter((modality) => typeof modality === "string") : [],
+      output_modalities: Array.isArray(model.architecture.output_modalities) ? model.architecture.output_modalities.filter((modality) => typeof modality === "string") : [],
+      ...typeof model.architecture.modality === "string" ? { modality: model.architecture.modality } : {}
+    } : null,
+    top_provider: model.top_provider && typeof model.top_provider === "object" ? {
+      ...Number.isFinite(Number(model.top_provider.max_completion_tokens)) ? { max_completion_tokens: Number(model.top_provider.max_completion_tokens) } : {},
+      ...Number.isFinite(Number(model.top_provider.context_length)) ? { context_length: Number(model.top_provider.context_length) } : {}
+    } : null,
+    supports_streaming: model.supports_streaming === true
   })).filter((model) => {
     const prompt = Number(model.pricing?.prompt);
     const completion = Number(model.pricing?.completion);
@@ -1800,8 +1856,8 @@ async function getOpenRouterApiModels() {
     return model.id && Number.isFinite(prompt) && prompt >= 0 && Number.isFinite(completion) && completion >= 0 && Number.isFinite(request) && request >= 0 && (prompt > 0 || completion > 0 || request > 0);
   }) : [];
   const routerModels = [
-    { id: "openrouter/auto", object: "model", created: 0, owned_by: "hudby", name: "Hudby Auto", description: "OpenRouter Auto Router.", context_length: 0, pricing: {}, supported_parameters: ["tools", "response_format"] },
-    { id: "openrouter/auto-code", object: "model", created: 0, owned_by: "hudby", name: "Hudby Code", description: "OpenRouter Auto Code router for coding agents and multi-step software development.", context_length: 0, pricing: {}, supported_parameters: ["tools", "response_format"] }
+    { id: "openrouter/auto", object: "model", created: 0, owned_by: "hudby", name: "Hudby Auto", description: "OpenRouter Auto Router.", context_length: 0, pricing: {}, supported_parameters: ["tools", "response_format"], architecture: { input_modalities: ["text", "image"], output_modalities: ["text"] } },
+    { id: "openrouter/auto-code", object: "model", created: 0, owned_by: "hudby", name: "Hudby Code", description: "OpenRouter Auto Code router for coding agents and multi-step software development.", context_length: 0, pricing: {}, supported_parameters: ["tools", "response_format"], architecture: { input_modalities: ["text"], output_modalities: ["text"] } }
   ];
   const routerIds = new Set(routerModels.map((model) => model.id));
   const data = [

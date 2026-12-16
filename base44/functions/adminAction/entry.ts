@@ -2,6 +2,8 @@ import { createClientFromRequest } from 'hudby:supabase-compat';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { secrets } from 'hudby:runtime';
 import { requireMfaForRequest } from '../../shared/mfa.ts';
+import { getUnavailableOpenRouterModelIds } from '../../../src/lib/openRouterModelHealth.js';
+import { estimateOpenRouterModelTestReservation, getOpenRouterModelTestMaxPrice, validateOpenRouterModelTestResponse, classifyOpenRouterModelTestFailure } from '../../../src/lib/openRouterModelVerification.js';
 import { removeUserStorageObjects, runDeletionOperations } from '../../shared/accountDeletion.ts';
 
 // ============================================================================
@@ -36,6 +38,7 @@ export default async function(req) {
     }
 
     switch (action) {
+      case 'run_openrouter_model_health_checks': return await runOpenRouterModelHealthChecks(body, user);
       case 'list_users': return await listUsers(base44, body);
       case 'get_user_details': return await getUserDetails(body);
       case 'get_admin_overview': return await getAdminOverview();
@@ -615,6 +618,161 @@ async function updateSettings(base44, body) {
 }
 
 let openRouterCatalogCache: { models: any[]; at: number } | null = null;
+let openRouterModelHealthCache: { unavailableIds: Set<string>; at: number } | null = null;
+async function getTemporarilyUnavailableChatModelIds() {
+  if (openRouterModelHealthCache && Date.now() - openRouterModelHealthCache.at < 30000) return openRouterModelHealthCache.unavailableIds;
+  try {
+    const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const { data, error } = await createAdminSupabaseClient()
+      .from('usage_records')
+      .select('model,provider,source,user_id,request_id,status,error_type,created_date')
+      .eq('provider', 'openrouter')
+      .eq('source', 'chat')
+      .gte('created_date', since)
+      .order('created_date', { ascending: false })
+      .limit(2000);
+    if (error) throw error;
+    const unavailableIds = getUnavailableOpenRouterModelIds(data || []);
+    openRouterModelHealthCache = { unavailableIds, at: Date.now() };
+    return unavailableIds;
+  } catch (error: any) {
+    console.warn('[aiProvider] model health lookup failed; leaving catalogue unchanged:', error?.message || error);
+    return new Set<string>();
+  }
+}
+
+
+async function runOpenRouterModelHealthChecks(body: any, adminUser: any) {
+  const apiKey = secrets.get('OPENROUTER_API_KEY');
+  if (!apiKey) return Response.json({ error: 'OpenRouter API key is not configured.' }, { status: 503 });
+  const client = createAdminSupabaseClient();
+  const batchSize = Math.max(1, Math.min(5, Number.parseInt(body?.limit, 10) || 5));
+  const { data: recentChecks, error: checksError } = await client
+    .from('openrouter_model_health_checks')
+    .select('model_id,status,tested_at')
+    .gte('tested_at', new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString());
+  if (checksError) throw checksError;
+  const recentlyTested = new Set((recentChecks || []).map((row: any) => String(row.model_id).toLowerCase()));
+
+  const response = await fetch('https://openrouter.ai/api/v1/models?endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions&output_modalities=text', {
+    headers: { Authorization: `Bearer ${apiKey}`, 'HTTP-Referer': 'https://hudby.io', 'X-Title': 'Hudby' },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error(`OpenRouter catalogue request failed (${response.status}). No model tests were started.`);
+  const catalogue = await response.json();
+  const models = Array.isArray(catalogue?.data) ? catalogue.data : [];
+  const candidates = models
+    .filter((model: any) => {
+      const id = String(model?.id || '').toLowerCase();
+      const pricing = model?.pricing || {};
+      const prompt = Number(pricing.prompt), completion = Number(pricing.completion);
+      return id && !recentlyTested.has(id) &&
+        Number.isFinite(prompt) && prompt >= 0 &&
+        Number.isFinite(completion) && completion >= 0 &&
+        (prompt > 0 || completion > 0);
+    })
+    .map((model: any) => ({ model, reservation: estimateOpenRouterModelTestReservation(model) }))
+    .filter((item: any) => item.reservation !== null)
+    .slice(0, batchSize);
+
+  const results: any[] = [];
+  let budgetExhausted = false;
+  for (const item of candidates) {
+    const model = item.model;
+    const modelId = String(model.id);
+    const reservation = Number(item.reservation);
+    const { data: reservationId, error: reserveError } = await client.rpc('reserve_openrouter_model_health_test', {
+      p_model_id: modelId, p_reserved_usd: reservation,
+    });
+    if (reserveError) throw reserveError;
+    if (!reservationId) { budgetExhausted = true; break; }
+
+    const startedAt = Date.now();
+    let status = 'indeterminate';
+    let errorCode: string | null = null;
+    let errorMessage: string | null = null;
+    let responseModel: string | null = null;
+    let reportedCost = 0;
+    try {
+      const testResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': 'https://hudby.io',
+          'X-Title': 'Hudby',
+        },
+        body: JSON.stringify({
+          model: modelId,
+          messages: [{ role: 'user', content: 'Reply OK.' }],
+          max_tokens: 16,
+          temperature: 0,
+          stream: false,
+          usage: { include: true },
+          provider: { max_price: getOpenRouterModelTestMaxPrice(model) },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const payload = await testResponse.json().catch(() => ({}));
+      const usage = payload?.usage || {};
+      const rawCost = Number(usage.provider_cost_usd ?? usage.cost ?? usage.total_cost ?? 0);
+      if (Number.isFinite(rawCost) && rawCost > 0) reportedCost = rawCost;
+      if (testResponse.ok) {
+        const validation = validateOpenRouterModelTestResponse(modelId, payload);
+        status = validation.ok ? 'passed' : 'failed';
+        responseModel = validation.response_model || String(payload?.model || '') || null;
+        errorCode = validation.error_code || null;
+        errorMessage = validation.error || null;
+      } else {
+        errorCode = classifyOpenRouterModelTestFailure(testResponse.status, payload?.error?.message || payload?.message || '');
+        // Temporary provider/account failures are inconclusive, not proof that
+        // the model itself is broken. Only definitive model/request failures hide it.
+        status = ['rate_limited', 'account_billing', 'provider_error', 'timeout'].includes(errorCode)
+          ? 'indeterminate'
+          : 'failed';
+        errorMessage = String(payload?.error?.message || payload?.message || `OpenRouter returned HTTP ${testResponse.status}.`).slice(0, 500);
+      }
+    } catch (error: any) {
+      status = 'indeterminate';
+      errorCode = classifyOpenRouterModelTestFailure(0, error?.message || '');
+      errorMessage = String(error?.message || 'Model test request failed.').slice(0, 500);
+    }
+
+    // Consume at least the conservative reservation even if OpenRouter omits
+    // usage cost. This prevents repeated failed probes from getting a free pass.
+    const accountedCost = Math.max(reservation, reportedCost);
+    const { error: finishError } = await client.rpc('finish_openrouter_model_health_test', {
+      p_run_id: reservationId,
+      p_status: status,
+      p_actual_cost_usd: accountedCost,
+      p_response_model: responseModel,
+      p_error_code: errorCode,
+      p_error_message: errorMessage,
+      p_latency_ms: Date.now() - startedAt,
+    });
+    if (finishError) throw finishError;
+    results.push({ model_id: modelId, status, error_code: errorCode, cost_accounted_usd: accountedCost });
+  }
+
+  const { data: budget, error: budgetError } = await client
+    .from('openrouter_model_health_budget')
+    .select('hard_limit_usd,reserved_usd,actual_cost_usd')
+    .eq('id', 1)
+    .single();
+  if (budgetError) throw budgetError;
+  return Response.json({
+    results,
+    tested: results.length,
+    budget_exhausted: budgetExhausted,
+    budget: {
+      hard_limit_usd: Number(budget.hard_limit_usd),
+      accounted_usd: Number(budget.actual_cost_usd),
+      reserved_usd: Number(budget.reserved_usd),
+      remaining_usd: Math.max(0, Number(budget.hard_limit_usd) - Number(budget.actual_cost_usd) - Number(budget.reserved_usd)),
+    },
+  });
+}
+
 async function getAIProviderConfig(base44: any) {
   const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
   const settings = page.items?.[0] || {};
@@ -635,16 +793,20 @@ async function getAIProviderConfig(base44: any) {
   };
   const key = secrets.get('OPENROUTER_API_KEY');
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: 'OpenRouter API key is not configured.' }, { status: 503 });
-  const orderedModels = (catalog: any[]) => {
+  // The OpenRouter Chat Completions catalogue is the source of truth for
+  // model eligibility. A missing optional health-check record must never hide
+  // a model; only recent, corroborated provider-unavailable signals can do so.
+  const isLatestModelAlias = (model: any) => {
+    const id = String(model?.id || '').trim();
+    const name = String(model?.name || '').trim();
+    return name.toLowerCase() === 'deepseek flash latest (tee)' || /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name);
+  };
+  const orderedModels = (catalog: any[], unavailableIds = new Set<string>()) => {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || '').toLowerCase();
-      const prompt = Number(model?.pricing?.prompt);
-      const completion = Number(model?.pricing?.completion);
-      const request = Number(model?.pricing?.request ?? 0);
-      const freeModel = ['openrouter/free', 'hudby-free'].includes(id) ||
-        (Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0 &&
-         Number.isFinite(request) && request === 0);
-      return !freeModel && !['openrouter/auto', 'openrouter/auto-code'].includes(id);
+      return id && !['openrouter/free', 'hudby-free', 'openrouter/auto', 'openrouter/auto-code'].includes(id)
+        && !isLatestModelAlias(model)
+        && !unavailableIds.has(id);
     });
     return [auto, autoCode, ...rest];
   };
@@ -656,9 +818,10 @@ async function getAIProviderConfig(base44: any) {
     if (!response.ok) {
       const detail = (await response.text().catch(() => '')).slice(0, 300);
       const cached = openRouterCatalogCache?.models || [];
+      const unavailableIds = await getTemporarilyUnavailableChatModelIds();
       return Response.json({
         provider, default_model: defaultModel,
-        models: orderedModels(cached),
+        models: orderedModels(cached, unavailableIds),
         error: `OpenRouter catalogue refresh failed (${response.status}); using the last available list.`,
         detail,
       });
@@ -669,7 +832,10 @@ async function getAIProviderConfig(base44: any) {
       if (Array.isArray(outputs) && !outputs.includes('text')) return false;
       const promptRate = Number(model.pricing?.prompt);
       const completionRate = Number(model.pricing?.completion);
-      return Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && (promptRate > 0 || completionRate > 0);
+      const requestRate = Number(model.pricing?.request ?? 0);
+      return Number.isFinite(promptRate) && promptRate >= 0 &&
+        Number.isFinite(completionRate) && completionRate >= 0 &&
+        Number.isFinite(requestRate) && requestRate >= 0;
     }).map((model: any) => {
       const provider = String(model.id || '').split('/')[0] || 'OpenRouter';
       const logoAliases: Record<string, string> = {
@@ -720,5 +886,10 @@ async function getAIProviderConfig(base44: any) {
     }).filter((model: any) => model.id) : [];
     openRouterCatalogCache = { models, at: Date.now() };
   }
-  return Response.json({ provider, default_model: defaultModel, models: orderedModels(openRouterCatalogCache.models) });
+  const unavailableIds = await getTemporarilyUnavailableChatModelIds();
+  return Response.json({
+    provider, default_model: defaultModel,
+    models: orderedModels(openRouterCatalogCache.models, unavailableIds),
+    temporarily_unavailable_count: unavailableIds.size,
+  });
 }
