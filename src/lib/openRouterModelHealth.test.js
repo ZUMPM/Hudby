@@ -24,3 +24,8 @@ test("old failures expire and empty completions never count as outages", () => {
   assert.deepEqual([...getUnavailableOpenRouterModelIds(old, now)], []);
   assert.deepEqual([...getUnavailableOpenRouterModelIds(empty, now)], []);
 });
+
+test("Code-source failures cannot hide a model from the Chat picker", () => {
+  const codeFailures = [event("u1", "r1"), event("u2", "r2"), event("u2", "r3")].map((row) => ({ ...row, source: "code" }));
+  assert.deepEqual([...getUnavailableOpenRouterModelIds(codeFailures, now)], []);
+});
