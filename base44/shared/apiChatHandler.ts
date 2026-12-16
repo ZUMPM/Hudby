@@ -215,8 +215,9 @@ async function getOpenRouterApiModels(): Promise<any[]> {
     const prompt = Number(model.pricing?.prompt);
     const completion = Number(model.pricing?.completion);
     const request = Number(model.pricing?.request ?? 0);
-    return model.id && Number.isFinite(prompt) && prompt >= 0 && Number.isFinite(completion) && completion >= 0 &&
-      Number.isFinite(request) && request >= 0 && (prompt > 0 || completion > 0 || request > 0);
+    return model.id && !isCappedFreeOpenRouterModel(model.id) &&
+      Number.isFinite(prompt) && prompt >= 0 && Number.isFinite(completion) && completion >= 0 &&
+      Number.isFinite(request) && request >= 0;
   }) : [];
   const routerModels = [
     { id: 'openrouter/auto', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Auto', description: 'OpenRouter Auto Router.', context_length: 0, pricing: {}, supported_parameters: ['tools', 'response_format'], architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] } },
