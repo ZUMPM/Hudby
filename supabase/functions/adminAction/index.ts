@@ -1137,8 +1137,12 @@ async function getAIProviderConfig(base44) {
     }).filter((model) => model.id) : [];
     openRouterCatalogCache = { models, at: Date.now() };
   }
-  const [unavailableIds, verifiedIds] = await Promise.all([getTemporarilyUnavailableChatModelIds(), getVerifiedOpenRouterModelIds()]);
-  return Response.json({ provider, default_model: defaultModel, models: orderedModels(openRouterCatalogCache.models, unavailableIds, verifiedIds), temporarily_unavailable_count: unavailableIds.size, verified_model_count: verifiedIds.size });
+  const unavailableIds = await getTemporarilyUnavailableChatModelIds();
+  return Response.json({
+    provider, default_model: defaultModel,
+    models: orderedModels(openRouterCatalogCache.models, unavailableIds),
+    temporarily_unavailable_count: unavailableIds.size,
+  });
 }
 
 // scripts/scripts/adminAction-runtime.ts
