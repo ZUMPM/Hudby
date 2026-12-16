@@ -51,7 +51,7 @@ create or replace function public.reserve_openrouter_model_health_test(
   p_reserved_usd numeric
 ) returns uuid
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -103,7 +103,7 @@ create or replace function public.finish_openrouter_model_health_test(
   p_latency_ms integer default null
 ) returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
