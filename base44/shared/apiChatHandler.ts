@@ -10,6 +10,11 @@ import { hudbyIdentityForModel } from './hudbyIdentity.ts';
 import { checkRpm } from './rateLimiter.ts';
 import { PUBLIC_MODELS, DEFAULT_PUBLIC_MODEL, toInternalModel, toPublicModel } from './modelMapping.ts';
 
+function isCappedFreeOpenRouterModel(value: unknown) {
+  const id = String(value || '').toLowerCase();
+  return id === 'openrouter/free' || id === 'hudby-free' || id.endsWith(':free');
+}
+
 // SHA-256 hash of the API key — used to look up keys without storing the raw key.
 // Uses Web Crypto API (available in both browser and Deno/backend runtimes).
 export async function sha256Hash(key: string): Promise<string> {
@@ -168,7 +173,8 @@ async function getOpenRouterApiModels(): Promise<any[]> {
     // The catalogue also contains models exposed only through non-chat APIs.
     // HUDBY's text chat and Code flows call Chat Completions, so require that
     // exact endpoint rather than assuming every text-output model is compatible.
-    return (!Array.isArray(outputs) || outputs.includes('text')) &&
+    return !String(model?.id || '').toLowerCase().endsWith(':free') &&
+      (!Array.isArray(outputs) || outputs.includes('text')) &&
       Array.isArray(endpoints) && endpoints.includes('/api/v1/chat/completions');
   }).map((model: any) => ({
     id: String(model.id || ''), object: 'model', created: 0,
@@ -315,6 +321,9 @@ export async function handleMessages(req: Request): Promise<Response> {
     // ── Wallet + reservation: OpenRouter owns its request-scoped hold and settlement.
     const aiSettings = await getAIProviderSettings(base44);
     const isOpenRouter = aiSettings.provider === 'openrouter';
+    if (isOpenRouter && (isCappedFreeOpenRouterModel(modelKey) || isCappedFreeOpenRouterModel(apiModel))) {
+      return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'Free OpenRouter model variants are not available in HUDBY.' } }, { status: 400 });
+    }
     const wallet = await getWallet(base44, userId);
     if (!wallet || Number(wallet.balance || 0) <= 0) {
       return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
@@ -461,6 +470,9 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     // ── Wallet + reservation: OpenRouter owns its request-scoped hold and settlement.
     const aiSettings = await getAIProviderSettings(base44);
     const isOpenRouter = aiSettings.provider === 'openrouter';
+    if (isOpenRouter && (isCappedFreeOpenRouterModel(modelKey) || isCappedFreeOpenRouterModel(apiModel))) {
+      return Response.json({ error: { type: 'invalid_request_error', message: 'Free OpenRouter model variants are not available in HUDBY.' } }, { status: 400 });
+    }
     const wallet = await getWallet(base44, userId);
     if (!wallet || Number(wallet.balance || 0) <= 0) {
       return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
