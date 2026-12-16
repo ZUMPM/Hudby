@@ -22,6 +22,11 @@ import { getChatModelCapabilities } from "@/lib/chatModelCapabilities";
 import { readHudbyChatStream } from "@/lib/openRouterStream";
 
 const RETIRED_CHAT_MODEL_IDS = new Set(["hudby-flash", "hudby-pro", "deepseek-flash", "deepseek-v4-pro", "openrouter/free"]);
+const isLatestChatModelAlias = (model) => {
+  const id = String(model?.id || "").trim();
+  const name = String(model?.name || "").trim();
+  return /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name);
+};
 
 function persistableMessages(messages = []) {
   return messages.map((message) => message.attachments ? {
@@ -233,7 +238,7 @@ export default function Chat() {
         const configuredModels = Array.isArray(config.models)
           ? config.models.filter((model) => {
             const id = String(model?.id || "").toLowerCase();
-            return id && !RETIRED_CHAT_MODEL_IDS.has(id);
+            return id && !RETIRED_CHAT_MODEL_IDS.has(id) && !isLatestChatModelAlias(model);
           })
           : [];
         if (Array.isArray(config.models)) setModelOptions(configuredModels);
