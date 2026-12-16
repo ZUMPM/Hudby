@@ -340,15 +340,20 @@ with psycopg2.connect(dbname="hudby_model_health_test", **base) as conn:
     with conn.cursor() as cur:
         cur.execute("SET ROLE service_role")
         cur.execute(
-            "SELECT public.finish_openrouter_model_health_test(%s,'passed',0.0001,'vendor/model-a',NULL,NULL,10)",
+            "SELECT model_id FROM public.openrouter_model_health_test_runs WHERE id=%s",
             (successful_run,),
+        )
+        successful_model = cur.fetchone()[0]
+        cur.execute(
+            "SELECT public.finish_openrouter_model_health_test(%s,'passed',0.0001,%s,NULL,NULL,10)",
+            (successful_run, successful_model),
         )
         cur.execute(
             "SELECT hard_limit_usd,reserved_usd,actual_cost_usd FROM public.openrouter_model_health_budget WHERE id=1"
         )
         budget = cur.fetchone()
         assert tuple(float(value) for value in budget) == (0.25, 0, 0.0001), budget
-        cur.execute("SELECT status FROM public.openrouter_model_health_checks WHERE model_id='vendor/model-a'")
+        cur.execute("SELECT status FROM public.openrouter_model_health_checks WHERE model_id=%s", (successful_model,))
         assert cur.fetchone() == ("passed",), "Successful model verification was not persisted"
 
 # The same model cannot be reserved concurrently twice.
