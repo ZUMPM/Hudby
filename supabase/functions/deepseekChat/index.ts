@@ -3944,10 +3944,12 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
         if (mentionedIds.length) {
           activeIds = activeIds ? [.../* @__PURE__ */ new Set([...activeIds, ...mentionedIds])] : mentionedIds;
         }
-        const built = await buildConnectorTools(base44, user.id, activeIds);
-        dsTools = built.dsTools;
-        toolMap = built.toolMap;
-        if (built.context) messages = withSystem(messages, built.context);
+        if (activeIds === null || activeIds.length > 0) {
+          const built = await buildConnectorTools(base44, user.id, activeIds);
+          dsTools = built.dsTools;
+          toolMap = built.toolMap;
+          if (built.context) messages = withSystem(messages, built.context);
+        }
       } catch (e) {
         console.warn("[deepseekChat] connectors unavailable:", e?.message);
         messages = withSystem(messages, CONNECTORS_DOWN_NOTE);

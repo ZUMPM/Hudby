@@ -1041,10 +1041,15 @@ async function getAIProviderConfig(base44) {
   };
   const key = secrets.get("OPENROUTER_API_KEY");
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: "OpenRouter API key is not configured." }, { status: 503 });
+  const isLatestModelAlias = (model) => {
+    const id = String(model?.id || "").trim();
+    const name = String(model?.name || "").trim();
+    return /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name);
+  };
   const orderedModels = (catalog, unavailableIds2 = /* @__PURE__ */ new Set()) => {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || "").toLowerCase();
-      return id && !["openrouter/free", "hudby-free", "openrouter/auto", "openrouter/auto-code"].includes(id) && !unavailableIds2.has(id);
+      return id && !["openrouter/free", "hudby-free", "openrouter/auto", "openrouter/auto-code"].includes(id) && !isLatestModelAlias(model) && !unavailableIds2.has(id);
     });
     return [auto, autoCode, ...rest];
   };
@@ -1131,8 +1136,13 @@ async function getAIProviderConfig(base44) {
     }).filter((model) => model.id) : [];
     openRouterCatalogCache = { models, at: Date.now() };
   }
-  const [unavailableIds, verifiedIds] = await Promise.all([getTemporarilyUnavailableChatModelIds(), getVerifiedOpenRouterModelIds()]);
-  return Response.json({ provider, default_model: defaultModel, models: orderedModels(openRouterCatalogCache.models, unavailableIds, verifiedIds), temporarily_unavailable_count: unavailableIds.size, verified_model_count: verifiedIds.size });
+  const unavailableIds = await getTemporarilyUnavailableChatModelIds();
+  return Response.json({
+    provider,
+    default_model: defaultModel,
+    models: orderedModels(openRouterCatalogCache.models, unavailableIds),
+    temporarily_unavailable_count: unavailableIds.size
+  });
 }
 
 // scripts/scripts/adminAction-runtime.ts
