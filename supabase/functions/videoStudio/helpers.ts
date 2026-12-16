@@ -128,7 +128,9 @@ export async function getVideoStudioCatalog(
     videoResponse.json(), outputResponse.json(), analysisResponse.json(),
   ]);
   const outputById = new Map((Array.isArray(outputPayload?.data) ? outputPayload.data : []).map((model: any) => [model.id, model]));
-  const allVideoModels = (Array.isArray(videoPayload?.data) ? videoPayload.data : []).map((model: any) => {
+  const allVideoModels = (Array.isArray(videoPayload?.data) ? videoPayload.data : [])
+    .filter((model: any) => !isExcludedVideoModelVariant(model) && !isExcludedVideoModelVariant(outputById.get(model?.id)))
+    .map((model: any) => {
     const metadata: any = outputById.get(model.id) || {};
     // Use both sources: /videos/models is authoritative for video API inputs,
     // while /models provides normalized architecture metadata when available.

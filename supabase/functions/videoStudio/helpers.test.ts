@@ -42,8 +42,8 @@ Deno.test("video catalog exposes only workflows with matching modalities and ver
     { ...base, id: "black-forest-labs/flux-video-upscale", pricing_skus: { precise_per_megapixel_second: 0.0001 }, upscale_factor: { min: 2, max: 4 } },
     { ...base, id: "heygen/avatar-iv", pricing_skus: { per_video_second: 0.02, per_image: 0.01, reference_image: 0.02 } },
     { ...base, id: "google/gemini-omni-1.1-flash", pricing_skus: { per_video_second: 0.02 } },
-    { ...base, id: "provider/preview-video", name: "Provider: Preview Video", pricing_skus: { per_video_second: 0.01 } },
-    { ...base, id: "provider/tee-video", name: "Provider: Video Model (TEE)", pricing_skus: { per_video_second: 0.01 } },
+    { ...base, id: "provider/preview-video", pricing_skus: { per_video_second: 0.01 } },
+    { ...base, id: "provider/tee-video", pricing_skus: { per_video_second: 0.01 } },
   ];
   const metadata = [
     { id: "provider/text-video", architecture: { input_modalities: ["text"], output_modalities: ["video"] } },
@@ -52,8 +52,8 @@ Deno.test("video catalog exposes only workflows with matching modalities and ver
     { id: "black-forest-labs/flux-video-upscale", architecture: { input_modalities: ["video"], output_modalities: ["video"] } },
     { id: "heygen/avatar-iv", architecture: { input_modalities: ["image"], output_modalities: ["video"] } },
     { id: "google/gemini-omni-1.1-flash", architecture: { input_modalities: ["video"], output_modalities: ["video"] } },
-    { id: "provider/preview-video", architecture: { input_modalities: ["text"], output_modalities: ["video"] } },
-    { id: "provider/tee-video", architecture: { input_modalities: ["text"], output_modalities: ["video"] } },
+    { id: "provider/preview-video", name: "Provider: Preview Video", architecture: { input_modalities: ["text"], output_modalities: ["video"] } },
+    { id: "provider/tee-video", name: "Provider: Video Model (TEE)", architecture: { input_modalities: ["text"], output_modalities: ["video"] } },
   ];
   const analysis = [{
     id: "provider/video-analysis",

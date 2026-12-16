@@ -294,7 +294,7 @@ async function fetchModelCatalog() {
   const hasPositiveEstimate = (estimate: any) =>
     Number.isFinite(Number(estimate?.providerCostUsd)) && Number(estimate.providerCostUsd) > 0;
   const speech = speechModels
-    .filter((item: ModelRecord) => typeof item?.id === "string" && !item.id.toLowerCase().endsWith(":free") && !isExcludedAudioModelVariant(item) && item.input_modalities?.some((input: any) => input === "text" || input?.type === "text") && item.output_modalities?.some((output: any) => output?.type === "speech" || output === "speech"))
+    .filter((item: ModelRecord) => typeof item?.id === "string" && !item.id.toLowerCase().endsWith(":free") && !isExcludedAudioModelVariant(item) && !isExcludedAudioModelVariant(speechPricing.get(item.id) || item) && item.input_modalities?.some((input: any) => input === "text" || input?.type === "text") && item.output_modalities?.some((output: any) => output?.type === "speech" || output === "speech"))
     .map((item: ModelRecord) => safeModel(speechPricing.get(item.id) || item, item))
     .filter((model: ModelRecord) => model.pricing_basis !== "unknown" && hasPositiveEstimate(estimateSpeech(model, "HUDBY pricing validation", 1)));
   const transcription = (Array.isArray(transcriptionPayload?.data) ? transcriptionPayload.data : [])

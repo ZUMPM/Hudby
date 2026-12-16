@@ -661,10 +661,12 @@ Deno.serve(async (req: Request) => {
       const payload = await response.json();
       const pricingResponse = await openRouter("/models?output_modalities=image", { method: "GET" });
       const pricingPayload = await pricingResponse.json();
+      const pricingModelsById = new Map((Array.isArray(pricingPayload?.data) ? pricingPayload.data : []).map((model: any) => [model.id, model]));
       const pricingById = new Map((Array.isArray(pricingPayload?.data) ? pricingPayload.data : []).map((model: any) => [model.id, model.pricing || {}]));
       const models = (Array.isArray(payload?.data) ? payload.data : [])
         .filter((model: any) => {
-          if (String(model?.id || "").toLowerCase().endsWith(":free") || isExcludedImageModelVariant(model)) return false;
+          const pricingModel = pricingModelsById.get(model?.id);
+          if (String(model?.id || "").toLowerCase().endsWith(":free") || isExcludedImageModelVariant(model) || isExcludedImageModelVariant(pricingModel)) return false;
           const pricing: any = pricingById.get(model?.id) || {};
           const prompt = Number(pricing.prompt), completion = Number(pricing.completion);
           const image = Number(pricing.image ?? 0), request = Number(pricing.request ?? 0);
