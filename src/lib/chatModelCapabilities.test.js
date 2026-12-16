@@ -13,10 +13,10 @@ test("uses explicit OpenRouter tool and image capabilities", () => {
   }), { supportsTools: false, supportsImages: false });
 });
 
-test("does not disable capabilities when model metadata is unknown", () => {
-  assert.deepEqual(getChatModelCapabilities({ id: "openrouter/auto" }), {
-    supportsTools: true,
-    supportsImages: true,
+test("fails closed for optional capabilities when model metadata is unknown", () => {
+  assert.deepEqual(getChatModelCapabilities({ id: "unknown/model" }), {
+    supportsTools: false,
+    supportsImages: false,
   });
 });
 
@@ -24,7 +24,7 @@ test("supports synthetic Auto model metadata", () => {
   assert.deepEqual(getChatModelCapabilities({
     id: "openrouter/auto",
     supported_parameters: ["tools", "response_format"],
-    architecture: {},
+    architecture: { input_modalities: ["text", "image"] },
   }), { supportsTools: true, supportsImages: true });
 });
 
