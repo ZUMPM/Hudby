@@ -233,10 +233,7 @@ export default function Chat() {
         const configuredModels = Array.isArray(config.models)
           ? config.models.filter((model) => {
             const id = String(model?.id || "").toLowerCase();
-            const prompt = Number(model?.pricing?.prompt);
-            const completion = Number(model?.pricing?.completion);
-            const freePriced = Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0;
-            return !RETIRED_CHAT_MODEL_IDS.has(id) && !freePriced;
+            return id && !RETIRED_CHAT_MODEL_IDS.has(id);
           })
           : [];
         if (Array.isArray(config.models)) setModelOptions(configuredModels);
