@@ -143,10 +143,15 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
         if (mentionedIds.length) {
           activeIds = activeIds ? [...new Set([...activeIds, ...mentionedIds])] : mentionedIds;
         }
-        const built = await buildConnectorTools(base44, user.id, activeIds);
-        dsTools = built.dsTools;
-        toolMap = built.toolMap;
-        if (built.context) messages = withSystem(messages, built.context);
+        // Chat sends an explicit empty selection when no connectors are enabled.
+        // Skip the account-wide connector lookup entirely in that common case.
+        // A null selection preserves the legacy "all connected connectors" behaviour.
+        if (activeIds === null || activeIds.length > 0) {
+          const built = await buildConnectorTools(base44, user.id, activeIds);
+          dsTools = built.dsTools;
+          toolMap = built.toolMap;
+          if (built.context) messages = withSystem(messages, built.context);
+        }
       } catch (e) {
         console.warn('[deepseekChat] connectors unavailable:', e?.message);
         messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
