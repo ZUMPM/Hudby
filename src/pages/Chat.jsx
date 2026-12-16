@@ -178,7 +178,7 @@ export default function Chat() {
     if (streamingFrameRef.current) cancelAnimationFrame(streamingFrameRef.current);
   }, []);
 
-  const selectedModel = modelOptions.find((model) => model.id === modelId) || modelOptions[0];
+  const selectedModel = modelOptions.find((model) => model.id === modelId) || null;
   const { supportsTools: modelSupportsTools, supportsImages: modelSupportsImages } = getChatModelCapabilities(selectedModel);
   const isHudbyModel = String(selectedModel?.id || "").startsWith("hudby-") || String(selectedModel?.provider || "").toLowerCase() === "hudby";
   const modelImage = isHudbyModel ? "https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" : providerLogo(selectedModel?.provider || String(selectedModel?.id || "").split("/")[0]);
