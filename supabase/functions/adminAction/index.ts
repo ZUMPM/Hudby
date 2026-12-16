@@ -1041,14 +1041,10 @@ async function getAIProviderConfig(base44) {
   };
   const key = secrets.get("OPENROUTER_API_KEY");
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: "OpenRouter API key is not configured." }, { status: 503 });
-  // The OpenRouter Chat Completions catalogue is the source of truth for
-  // model eligibility. A missing optional health-check record must never hide
-  // a model; only recent, corroborated provider-unavailable signals can do so.
   const orderedModels = (catalog, unavailableIds2 = /* @__PURE__ */ new Set()) => {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || "").toLowerCase();
-      return id && !["openrouter/free", "hudby-free", "openrouter/auto", "openrouter/auto-code"].includes(id)
-        && !unavailableIds2.has(id);
+      return id && !["openrouter/free", "hudby-free", "openrouter/auto", "openrouter/auto-code"].includes(id) && !unavailableIds2.has(id);
     });
     return [auto, autoCode, ...rest];
   };
@@ -1076,9 +1072,7 @@ async function getAIProviderConfig(base44) {
       const promptRate = Number(model.pricing?.prompt);
       const completionRate = Number(model.pricing?.completion);
       const requestRate = Number(model.pricing?.request ?? 0);
-      return Number.isFinite(promptRate) && promptRate >= 0 &&
-        Number.isFinite(completionRate) && completionRate >= 0 &&
-        Number.isFinite(requestRate) && requestRate >= 0;
+      return Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && Number.isFinite(requestRate) && requestRate >= 0;
     }).map((model) => {
       const provider2 = String(model.id || "").split("/")[0] || "OpenRouter";
       const logoAliases = {
@@ -1137,12 +1131,8 @@ async function getAIProviderConfig(base44) {
     }).filter((model) => model.id) : [];
     openRouterCatalogCache = { models, at: Date.now() };
   }
-  const unavailableIds = await getTemporarilyUnavailableChatModelIds();
-  return Response.json({
-    provider, default_model: defaultModel,
-    models: orderedModels(openRouterCatalogCache.models, unavailableIds),
-    temporarily_unavailable_count: unavailableIds.size,
-  });
+  const [unavailableIds, verifiedIds] = await Promise.all([getTemporarilyUnavailableChatModelIds(), getVerifiedOpenRouterModelIds()]);
+  return Response.json({ provider, default_model: defaultModel, models: orderedModels(openRouterCatalogCache.models, unavailableIds, verifiedIds), temporarily_unavailable_count: unavailableIds.size, verified_model_count: verifiedIds.size });
 }
 
 // scripts/scripts/adminAction-runtime.ts
