@@ -3,7 +3,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { secrets } from 'hudby:runtime';
 import { requireMfaForRequest } from '../../shared/mfa.ts';
 import { getUnavailableOpenRouterModelIds } from '../../../src/lib/openRouterModelHealth.js';
-import { estimateOpenRouterModelTestReservation, validateOpenRouterModelTestResponse, classifyOpenRouterModelTestFailure } from '../../../src/lib/openRouterModelVerification.js';
+import { estimateOpenRouterModelTestReservation, getOpenRouterModelTestMaxPrice, validateOpenRouterModelTestResponse, classifyOpenRouterModelTestFailure } from '../../../src/lib/openRouterModelVerification.js';
 import { removeUserStorageObjects, runDeletionOperations } from '../../shared/accountDeletion.ts';
 
 // ============================================================================
@@ -705,9 +705,11 @@ async function runOpenRouterModelHealthChecks(body: any, adminUser: any) {
         body: JSON.stringify({
           model: modelId,
           messages: [{ role: 'user', content: 'Reply OK.' }],
-          max_tokens: 1,
+          max_tokens: 16,
           temperature: 0,
           stream: false,
+          usage: { include: true },
+          provider: { max_price: getOpenRouterModelTestMaxPrice(model) },
         }),
         signal: AbortSignal.timeout(25000),
       });
@@ -823,10 +825,10 @@ async function getAIProviderConfig(base44: any) {
     if (!response.ok) {
       const detail = (await response.text().catch(() => '')).slice(0, 300);
       const cached = openRouterCatalogCache?.models || [];
-      const unavailableIds = await getTemporarilyUnavailableChatModelIds();
+      const [unavailableIds, verifiedIds] = await Promise.all([getTemporarilyUnavailableChatModelIds(), getVerifiedOpenRouterModelIds()]);
       return Response.json({
         provider, default_model: defaultModel,
-        models: orderedModels(cached, unavailableIds),
+        models: orderedModels(cached, unavailableIds, verifiedIds),
         error: `OpenRouter catalogue refresh failed (${response.status}); using the last available list.`,
         detail,
       });
