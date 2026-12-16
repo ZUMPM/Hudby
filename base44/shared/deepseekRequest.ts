@@ -406,10 +406,9 @@ export async function deepseekRequest(payload, opts = {}) {
           : null;
         const promptRate = paretoCeiling ? paretoCeiling.prompt : Number(pricing?.prompt);
         const completionRate = paretoCeiling ? paretoCeiling.completion : Number(pricing?.completion);
-        const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
-        const hasVerifiedPricing = !hasUnpricedFallback && (paretoCeiling !== null || (
-          hasVerifiedPaidPricing(promptRate, completionRate)
-        ));
+        // There is no cross-model fallback list: reserve against the selected
+        // model's own verified pricing (or the bounded router safety hold).
+        const hasVerifiedPricing = paretoCeiling !== null || hasVerifiedPaidPricing(promptRate, completionRate);
         const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing
           ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate
