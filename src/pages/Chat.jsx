@@ -25,7 +25,7 @@ const RETIRED_CHAT_MODEL_IDS = new Set(["hudby-flash", "hudby-pro", "deepseek-fl
 const isLatestChatModelAlias = (model) => {
   const id = String(model?.id || "").trim();
   const name = String(model?.name || "").trim();
-  return /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name);
+  return name.toLowerCase() === "deepseek flash latest (tee)" || /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name);
 };
 
 function persistableMessages(messages = []) {
