@@ -1049,7 +1049,7 @@ async function getAIProviderConfig(base44) {
   const orderedModels = (catalog, unavailableIds2 = /* @__PURE__ */ new Set()) => {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || "").toLowerCase();
-      return id && !["openrouter/free", "hudby-free", "openrouter/auto", "openrouter/auto-code"].includes(id) && !isLatestModelAlias(model) && !unavailableIds2.has(id);
+      return id && !["openrouter/free", "hudby-free", "openrouter/auto", "openrouter/auto-code"].includes(id) && !id.endsWith(":free") && !isLatestModelAlias(model) && !unavailableIds2.has(id);
     });
     return [auto, autoCode, ...rest];
   };

@@ -1699,6 +1699,10 @@ Keep Hudby's product behaviour, helpfulness, tool-use rules, and safety requirem
 var HUDBY_IDENTITY = hudbyIdentityForModel();
 
 // base44/shared/apiChatHandler.ts
+function isCappedFreeOpenRouterModel(value) {
+  const id = String(value || "").toLowerCase();
+  return id === "openrouter/free" || id === "hudby-free" || id.endsWith(":free");
+}
 async function sha256Hash(key) {
   const data = new TextEncoder().encode(key);
   const hashBuf = await crypto.subtle.digest("SHA-256", data);
@@ -1844,6 +1848,9 @@ async function handleChatCompletion(req) {
     }
     const aiSettings = await getAIProviderSettings(base44);
     const isOpenRouter = aiSettings.provider === "openrouter";
+    if (isOpenRouter && (isCappedFreeOpenRouterModel(modelKey) || isCappedFreeOpenRouterModel(apiModel))) {
+      return Response.json({ error: { type: "invalid_request_error", message: "Free OpenRouter model variants are not available in HUDBY." } }, { status: 400 });
+    }
     const wallet = await getWallet(base44, userId);
     if (!wallet || Number(wallet.balance || 0) <= 0) {
       return Response.json({ error: "insufficient_credits", message: "This API key has no credits remaining." }, { status: 402 });

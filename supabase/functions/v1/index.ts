@@ -1703,6 +1703,10 @@ Keep Hudby's product behaviour, helpfulness, tool-use rules, and safety requirem
 var HUDBY_IDENTITY = hudbyIdentityForModel();
 
 // base44/shared/apiChatHandler.ts
+function isCappedFreeOpenRouterModel(value) {
+  const id = String(value || "").toLowerCase();
+  return id === "openrouter/free" || id === "hudby-free" || id.endsWith(":free");
+}
 async function sha256Hash(key) {
   const data = new TextEncoder().encode(key);
   const hashBuf = await crypto.subtle.digest("SHA-256", data);
@@ -1825,7 +1829,7 @@ async function getOpenRouterApiModels() {
   const models = Array.isArray(payload?.data) ? payload.data.filter((model) => {
     const outputs = model?.architecture?.output_modalities;
     const endpoints = model?.endpoints;
-    return (!Array.isArray(outputs) || outputs.includes("text")) && Array.isArray(endpoints) && endpoints.includes("/api/v1/chat/completions");
+    return !String(model?.id || "").toLowerCase().endsWith(":free") && (!Array.isArray(outputs) || outputs.includes("text")) && Array.isArray(endpoints) && endpoints.includes("/api/v1/chat/completions");
   }).map((model) => ({
     id: String(model.id || ""),
     object: "model",
@@ -1853,7 +1857,7 @@ async function getOpenRouterApiModels() {
     const prompt = Number(model.pricing?.prompt);
     const completion = Number(model.pricing?.completion);
     const request = Number(model.pricing?.request ?? 0);
-    return model.id && Number.isFinite(prompt) && prompt >= 0 && Number.isFinite(completion) && completion >= 0 && Number.isFinite(request) && request >= 0 && (prompt > 0 || completion > 0 || request > 0);
+    return model.id && !isCappedFreeOpenRouterModel(model.id) && Number.isFinite(prompt) && prompt >= 0 && Number.isFinite(completion) && completion >= 0 && Number.isFinite(request) && request >= 0;
   }) : [];
   const routerModels = [
     { id: "openrouter/auto", object: "model", created: 0, owned_by: "hudby", name: "Hudby Auto", description: "OpenRouter Auto Router.", context_length: 0, pricing: {}, supported_parameters: ["tools", "response_format"], architecture: { input_modalities: ["text", "image"], output_modalities: ["text"] } },
@@ -1934,6 +1938,9 @@ async function handleMessages(req) {
     }
     const aiSettings = await getAIProviderSettings(base44);
     const isOpenRouter = aiSettings.provider === "openrouter";
+    if (isOpenRouter && (isCappedFreeOpenRouterModel(modelKey) || isCappedFreeOpenRouterModel(apiModel))) {
+      return Response.json({ type: "error", error: { type: "invalid_request_error", message: "Free OpenRouter model variants are not available in HUDBY." } }, { status: 400 });
+    }
     const wallet = await getWallet(base44, userId);
     if (!wallet || Number(wallet.balance || 0) <= 0) {
       return Response.json({ type: "error", error: { type: "invalid_request_error", message: "This API key has no credits remaining." } }, { status: 402 });
@@ -2060,6 +2067,9 @@ async function handleChatCompletion(req) {
     }
     const aiSettings = await getAIProviderSettings(base44);
     const isOpenRouter = aiSettings.provider === "openrouter";
+    if (isOpenRouter && (isCappedFreeOpenRouterModel(modelKey) || isCappedFreeOpenRouterModel(apiModel))) {
+      return Response.json({ error: { type: "invalid_request_error", message: "Free OpenRouter model variants are not available in HUDBY." } }, { status: 400 });
+    }
     const wallet = await getWallet(base44, userId);
     if (!wallet || Number(wallet.balance || 0) <= 0) {
       return Response.json({ error: "insufficient_credits", message: "This API key has no credits remaining." }, { status: 402 });
