@@ -75,7 +75,7 @@ export default function AdminSettings() {
     try {
       const response = await base44.functions.invoke("adminAction", {
         action: "run_openrouter_model_health_checks",
-        limit: 10,
+        limit: 5,
       });
       setModelTestReport(response.data || null);
     } catch (e) {
@@ -118,7 +118,7 @@ export default function AdminSettings() {
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <button type="button" onClick={runModelTests} disabled={testingModels} className="hudby-glass-btn flex items-center gap-2 px-4 py-2 text-[12.5px] disabled:opacity-50">
                 {testingModels ? <Loader2 size={14} className="animate-spin" /> : <Brain size={14} />}
-                {testingModels ? "Testing models…" : "Test next 10 models"}
+                {testingModels ? "Testing models…" : "Test next 5 models"}
               </button>
               <span className="hudby-muted text-[11px]">Maximum platform test budget: $0.25 USD</span>
             </div>
