@@ -825,7 +825,7 @@ async function discoverMultiSpeakerModels(catalog: Awaited<ReturnType<typeof fet
   const candidates = catalog.speech.filter((model: ModelRecord) => {
     const id = String(model.id || "").toLowerCase();
     const label = id + " " + String(model.name || "").toLowerCase();
-    return (/^google\\//.test(id) && /tts/.test(label)) ||
+    return (/^google\//.test(id) && /tts/.test(label)) ||
       (/^fish-audio\\//.test(id) && !/(?:^|[\\\\/_-])s1(?:$|[\\\\/_-])/.test(id)) ||
       // Speechify publishes dialogue-capable TTS under the Simba family too;
       // its model name/description does not always contain the word "dialogue".
