@@ -646,7 +646,7 @@ async function runOpenRouterModelHealthChecks(body: any, adminUser: any) {
   const apiKey = secrets.get('OPENROUTER_API_KEY');
   if (!apiKey) return Response.json({ error: 'OpenRouter API key is not configured.' }, { status: 503 });
   const client = createAdminSupabaseClient();
-  const batchSize = Math.max(1, Math.min(10, Number.parseInt(body?.limit, 10) || 10));
+  const batchSize = Math.max(1, Math.min(5, Number.parseInt(body?.limit, 10) || 5));
   const { data: recentChecks, error: checksError } = await client
     .from('openrouter_model_health_checks')
     .select('model_id,status,tested_at')
@@ -711,7 +711,7 @@ async function runOpenRouterModelHealthChecks(body: any, adminUser: any) {
           usage: { include: true },
           provider: { max_price: getOpenRouterModelTestMaxPrice(model) },
         }),
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(15000),
       });
       const payload = await testResponse.json().catch(() => ({}));
       const usage = payload?.usage || {};
