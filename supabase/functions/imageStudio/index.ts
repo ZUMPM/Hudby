@@ -42,6 +42,12 @@ const IMAGE_WORKFLOW_CAPABILITIES: Record<string, { workspace: string; requiresR
   "style-transfer": { workspace: "edit", requiresReference: true },
 };
 
+function isExcludedImageModelVariant(model: any) {
+  const id = String(model?.id || "").trim().toLowerCase();
+  const name = String(model?.name || "").trim().toLowerCase();
+  return /\(tee\)\s*$/i.test(id) || /\(tee\)\s*$/i.test(name) || /preview/i.test(id + " " + name);
+}
+
 function getVerifiedImageCapabilities(model: any, endpoint: any = null) {
   const parameters = endpoint?.supported_parameters || model?.supported_parameters || {};
   const reference = parameters.input_references?.type === "range" ? parameters.input_references : null;
@@ -159,7 +165,7 @@ async function getMultiplier(db: ReturnType<typeof getServiceClient>) {
 }
 
 async function getModel(modelId: string) {
-  if (!/^[a-z0-9._-]+\/[a-z0-9._:/-]+$/i.test(modelId)) throw new Error("Choose a valid image model.");
+  if (!/^[a-z0-9._-]+\/[a-z0-9._:/-]+$/i.test(modelId) || modelId.toLowerCase().endsWith(":free")) throw new Error("Choose a valid paid image model.");
   const [response, pricingResponse] = await Promise.all([
     openRouter("/images/models", { method: "GET" }),
     openRouter("/models?output_modalities=image", { method: "GET" }),
@@ -538,7 +544,7 @@ async function readRequestBody(req: Request) {
 }
 
 async function getVisionModel(modelId: string) {
-  if (!/^[a-z0-9._-]+\/[a-z0-9._:/-]+$/i.test(modelId)) {
+  if (!/^[a-z0-9._-]+\/[a-z0-9._:/-]+$/i.test(modelId) || modelId.toLowerCase().endsWith(":free")) {
     throw Object.assign(new Error("Choose a valid image-analysis model."), { status: 400, definitive: true });
   }
   const response = await openRouter("/models?input_modalities=image&output_modalities=text", { method: "GET" });
@@ -655,9 +661,12 @@ Deno.serve(async (req: Request) => {
       const payload = await response.json();
       const pricingResponse = await openRouter("/models?output_modalities=image", { method: "GET" });
       const pricingPayload = await pricingResponse.json();
+      const pricingModelsById = new Map((Array.isArray(pricingPayload?.data) ? pricingPayload.data : []).map((model: any) => [model.id, model]));
       const pricingById = new Map((Array.isArray(pricingPayload?.data) ? pricingPayload.data : []).map((model: any) => [model.id, model.pricing || {}]));
       const models = (Array.isArray(payload?.data) ? payload.data : [])
         .filter((model: any) => {
+          const pricingModel = pricingModelsById.get(model?.id);
+          if (String(model?.id || "").toLowerCase().endsWith(":free") || isExcludedImageModelVariant(model) || isExcludedImageModelVariant(pricingModel)) return false;
           const pricing: any = pricingById.get(model?.id) || {};
           const prompt = Number(pricing.prompt), completion = Number(pricing.completion);
           const image = Number(pricing.image ?? 0), request = Number(pricing.request ?? 0);
@@ -672,6 +681,7 @@ Deno.serve(async (req: Request) => {
           description: model.description || "",
           architecture: model.architecture || {},
           supported_parameters: model.supported_parameters || {},
+          pricing: pricingById.get(model.id) || {},
           supports_streaming: model.supports_streaming === true,
           endpoints: model.endpoints || "",
         }));
@@ -683,6 +693,7 @@ Deno.serve(async (req: Request) => {
       const payload = await response.json();
       const models = (Array.isArray(payload?.data) ? payload.data : [])
         .filter((model: any) => {
+          if (String(model?.id || "").toLowerCase().endsWith(":free") || isExcludedImageModelVariant(model)) return false;
           const input = model?.architecture?.input_modalities || [];
           const output = model?.architecture?.output_modalities || [];
           const promptPrice = Number(model?.pricing?.prompt);

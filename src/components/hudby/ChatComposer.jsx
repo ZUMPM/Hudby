@@ -26,7 +26,7 @@ const PROVIDER_BRANDS = {
   "meta-llama": { name: "Meta", logo: "meta", aliases: ["meta", "meta-llama"] },
   deepseek: { name: "DeepSeek", logo: "deepseek", aliases: ["deepseek", "deepseek-ai"] },
   mistral: { name: "Mistral", logo: "mistral", aliases: ["mistral", "mistralai"] },
-  xai: { name: "xAI", logo: "xai", aliases: ["xai", "x-ai"] },
+  xai: { name: "xAI", logo: "xai", aliases: ["xai", "x-ai", "spacexai", "space-x-ai"] },
   cohere: { name: "Cohere", logo: "cohere", aliases: ["cohere"] },
   qwen: { name: "Qwen", logo: "qwen", aliases: ["qwen", "alibaba"] },
   microsoft: { name: "Microsoft", logo: "azure", aliases: ["microsoft"] },
@@ -117,13 +117,17 @@ function getProviderInfo(providerKey) {
 }
 function getDisplayModelName(model) {
   let name = String(model?.name || model?.label || model?.id || "");
-  const provider = normalizeProvider(model?.provider || "");
+  const id = String(model?.id || "").toLowerCase();
+  const provider = normalizeProvider(model?.provider || String(model?.id || "").split("/")[0] || "");
   const prefix = name.match(/^([^:]{2,40}):\s*/);
   if (prefix) {
     const prefixKey = normalizeProvider(prefix[1]);
     const matchesProvider = prefixKey === provider ||
       Object.values(PROVIDER_BRANDS).some((brand) => brand.aliases.includes(prefixKey) && brand.aliases.includes(provider));
     if (matchesProvider) name = name.slice(prefix[0].length);
+  }
+  if (["google/lyria-3-pro-preview", "google/lyria-3-clip-preview"].includes(id)) {
+    name = name.replace(/\s*(?:\(\s*preview\s*\)|preview)\s*$/i, "").trim();
   }
   if (getProviderKey(model) === "hudby") {
     const normalizedName = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -325,10 +329,13 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
  const {theme}=useTheme(),C=theme==="light"?C_LIGHT:C_DARK;
  const availableModels=(Array.isArray(options)?options:[]).filter(item=>{
   const id=String(item?.id||"").toLowerCase();
-  const prompt=Number(item?.pricing?.prompt),completion=Number(item?.pricing?.completion),request=Number(item?.pricing?.request??0);
-  const freeModel=id==="openrouter/free"||id==="hudby-free"||
-   (Number.isFinite(prompt)&&prompt===0&&Number.isFinite(completion)&&completion===0&&Number.isFinite(request)&&request===0);
-  if(freeModel)return false;
+  const name=String(item?.name||item?.label||"").toLowerCase();
+  const freeModel=id==="openrouter/free"||id==="hudby-free"||id.endsWith(":free");
+  const isLyriaPreview=showAllModels&&["google/lyria-3-pro-preview","google/lyria-3-clip-preview"].includes(id);
+  const hiddenVariant=/\(tee\)\s*$/i.test(id)||/\(tee\)\s*$/i.test(name)
+   || /:latest$/i.test(id)||/(?:\s*\(latest\)|\s+latest)$/i.test(name)
+   || (!isLyriaPreview&&/preview/i.test(id+" "+name));
+  if(freeModel||hiddenVariant)return false;
   if(showAllModels||getProviderKey(item)!=="hudby")return true;
   const hidden=new Set(["auto router beta","body builder beta"]);
   return ![item?.name,item?.label,getDisplayModelName(item)].some(v=>hidden.has(String(v||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()));

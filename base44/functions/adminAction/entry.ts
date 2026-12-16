@@ -796,16 +796,19 @@ async function getAIProviderConfig(base44: any) {
   // The OpenRouter Chat Completions catalogue is the source of truth for
   // model eligibility. A missing optional health-check record must never hide
   // a model; only recent, corroborated provider-unavailable signals can do so.
-  const isLatestModelAlias = (model: any) => {
-    const id = String(model?.id || '').trim();
-    const name = String(model?.name || '').trim();
-    return name.toLowerCase() === 'deepseek flash latest (tee)' || /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name);
+  const isHiddenModelVariant = (model: any) => {
+    const id = String(model?.id || '').trim().toLowerCase();
+    const name = String(model?.name || '').trim().toLowerCase();
+    return /\(tee\)\s*$/i.test(id) || /\(tee\)\s*$/i.test(name)
+      || /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name)
+      || /preview/i.test(id + ' ' + name);
   };
   const orderedModels = (catalog: any[], unavailableIds = new Set<string>()) => {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || '').toLowerCase();
       return id && !['openrouter/free', 'hudby-free', 'openrouter/auto', 'openrouter/auto-code'].includes(id)
-        && !isLatestModelAlias(model)
+        && !id.endsWith(':free')
+        && !isHiddenModelVariant(model)
         && !unavailableIds.has(id);
     });
     return [auto, autoCode, ...rest];
