@@ -252,7 +252,6 @@ export default function Chat() {
         );
       })
       .catch(() => {});
-    };
     loadProviderConfig();
     const refreshId = window.setInterval(loadProviderConfig, 60_000);
     return () => { active = false; window.clearInterval(refreshId); };
