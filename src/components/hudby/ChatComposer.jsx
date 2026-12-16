@@ -26,7 +26,7 @@ const PROVIDER_BRANDS = {
   "meta-llama": { name: "Meta", logo: "meta", aliases: ["meta", "meta-llama"] },
   deepseek: { name: "DeepSeek", logo: "deepseek", aliases: ["deepseek", "deepseek-ai"] },
   mistral: { name: "Mistral", logo: "mistral", aliases: ["mistral", "mistralai"] },
-  xai: { name: "xAI", logo: "xai", aliases: ["xai", "x-ai"] },
+  xai: { name: "xAI", logo: "xai", aliases: ["xai", "x-ai", "spacexai", "space-x-ai"] },
   cohere: { name: "Cohere", logo: "cohere", aliases: ["cohere"] },
   qwen: { name: "Qwen", logo: "qwen", aliases: ["qwen", "alibaba"] },
   microsoft: { name: "Microsoft", logo: "azure", aliases: ["microsoft"] },
