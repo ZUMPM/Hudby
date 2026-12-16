@@ -1,5 +1,5 @@
 export const OPENROUTER_MODEL_TEST_BUDGET_USD = 0.25;
-export const OPENROUTER_MODEL_TEST_MAX_OUTPUT_TOKENS = 1;
+export const OPENROUTER_MODEL_TEST_MAX_OUTPUT_TOKENS = 16;
 export const OPENROUTER_MODEL_TEST_INPUT_TOKEN_CEILING = 64;
 export const OPENROUTER_MODEL_TEST_MAX_RESERVATION_USD = 0.01;
 
@@ -16,6 +16,20 @@ export function estimateOpenRouterModelTestReservation(model) {
   const reservation = Math.max(0.000001, estimated * 2);
   if (!Number.isFinite(reservation) || reservation > OPENROUTER_MODEL_TEST_MAX_RESERVATION_USD) return null;
   return Number(reservation.toFixed(8));
+}
+
+export function getOpenRouterModelTestMaxPrice(model) {
+  const prompt = Number(model?.pricing?.prompt);
+  const completion = Number(model?.pricing?.completion);
+  const request = Number(model?.pricing?.request ?? 0);
+  if (![prompt, completion, request].every((value) => Number.isFinite(value) && value >= 0)) return null;
+  // OpenRouter max_price prompt/completion values are USD per million tokens.
+  // The 2x ceiling exactly matches the conservative database reservation.
+  return {
+    prompt: prompt * 2 * 1_000_000,
+    completion: completion * 2 * 1_000_000,
+    request: request * 2,
+  };
 }
 
 export function validateOpenRouterModelTestResponse(selectedModel, payload) {
