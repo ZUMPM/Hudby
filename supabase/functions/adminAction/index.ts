@@ -1041,15 +1041,15 @@ async function getAIProviderConfig(base44) {
   };
   const key = secrets.get("OPENROUTER_API_KEY");
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: "OpenRouter API key is not configured." }, { status: 503 });
-  const isLatestModelAlias = (model) => {
-    const id = String(model?.id || "").trim();
-    const name = String(model?.name || "").trim();
-    return name.toLowerCase() === "deepseek flash latest (tee)" || /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name);
+  const isHiddenModelVariant = (model) => {
+    const id = String(model?.id || "").trim().toLowerCase();
+    const name = String(model?.name || "").trim().toLowerCase();
+    return /\(tee\)\s*$/i.test(id) || /\(tee\)\s*$/i.test(name) || /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name) || /preview/i.test(id + " " + name);
   };
   const orderedModels = (catalog, unavailableIds2 = /* @__PURE__ */ new Set()) => {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || "").toLowerCase();
-      return id && !["openrouter/free", "hudby-free", "openrouter/auto", "openrouter/auto-code"].includes(id) && !id.endsWith(":free") && !isLatestModelAlias(model) && !unavailableIds2.has(id);
+      return id && !["openrouter/free", "hudby-free", "openrouter/auto", "openrouter/auto-code"].includes(id) && !id.endsWith(":free") && !isHiddenModelVariant(model) && !unavailableIds2.has(id);
     });
     return [auto, autoCode, ...rest];
   };
