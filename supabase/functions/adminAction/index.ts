@@ -906,7 +906,7 @@ async function runOpenRouterModelHealthChecks(body, adminUser) {
   const apiKey = secrets.get("OPENROUTER_API_KEY");
   if (!apiKey) return Response.json({ error: "OpenRouter API key is not configured." }, { status: 503 });
   const client = createAdminSupabaseClient();
-  const batchSize = Math.max(1, Math.min(10, Number.parseInt(body?.limit, 10) || 10));
+  const batchSize = Math.max(1, Math.min(5, Number.parseInt(body?.limit, 10) || 5));
   const { data: recentChecks, error: checksError } = await client.from("openrouter_model_health_checks").select("model_id,status,tested_at").gte("tested_at", new Date(Date.now() - 6 * 60 * 60 * 1e3).toISOString());
   if (checksError) throw checksError;
   const recentlyTested = new Set((recentChecks || []).map((row) => String(row.model_id).toLowerCase()));
@@ -962,7 +962,7 @@ async function runOpenRouterModelHealthChecks(body, adminUser) {
           usage: { include: true },
           provider: { max_price: getOpenRouterModelTestMaxPrice(model) }
         }),
-        signal: AbortSignal.timeout(25e3)
+        signal: AbortSignal.timeout(15e3)
       });
       const payload = await testResponse.json().catch(() => ({}));
       const usage = payload?.usage || {};
@@ -975,8 +975,8 @@ async function runOpenRouterModelHealthChecks(body, adminUser) {
         errorCode = validation.error_code || null;
         errorMessage = validation.error || null;
       } else {
-        status = "failed";
         errorCode = classifyOpenRouterModelTestFailure(testResponse.status, payload?.error?.message || payload?.message || "");
+        status = ["rate_limited", "account_billing", "provider_error", "timeout"].includes(errorCode) ? "indeterminate" : "failed";
         errorMessage = String(payload?.error?.message || payload?.message || `OpenRouter returned HTTP ${testResponse.status}.`).slice(0, 500);
       }
     } catch (error) {
