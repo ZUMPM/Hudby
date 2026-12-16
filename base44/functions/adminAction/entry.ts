@@ -796,10 +796,16 @@ async function getAIProviderConfig(base44: any) {
   // The OpenRouter Chat Completions catalogue is the source of truth for
   // model eligibility. A missing optional health-check record must never hide
   // a model; only recent, corroborated provider-unavailable signals can do so.
+  const isLatestModelAlias = (model: any) => {
+    const id = String(model?.id || '').trim();
+    const name = String(model?.name || '').trim();
+    return /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name);
+  };
   const orderedModels = (catalog: any[], unavailableIds = new Set<string>()) => {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || '').toLowerCase();
       return id && !['openrouter/free', 'hudby-free', 'openrouter/auto', 'openrouter/auto-code'].includes(id)
+        && !isLatestModelAlias(model)
         && !unavailableIds.has(id);
     });
     return [auto, autoCode, ...rest];
@@ -880,6 +886,10 @@ async function getAIProviderConfig(base44: any) {
     }).filter((model: any) => model.id) : [];
     openRouterCatalogCache = { models, at: Date.now() };
   }
-  const [unavailableIds, verifiedIds] = await Promise.all([getTemporarilyUnavailableChatModelIds(), getVerifiedOpenRouterModelIds()]);
-  return Response.json({ provider, default_model: defaultModel, models: orderedModels(openRouterCatalogCache.models, unavailableIds, verifiedIds), temporarily_unavailable_count: unavailableIds.size, verified_model_count: verifiedIds.size });
+  const unavailableIds = await getTemporarilyUnavailableChatModelIds();
+  return Response.json({
+    provider, default_model: defaultModel,
+    models: orderedModels(openRouterCatalogCache.models, unavailableIds),
+    temporarily_unavailable_count: unavailableIds.size,
+  });
 }
