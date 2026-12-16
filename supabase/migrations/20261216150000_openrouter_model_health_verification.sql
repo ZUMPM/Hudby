@@ -57,6 +57,7 @@ as $$
 declare
   v_budget public.openrouter_model_health_budget%rowtype;
   v_run_id uuid;
+  v_expired_reserved numeric(12, 8) := 0;
 begin
   if p_model_id is null or length(btrim(p_model_id)) = 0
      or p_reserved_usd is null or p_reserved_usd <= 0 or p_reserved_usd > 0.25 then
@@ -75,6 +76,33 @@ begin
 
   if not found then
     raise exception 'Model health test budget is not configured';
+  end if;
+
+  -- A crashed Edge Function must not leave budget permanently reserved.
+  -- Expire abandoned probes after two minutes and conservatively account
+  -- their full reservation before allowing another test.
+  with expired_runs as (
+    update public.openrouter_model_health_test_runs
+    set status = 'indeterminate',
+        actual_cost_usd = reserved_usd,
+        error_code = 'reservation_expired',
+        completed_at = now()
+    where status = 'reserved'
+      and created_at < now() - interval '2 minutes'
+    returning reserved_usd
+  )
+  select coalesce(sum(reserved_usd), 0)
+  into v_expired_reserved
+  from expired_runs;
+
+  if v_expired_reserved > 0 then
+    update public.openrouter_model_health_budget
+    set reserved_usd = greatest(0, reserved_usd - v_expired_reserved),
+        actual_cost_usd = actual_cost_usd + v_expired_reserved,
+        updated_at = now()
+    where id = 1;
+    v_budget.reserved_usd := greatest(0, v_budget.reserved_usd - v_expired_reserved);
+    v_budget.actual_cost_usd := v_budget.actual_cost_usd + v_expired_reserved;
   end if;
 
   if v_budget.actual_cost_usd + v_budget.reserved_usd + p_reserved_usd > v_budget.hard_limit_usd then
