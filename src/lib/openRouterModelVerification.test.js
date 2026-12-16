@@ -4,13 +4,17 @@ import {
   estimateOpenRouterModelTestReservation,
   validateOpenRouterModelTestResponse,
   classifyOpenRouterModelTestFailure,
+  getOpenRouterModelTestMaxPrice,
 } from "./openRouterModelVerification.js";
 
 test("reserves a conservative bounded amount from model token pricing", () => {
   const reservation = estimateOpenRouterModelTestReservation({
     pricing: { prompt: "0.000001", completion: "0.000002", request: "0" },
   });
-  assert.equal(reservation, 0.000132);
+  assert.equal(reservation, 0.000192);
+  assert.deepEqual(getOpenRouterModelTestMaxPrice({ pricing: { prompt: "0.000001", completion: "0.000002", request: "0" } }), {
+    prompt: 2, completion: 4, request: 0,
+  });
   assert.equal(estimateOpenRouterModelTestReservation({ pricing: {} }), null);
   assert.equal(estimateOpenRouterModelTestReservation({
     pricing: { prompt: "1", completion: "1", request: "0" },
