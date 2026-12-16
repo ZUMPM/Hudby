@@ -1,4 +1,6 @@
+import concurrent.futures
 import os
+import threading
 from pathlib import Path
 
 import psycopg2
@@ -345,7 +347,7 @@ with psycopg2.connect(dbname="hudby_model_health_test", **base) as conn:
             "SELECT hard_limit_usd,reserved_usd,actual_cost_usd FROM public.openrouter_model_health_budget WHERE id=1"
         )
         budget = cur.fetchone()
-        assert budget == (0.25, 0, 0.0001), budget
+        assert tuple(float(value) for value in budget) == (0.25, 0, 0.0001), budget
         cur.execute("SELECT status FROM public.openrouter_model_health_checks WHERE model_id='vendor/model-a'")
         assert cur.fetchone() == ("passed",), "Successful model verification was not persisted"
 
