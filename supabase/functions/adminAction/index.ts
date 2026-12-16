@@ -184,6 +184,32 @@ async function requireMfaIfEnrolled(userId, accessToken) {
   }
 }
 
+// src/lib/openRouterModelHealth.js
+function getUnavailableOpenRouterModelIds(events, now = Date.now(), windowMs = 15 * 60 * 1e3) {
+  const grouped = /* @__PURE__ */ new Map();
+  for (const event of Array.isArray(events) ? events : []) {
+    const model = String(event?.model || "").toLowerCase();
+    if (!model || String(event?.provider || "openrouter") !== "openrouter" || String(event?.source || "chat") !== "chat") continue;
+    const timestamp = Date.parse(event?.created_date || "");
+    if (!Number.isFinite(timestamp) || now - timestamp < 0 || now - timestamp > windowMs) continue;
+    if (!grouped.has(model)) grouped.set(model, []);
+    grouped.get(model).push({ ...event, timestamp });
+  }
+  const unavailable = /* @__PURE__ */ new Set();
+  for (const [model, rows] of grouped) {
+    const failures = rows.filter((row) => row.status === "failed" && row.error_type === "provider_unavailable");
+    if (!failures.length) continue;
+    const latestFailureAt = Math.max(...failures.map((row) => row.timestamp));
+    const latestSuccessAt = Math.max(-Infinity, ...rows.filter((row) => row.status === "success").map((row) => row.timestamp));
+    if (latestSuccessAt >= latestFailureAt) continue;
+    const recentFailures = failures.filter((row) => row.timestamp > latestSuccessAt);
+    const requestIds = new Set(recentFailures.map((row) => String(row.request_id || "")).filter(Boolean));
+    const userIds = new Set(recentFailures.map((row) => String(row.user_id || "")).filter(Boolean));
+    if (requestIds.size >= 3 && userIds.size >= 2) unavailable.add(model);
+  }
+  return unavailable;
+}
+
 // base44/shared/accountDeletion.ts
 async function runDeletionOperations(operations) {
   const results = await Promise.allSettled(
@@ -814,54 +840,21 @@ async function updateSettings(base44, body) {
   return Response.json({ success: true, ...updates });
 }
 var openRouterCatalogCache = null;
-
 var openRouterModelHealthCache = null;
-function getUnavailableOpenRouterModelIds(events, now = Date.now(), windowMs = 15 * 60 * 1e3) {
-  const grouped = new Map();
-  for (const event of Array.isArray(events) ? events : []) {
-    const model = String(event?.model || "").toLowerCase();
-    if (!model || String(event?.provider || "openrouter") !== "openrouter" || String(event?.source || "chat") !== "chat") continue;
-    const timestamp = Date.parse(event?.created_date || "");
-    if (!Number.isFinite(timestamp) || now - timestamp < 0 || now - timestamp > windowMs) continue;
-    if (!grouped.has(model)) grouped.set(model, []);
-    grouped.get(model).push({ ...event, timestamp });
-  }
-  const unavailable = new Set();
-  for (const [model, rows] of grouped) {
-    const failures = rows.filter((row) => row.status === "failed" && row.error_type === "provider_unavailable");
-    if (!failures.length) continue;
-    const latestFailureAt = Math.max(...failures.map((row) => row.timestamp));
-    const latestSuccessAt = Math.max(-Infinity, ...rows.filter((row) => row.status === "success").map((row) => row.timestamp));
-    if (latestSuccessAt >= latestFailureAt) continue;
-    const recentFailures = failures.filter((row) => row.timestamp > latestSuccessAt);
-    const requestIds = new Set(recentFailures.map((row) => String(row.request_id || "")).filter(Boolean));
-    const userIds = new Set(recentFailures.map((row) => String(row.user_id || "")).filter(Boolean));
-    if (requestIds.size >= 3 && userIds.size >= 2) unavailable.add(model);
-  }
-  return unavailable;
-}
 async function getTemporarilyUnavailableChatModelIds() {
-  if (openRouterModelHealthCache && Date.now() - openRouterModelHealthCache.at < 30000) return openRouterModelHealthCache.unavailableIds;
+  if (openRouterModelHealthCache && Date.now() - openRouterModelHealthCache.at < 3e4) return openRouterModelHealthCache.unavailableIds;
   try {
     const since = new Date(Date.now() - 15 * 60 * 1e3).toISOString();
-    const { data, error } = await createAdminSupabaseClient()
-      .from("usage_records")
-      .select("model,provider,source,user_id,request_id,status,error_type,created_date")
-      .eq("provider", "openrouter")
-      .eq("source", "chat")
-      .gte("created_date", since)
-      .order("created_date", { ascending: false })
-      .limit(2000);
+    const { data, error } = await createAdminSupabaseClient().from("usage_records").select("model,provider,source,user_id,request_id,status,error_type,created_date").eq("provider", "openrouter").eq("source", "chat").gte("created_date", since).order("created_date", { ascending: false }).limit(2e3);
     if (error) throw error;
     const unavailableIds = getUnavailableOpenRouterModelIds(data || []);
     openRouterModelHealthCache = { unavailableIds, at: Date.now() };
     return unavailableIds;
   } catch (error) {
     console.warn("[aiProvider] model health lookup failed; leaving catalogue unchanged:", error?.message || error);
-    return new Set();
+    return /* @__PURE__ */ new Set();
   }
 }
-
 async function getAIProviderConfig(base44) {
   const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
   const settings = page.items?.[0] || {};
@@ -892,14 +885,14 @@ async function getAIProviderConfig(base44) {
   };
   const key = secrets.get("OPENROUTER_API_KEY");
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: "OpenRouter API key is not configured." }, { status: 503 });
-  const orderedModels = (catalog, unavailableIds = new Set()) => {
+  const orderedModels = (catalog, unavailableIds2 = /* @__PURE__ */ new Set()) => {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || "").toLowerCase();
       const prompt = Number(model?.pricing?.prompt);
       const completion = Number(model?.pricing?.completion);
       const request = Number(model?.pricing?.request ?? 0);
       const freeModel = ["openrouter/free", "hudby-free"].includes(id) || Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0 && Number.isFinite(request) && request === 0;
-      return !freeModel && !unavailableIds.has(id) && !["openrouter/auto", "openrouter/auto-code"].includes(id);
+      return !freeModel && !unavailableIds2.has(id) && !["openrouter/auto", "openrouter/auto-code"].includes(id);
     });
     return [auto, autoCode, ...rest];
   };
@@ -911,11 +904,11 @@ async function getAIProviderConfig(base44) {
     if (!response.ok) {
       const detail = (await response.text().catch(() => "")).slice(0, 300);
       const cached = openRouterCatalogCache?.models || [];
-      const unavailableIds = await getTemporarilyUnavailableChatModelIds();
+      const unavailableIds2 = await getTemporarilyUnavailableChatModelIds();
       return Response.json({
         provider,
         default_model: defaultModel,
-        models: orderedModels(cached, unavailableIds),
+        models: orderedModels(cached, unavailableIds2),
         error: `OpenRouter catalogue refresh failed (${response.status}); using the last available list.`,
         detail
       });

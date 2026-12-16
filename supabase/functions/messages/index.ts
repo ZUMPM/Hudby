@@ -951,21 +951,23 @@ function selectedModelMatchesResponse(selectedModel, actualModel) {
   return normalize(selectedModel) === normalize(actualModel);
 }
 
-// base44/shared/deepseekRequest.ts
-var safeUserId = (u) => String(u || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "u";
-var safeAvailableBalanceCents = (value) => Math.floor(Math.max(0, Number(value) || 0) * 1e6) / 1e6;
-var safeProviderError = (value) => String(value || "").replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, "Bearer [REDACTED]").replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s"',;]+/gi, "$1[REDACTED]").replace(/\s+/g, " ").slice(0, 300);
-
+// src/lib/openRouterModelHealth.js
 function isConfirmedOpenRouterModelAvailabilityFailure(status, detail) {
   const message = String(detail || "").toLowerCase();
   if (Number(status) === 404) return /no endpoints? (?:were )?(?:found|available)|no provider endpoints|model (?:was )?not found|model does not exist/.test(message);
   if (Number(status) === 503) return /no (?:eligible )?(?:providers?|endpoints?) (?:are )?(?:available|found)|no available providers|all providers? (?:are )?(?:unavailable|down)/.test(message);
   return false;
 }
+
+// base44/shared/deepseekRequest.ts
+var safeUserId = (u) => String(u || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "u";
+var safeAvailableBalanceCents = (value) => Math.floor(Math.max(0, Number(value) || 0) * 1e6) / 1e6;
+var safeProviderError = (value) => String(value || "").replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, "Bearer [REDACTED]").replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s"',;]+/gi, "$1[REDACTED]").replace(/\s+/g, " ").slice(0, 300);
 async function recordOpenRouterModelAvailabilityFailure(base44, userId, source, model, requestId, status, latencyMs) {
   if (!base44 || !userId || !requestId || source !== "chat") return;
-  const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const deno = globalThis.Deno;
+  const supabaseUrl = deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceRoleKey) return;
   try {
     const supabaseRoot = String(supabaseUrl).endsWith("/") ? String(supabaseUrl).slice(0, -1) : String(supabaseUrl);
@@ -973,24 +975,25 @@ async function recordOpenRouterModelAvailabilityFailure(base44, userId, source, 
     const headers = { apikey: serviceRoleKey, Authorization: "Bearer " + serviceRoleKey, "Content-Type": "application/json", Prefer: "return=representation" };
     const query = new URLSearchParams({ provider: "eq.openrouter", request_id: "eq." + requestId });
     const update = await fetch(url + "?" + query.toString(), {
-      method: "PATCH", headers,
+      method: "PATCH",
+      headers,
       body: JSON.stringify({ status: "failed", error_type: "provider_unavailable", latency_ms: Math.max(0, latencyMs) }),
-      signal: AbortSignal.timeout(4000)
+      signal: AbortSignal.timeout(4e3)
     });
     if (!update.ok) throw new Error("Health event update failed (HTTP " + update.status + ").");
     const updatedRows = await update.json().catch(() => []);
     if (Array.isArray(updatedRows) && updatedRows.length) return;
     const insert = await fetch(url, {
-      method: "POST", headers: { ...headers, Prefer: "return=minimal" },
+      method: "POST",
+      headers: { ...headers, Prefer: "return=minimal" },
       body: JSON.stringify({ user_id: String(userId), source, provider: "openrouter", model, status: "failed", error_type: "provider_unavailable", request_id: requestId, latency_ms: Math.max(0, latencyMs), input_tokens: 0, output_tokens: 0, total_tokens: 0, customer_charge_cents: 0, provider_cost_cents: 0 }),
-      signal: AbortSignal.timeout(4000)
+      signal: AbortSignal.timeout(4e3)
     });
     if (!insert.ok) console.warn("[aiProvider] model availability telemetry write failed", { model, httpStatus: insert.status, providerStatus: status });
   } catch (error) {
     console.warn("[aiProvider] model availability telemetry write failed", { model, error: error?.message || error });
   }
 }
-
 function combineAbortSignals(signals) {
   const active = signals.filter((signal) => Boolean(signal));
   if (!active.length) return void 0;
@@ -1487,19 +1490,13 @@ async function deepseekRequest(payload, opts = {}) {
         const unsupportedImageParameter = [400, 422].includes(res.status) && requestHasImageInput && /image|vision|modality|input.*type/i.test(detail);
         const unsupportedToolParameter = [400, 422].includes(res.status) && Array.isArray(payload?.tools) && payload.tools.length > 0 && /tool|function call|function calling/i.test(detail);
         const unsupportedPdfParameter = [400, 422].includes(res.status) && requestHasPdfInput && /pdf|file|document|modality|input.*type/i.test(detail);
-        const canUseRequestForGlobalAvailabilityHealth = source === "chat" &&
-          !requestHasImageInput && !requestHasPdfInput &&
-          !(Array.isArray(payload?.tools) && payload.tools.length > 0) &&
-          !payload?.response_format && !payload?.reasoning && !payload?.provider &&
-          !(Array.isArray(payload?.plugins) && payload.plugins.length > 0) &&
-          !modelInfo?.supported_parameters?.includes("reasoning");
-        const confirmedModelAvailabilityFailure = canUseRequestForGlobalAvailabilityHealth &&
-          isConfirmedOpenRouterModelAvailabilityFailure(res.status, detail);
+        const canUseRequestForGlobalAvailabilityHealth = source === "chat" && !requestHasImageInput && !requestHasPdfInput && !(Array.isArray(payload?.tools) && payload.tools.length > 0) && !payload?.response_format && !payload?.reasoning && !payload?.provider && !(Array.isArray(payload?.plugins) && payload.plugins.length > 0) && !modelInfo?.supported_parameters?.includes("reasoning");
+        const confirmedModelAvailabilityFailure = canUseRequestForGlobalAvailabilityHealth && isConfirmedOpenRouterModelAvailabilityFailure(res.status, detail);
         last = {
           ok: false,
           status: res.status,
           error: friendly,
-          ...(confirmedModelAvailabilityFailure ? { modelAvailabilityFailure: true } : {}),
+          ...confirmedModelAvailabilityFailure ? { modelAvailabilityFailure: true } : {},
           ...unsupportedImageParameter ? { code: "unsupported_image_input" } : unsupportedToolParameter ? { code: "unsupported_tools" } : unsupportedPdfParameter ? { code: "unsupported_pdf_input" } : {},
           retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0
         };
