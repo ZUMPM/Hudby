@@ -172,7 +172,33 @@ async function getOpenRouterApiModels(): Promise<any[]> {
     description: String(model.description || '').slice(0, 300),
     context_length: Number(model.context_length || 0),
     pricing: model.pricing || {},
-    supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : [],
+    supported_parameters: Array.isArray(model.supported_parameters)
+      ? model.supported_parameters.filter((parameter: unknown) => typeof parameter === 'string')
+      : [],
+    // Preserve the capability metadata consumed by the model picker. Omitting
+    // architecture made the client assume every model accepted image input.
+    architecture: model.architecture && typeof model.architecture === 'object'
+      ? {
+          input_modalities: Array.isArray(model.architecture.input_modalities)
+            ? model.architecture.input_modalities.filter((modality: unknown) => typeof modality === 'string')
+            : [],
+          output_modalities: Array.isArray(model.architecture.output_modalities)
+            ? model.architecture.output_modalities.filter((modality: unknown) => typeof modality === 'string')
+            : [],
+          ...(typeof model.architecture.modality === 'string' ? { modality: model.architecture.modality } : {}),
+        }
+      : null,
+    top_provider: model.top_provider && typeof model.top_provider === 'object'
+      ? {
+          ...(Number.isFinite(Number(model.top_provider.max_completion_tokens))
+            ? { max_completion_tokens: Number(model.top_provider.max_completion_tokens) }
+            : {}),
+          ...(Number.isFinite(Number(model.top_provider.context_length))
+            ? { context_length: Number(model.top_provider.context_length) }
+            : {}),
+        }
+      : null,
+    supports_streaming: model.supports_streaming === true,
   })).filter((model: any) => {
     const prompt = Number(model.pricing?.prompt);
     const completion = Number(model.pricing?.completion);
@@ -181,8 +207,8 @@ async function getOpenRouterApiModels(): Promise<any[]> {
       Number.isFinite(request) && request >= 0 && (prompt > 0 || completion > 0 || request > 0);
   }) : [];
   const routerModels = [
-    { id: 'openrouter/auto', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Auto', description: 'OpenRouter Auto Router.', context_length: 0, pricing: {}, supported_parameters: ['tools', 'response_format'] },
-    { id: 'openrouter/auto-code', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Code', description: 'OpenRouter Auto Code router for coding agents and multi-step software development.', context_length: 0, pricing: {}, supported_parameters: ['tools', 'response_format'] },
+    { id: 'openrouter/auto', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Auto', description: 'OpenRouter Auto Router.', context_length: 0, pricing: {}, supported_parameters: ['tools', 'response_format'], architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] } },
+    { id: 'openrouter/auto-code', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Code', description: 'OpenRouter Auto Code router for coding agents and multi-step software development.', context_length: 0, pricing: {}, supported_parameters: ['tools', 'response_format'], architecture: { input_modalities: ['text'], output_modalities: ['text'] } },
   ];
   const routerIds = new Set(routerModels.map((model) => model.id));
   const data = [
