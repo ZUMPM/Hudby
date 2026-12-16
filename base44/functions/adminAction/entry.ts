@@ -773,21 +773,6 @@ async function runOpenRouterModelHealthChecks(body: any, adminUser: any) {
   });
 }
 
-async function getVerifiedOpenRouterModelIds() {
-  try {
-    const { data, error } = await createAdminSupabaseClient()
-      .from('openrouter_model_health_checks')
-      .select('model_id')
-      .eq('status', 'passed')
-      .gte('tested_at', new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString());
-    if (error) throw error;
-    return new Set((data || []).map((row: any) => String(row.model_id).toLowerCase()));
-  } catch (error: any) {
-    console.warn('[aiProvider] verified model lookup failed; hiding unverified models:', error?.message || error);
-    return new Set<string>();
-  }
-}
-
 async function getAIProviderConfig(base44: any) {
   const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
   const settings = page.items?.[0] || {};
@@ -808,16 +793,14 @@ async function getAIProviderConfig(base44: any) {
   };
   const key = secrets.get('OPENROUTER_API_KEY');
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: 'OpenRouter API key is not configured.' }, { status: 503 });
-  const orderedModels = (catalog: any[], unavailableIds = new Set<string>(), verifiedIds = new Set<string>()) => {
+  // The OpenRouter Chat Completions catalogue is the source of truth for
+  // model eligibility. A missing optional health-check record must never hide
+  // a model; only recent, corroborated provider-unavailable signals can do so.
+  const orderedModels = (catalog: any[], unavailableIds = new Set<string>()) => {
     const rest = catalog.filter((model) => {
       const id = String(model?.id || '').toLowerCase();
-      const prompt = Number(model?.pricing?.prompt);
-      const completion = Number(model?.pricing?.completion);
-      const request = Number(model?.pricing?.request ?? 0);
-      const freeModel = ['openrouter/free', 'hudby-free'].includes(id) ||
-        (Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0 &&
-         Number.isFinite(request) && request === 0);
-      return !freeModel && !unavailableIds.has(id) && verifiedIds.has(id) && !['openrouter/auto', 'openrouter/auto-code'].includes(id);
+      return id && !['openrouter/free', 'hudby-free', 'openrouter/auto', 'openrouter/auto-code'].includes(id)
+        && !unavailableIds.has(id);
     });
     return [auto, autoCode, ...rest];
   };
@@ -829,10 +812,10 @@ async function getAIProviderConfig(base44: any) {
     if (!response.ok) {
       const detail = (await response.text().catch(() => '')).slice(0, 300);
       const cached = openRouterCatalogCache?.models || [];
-      const [unavailableIds, verifiedIds] = await Promise.all([getTemporarilyUnavailableChatModelIds(), getVerifiedOpenRouterModelIds()]);
+      const unavailableIds = await getTemporarilyUnavailableChatModelIds();
       return Response.json({
         provider, default_model: defaultModel,
-        models: orderedModels(cached, unavailableIds, verifiedIds),
+        models: orderedModels(cached, unavailableIds),
         error: `OpenRouter catalogue refresh failed (${response.status}); using the last available list.`,
         detail,
       });
@@ -843,7 +826,10 @@ async function getAIProviderConfig(base44: any) {
       if (Array.isArray(outputs) && !outputs.includes('text')) return false;
       const promptRate = Number(model.pricing?.prompt);
       const completionRate = Number(model.pricing?.completion);
-      return Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && (promptRate > 0 || completionRate > 0);
+      const requestRate = Number(model.pricing?.request ?? 0);
+      return Number.isFinite(promptRate) && promptRate >= 0 &&
+        Number.isFinite(completionRate) && completionRate >= 0 &&
+        Number.isFinite(requestRate) && requestRate >= 0;
     }).map((model: any) => {
       const provider = String(model.id || '').split('/')[0] || 'OpenRouter';
       const logoAliases: Record<string, string> = {
