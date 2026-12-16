@@ -724,8 +724,12 @@ async function runOpenRouterModelHealthChecks(body: any, adminUser: any) {
         errorCode = validation.error_code || null;
         errorMessage = validation.error || null;
       } else {
-        status = 'failed';
         errorCode = classifyOpenRouterModelTestFailure(testResponse.status, payload?.error?.message || payload?.message || '');
+        // Temporary provider/account failures are inconclusive, not proof that
+        // the model itself is broken. Only definitive model/request failures hide it.
+        status = ['rate_limited', 'account_billing', 'provider_error', 'timeout'].includes(errorCode)
+          ? 'indeterminate'
+          : 'failed';
         errorMessage = String(payload?.error?.message || payload?.message || `OpenRouter returned HTTP ${testResponse.status}.`).slice(0, 500);
       }
     } catch (error: any) {
