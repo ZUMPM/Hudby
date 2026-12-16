@@ -1,5 +1,8 @@
-export function shouldAllowCrossModelFallback(source, selectedModel) {
-  return source === "code" || String(selectedModel || "") === "openrouter/auto-beta";
+// A selected model is a strict choice. Auto routers may route internally at
+// OpenRouter, but HUDBY must never replace the selected model with another
+// model after a capability or availability failure.
+export function shouldAllowCrossModelFallback(_source, _selectedModel) {
+  return false;
 }
 
 export function selectedModelMatchesResponse(selectedModel, actualModel) {

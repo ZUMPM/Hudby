@@ -33,11 +33,12 @@ test("supports documented Auto Router image input without synthetic architecture
   }), { supportsTools: true, supportsImages: false });
 });
 
-test("only code routing and explicit Auto beta may cross model routes", () => {
+test("never silently substitutes another model, including Code and Auto beta", () => {
   assert.equal(shouldAllowCrossModelFallback("chat", "anthropic/claude-sonnet"), false);
   assert.equal(shouldAllowCrossModelFallback("chat", "openrouter/auto"), false);
-  assert.equal(shouldAllowCrossModelFallback("chat", "openrouter/auto-beta"), true);
-  assert.equal(shouldAllowCrossModelFallback("code", "anthropic/claude-sonnet"), true);
+  assert.equal(shouldAllowCrossModelFallback("chat", "openrouter/auto-beta"), false);
+  assert.equal(shouldAllowCrossModelFallback("code", "openrouter/pareto-code"), false);
+  assert.equal(shouldAllowCrossModelFallback("code", "anthropic/claude-sonnet"), false);
 });
 
 test("verifies the actual model returned by OpenRouter", () => {

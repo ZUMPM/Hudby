@@ -335,7 +335,8 @@ export async function deepseekRequest(payload, opts = {}) {
     const endpoint = "https://openrouter.ai/api/v1/chat/completions", deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
     let providerRequestStartedAt = Date.now();
-    const fallbackModels = isRouterModel || source !== "code" ? [] : (Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"]);
+    // Fixed model requests must not carry OpenRouter's cross-model fallback list.
+    // A deliberate Auto model performs its own routing inside OpenRouter.
     const settlementRequestId = base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
     if (base44 && userId) {
       try {
@@ -613,11 +614,10 @@ export async function deepseekRequest(payload, opts = {}) {
             // request's tool/JSON response parameters instead of accepting empty output.
             body.provider = { ...(body.provider && typeof body.provider === 'object' ? body.provider : {}), require_parameters: true };
           }
-          if (isRouterModel || source !== "code") {
-            // Fixed-model Chat requests must never inherit OpenRouter's cross-model fallback list.
-            delete body.models;
-            if (isRouterModel && Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
-          } else if (fallbackModels.length) body.models = fallbackModels;
+          // Do not pass a models[] fallback list for any selected model. This
+          // keeps OpenRouter from silently substituting another model on errors.
+          delete body.models;
+          if (isRouterModel && Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
           const routerPlugin = ["openrouter/auto", "openrouter/auto-beta"].includes(resolvedModel) ? "auto-router" : null;
           if (routerPlugin && costTier) {
             const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== routerPlugin) : [];
