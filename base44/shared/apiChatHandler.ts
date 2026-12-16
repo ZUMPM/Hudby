@@ -18,9 +18,8 @@ function isCappedFreeOpenRouterModel(value: unknown) {
 function isHiddenOpenRouterModelVariant(value: unknown, name = '') {
   const id = String(value || '').trim().toLowerCase();
   const label = String(name || '').trim().toLowerCase();
-  const isLyriaPreview = ['google/lyria-3-pro-preview', 'google/lyria-3-clip-preview'].includes(id);
   return /\(tee\)\s*$/i.test(id) || /\(tee\)\s*$/i.test(label)
-    || (!isLyriaPreview && /preview/i.test(id + ' ' + label));
+    || /preview/i.test(id + ' ' + label);
 }
 
 // SHA-256 hash of the API key — used to look up keys without storing the raw key.

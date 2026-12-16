@@ -117,6 +117,7 @@ function getProviderInfo(providerKey) {
 }
 function getDisplayModelName(model) {
   let name = String(model?.name || model?.label || model?.id || "");
+  const id = String(model?.id || "").toLowerCase();
   const provider = normalizeProvider(model?.provider || String(model?.id || "").split("/")[0] || "");
   const prefix = name.match(/^([^:]{2,40}):\s*/);
   if (prefix) {
@@ -124,6 +125,9 @@ function getDisplayModelName(model) {
     const matchesProvider = prefixKey === provider ||
       Object.values(PROVIDER_BRANDS).some((brand) => brand.aliases.includes(prefixKey) && brand.aliases.includes(provider));
     if (matchesProvider) name = name.slice(prefix[0].length);
+  }
+  if (["google/lyria-3-pro-preview", "google/lyria-3-clip-preview"].includes(id)) {
+    name = name.replace(/\s*(?:\(\s*preview\s*\)|preview)\s*$/i, "").trim();
   }
   if (getProviderKey(model) === "hudby") {
     const normalizedName = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
