@@ -266,3 +266,103 @@ admin.autocommit = True
 with admin.cursor() as cur:
     cur.execute("DROP DATABASE hudby_openrouter_billing_test WITH (FORCE)")
 admin.close()
+
+
+# Exercise the separate model-verification ledger and its hard cumulative budget.
+admin = psycopg2.connect(dbname="postgres", **base)
+admin.autocommit = True
+with admin.cursor() as cur:
+    cur.execute("DROP DATABASE IF EXISTS hudby_model_health_test WITH (FORCE)")
+    cur.execute("CREATE DATABASE hudby_model_health_test")
+admin.close()
+
+health_conn = psycopg2.connect(dbname="hudby_model_health_test", **base)
+health_conn.autocommit = True
+with health_conn.cursor() as cur:
+    cur.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
+    cur.execute("""
+      DO $roles$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
+      END
+      $roles$;
+    """)
+    cur.execute("ALTER ROLE service_role BYPASSRLS")
+    cur.execute(Path("supabase/migrations/20261216150000_openrouter_model_health_verification.sql").read_text())
+    for signature in (
+        "public.reserve_openrouter_model_health_test(text,numeric)",
+        "public.finish_openrouter_model_health_test(uuid,text,numeric,text,text,text,integer)",
+    ):
+        cur.execute(
+            "SELECT has_function_privilege('anon', %s::regprocedure, 'EXECUTE'), "
+            "has_function_privilege('authenticated', %s::regprocedure, 'EXECUTE'), "
+            "has_function_privilege('service_role', %s::regprocedure, 'EXECUTE'), "
+            "(SELECT prosecdef FROM pg_proc WHERE oid = %s::regprocedure)",
+            (signature, signature, signature, signature),
+        )
+        assert tuple(cur.fetchone()) == (False, False, True, True), (signature, cur.fetchone())
+    cur.execute("""
+      SELECT
+        (SELECT relrowsecurity FROM pg_class WHERE oid='public.openrouter_model_health_budget'::regclass),
+        (SELECT relrowsecurity FROM pg_class WHERE oid='public.openrouter_model_health_test_runs'::regclass),
+        (SELECT relrowsecurity FROM pg_class WHERE oid='public.openrouter_model_health_checks'::regclass)
+    """)
+    assert tuple(cur.fetchone()) == (True, True, True), "Model health tables must have RLS enabled"
+
+def reserve_health(model_id, amount, barrier=None):
+    if barrier:
+        barrier.wait(timeout=10)
+    with psycopg2.connect(dbname="hudby_model_health_test", **base) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SET ROLE service_role")
+            cur.execute(
+                "SELECT public.reserve_openrouter_model_health_test(%s,%s)",
+                (model_id, amount),
+            )
+            return cur.fetchone()[0]
+
+# Two concurrent reservations may not collectively exceed the $0.25 ledger.
+barrier = threading.Barrier(2)
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+    futures = [
+        executor.submit(reserve_health, "vendor/model-a", 0.15, barrier),
+        executor.submit(reserve_health, "vendor/model-b", 0.15, barrier),
+    ]
+    reservation_ids = [future.result(timeout=20) for future in futures]
+assert sum(value is not None for value in reservation_ids) == 1, reservation_ids
+
+successful_run = next(value for value in reservation_ids if value is not None)
+with psycopg2.connect(dbname="hudby_model_health_test", **base) as conn:
+    with conn.cursor() as cur:
+        cur.execute("SET ROLE service_role")
+        cur.execute(
+            "SELECT public.finish_openrouter_model_health_test(%s,'passed',0.0001,'vendor/model-a',NULL,NULL,10)",
+            (successful_run,),
+        )
+        cur.execute(
+            "SELECT hard_limit_usd,reserved_usd,actual_cost_usd FROM public.openrouter_model_health_budget WHERE id=1"
+        )
+        budget = cur.fetchone()
+        assert budget == (0.25, 0, 0.0001), budget
+        cur.execute("SELECT status FROM public.openrouter_model_health_checks WHERE model_id='vendor/model-a'")
+        assert cur.fetchone() == ("passed",), "Successful model verification was not persisted"
+
+# The same model cannot be reserved concurrently twice.
+barrier = threading.Barrier(2)
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+    futures = [
+        executor.submit(reserve_health, "vendor/model-c", 0.01, barrier),
+        executor.submit(reserve_health, "vendor/model-c", 0.01, barrier),
+    ]
+    duplicate_reservations = [future.result(timeout=20) for future in futures]
+assert sum(value is not None for value in duplicate_reservations) == 1, duplicate_reservations
+
+health_conn.close()
+admin = psycopg2.connect(dbname="postgres", **base)
+admin.autocommit = True
+with admin.cursor() as cur:
+    cur.execute("DROP DATABASE hudby_model_health_test WITH (FORCE)")
+admin.close()
+print("OpenRouter model verification migration checks passed: RLS and RPC permissions, serialized reservations, cumulative $0.25 cap, and persisted pass state.")
