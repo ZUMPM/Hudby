@@ -211,7 +211,7 @@ function getUnavailableOpenRouterModelIds(events, now = Date.now(), windowMs = 1
 }
 
 // src/lib/openRouterModelVerification.js
-var OPENROUTER_MODEL_TEST_MAX_OUTPUT_TOKENS = 1;
+var OPENROUTER_MODEL_TEST_MAX_OUTPUT_TOKENS = 16;
 var OPENROUTER_MODEL_TEST_INPUT_TOKEN_CEILING = 64;
 var OPENROUTER_MODEL_TEST_MAX_RESERVATION_USD = 0.01;
 function estimateOpenRouterModelTestReservation(model) {
@@ -223,6 +223,17 @@ function estimateOpenRouterModelTestReservation(model) {
   const reservation = Math.max(1e-6, estimated * 2);
   if (!Number.isFinite(reservation) || reservation > OPENROUTER_MODEL_TEST_MAX_RESERVATION_USD) return null;
   return Number(reservation.toFixed(8));
+}
+function getOpenRouterModelTestMaxPrice(model) {
+  const prompt = Number(model?.pricing?.prompt);
+  const completion = Number(model?.pricing?.completion);
+  const request = Number(model?.pricing?.request ?? 0);
+  if (![prompt, completion, request].every((value) => Number.isFinite(value) && value >= 0)) return null;
+  return {
+    prompt: prompt * 2 * 1e6,
+    completion: completion * 2 * 1e6,
+    request: request * 2
+  };
 }
 function validateOpenRouterModelTestResponse(selectedModel, payload) {
   const returnedModel = String(payload?.model || "");
@@ -945,9 +956,11 @@ async function runOpenRouterModelHealthChecks(body, adminUser) {
         body: JSON.stringify({
           model: modelId,
           messages: [{ role: "user", content: "Reply OK." }],
-          max_tokens: 1,
+          max_tokens: 16,
           temperature: 0,
-          stream: false
+          stream: false,
+          usage: { include: true },
+          provider: { max_price: getOpenRouterModelTestMaxPrice(model) }
         }),
         signal: AbortSignal.timeout(25e3)
       });
@@ -1057,11 +1070,11 @@ async function getAIProviderConfig(base44) {
     if (!response.ok) {
       const detail = (await response.text().catch(() => "")).slice(0, 300);
       const cached = openRouterCatalogCache?.models || [];
-      const unavailableIds2 = await getTemporarilyUnavailableChatModelIds();
+      const [unavailableIds2, verifiedIds2] = await Promise.all([getTemporarilyUnavailableChatModelIds(), getVerifiedOpenRouterModelIds()]);
       return Response.json({
         provider,
         default_model: defaultModel,
-        models: orderedModels(cached, unavailableIds2),
+        models: orderedModels(cached, unavailableIds2, verifiedIds2),
         error: `OpenRouter catalogue refresh failed (${response.status}); using the last available list.`,
         detail
       });
