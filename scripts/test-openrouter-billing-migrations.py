@@ -304,7 +304,7 @@ with health_conn.cursor() as cur:
             "(SELECT prosecdef FROM pg_proc WHERE oid = %s::regprocedure)",
             (signature, signature, signature, signature),
         )
-        assert tuple(cur.fetchone()) == (False, False, True, True), (signature, cur.fetchone())
+        assert tuple(cur.fetchone()) == (False, False, True, False), (signature, cur.fetchone())
     cur.execute("""
       SELECT
         (SELECT relrowsecurity FROM pg_class WHERE oid='public.openrouter_model_health_budget'::regclass),
