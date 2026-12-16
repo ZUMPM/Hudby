@@ -32,6 +32,9 @@ create table if not exists public.openrouter_model_health_checks (
   actual_cost_usd numeric(12, 8) not null default 0
 );
 
+create index if not exists openrouter_model_health_checks_tested_at_idx on public.openrouter_model_health_checks (tested_at desc);
+create index if not exists openrouter_model_health_test_runs_status_idx on public.openrouter_model_health_test_runs (status, created_at);
+
 alter table public.openrouter_model_health_budget enable row level security;
 alter table public.openrouter_model_health_test_runs enable row level security;
 alter table public.openrouter_model_health_checks enable row level security;
@@ -58,6 +61,11 @@ begin
   if p_model_id is null or length(btrim(p_model_id)) = 0
      or p_reserved_usd is null or p_reserved_usd <= 0 or p_reserved_usd > 0.25 then
     raise exception 'Invalid model test reservation';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext(p_model_id)::bigint);
+  if exists (select 1 from public.openrouter_model_health_test_runs where model_id = left(p_model_id, 200) and status = 'reserved') then
+    return null;
   end if;
 
   select * into v_budget
