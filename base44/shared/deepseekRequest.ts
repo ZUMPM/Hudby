@@ -988,7 +988,7 @@ export async function chatCompletion(
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, fallbackOpts);
   }
   if (r.ok) {
-    if (reqOpts.source !== "code" && !selectedModelIsRouter) {
+    if (!selectedModelIsRouter) {
       const actualModel = String(r.data?.model || "");
       if (!selectedModelMatchesResponse(selectedModel, actualModel)) {
         console.error("[aiProvider] selected model routing mismatch; withholding response:", {
