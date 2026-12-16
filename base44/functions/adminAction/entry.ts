@@ -799,7 +799,7 @@ async function getAIProviderConfig(base44: any) {
   const isLatestModelAlias = (model: any) => {
     const id = String(model?.id || '').trim();
     const name = String(model?.name || '').trim();
-    return /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name);
+    return name.toLowerCase() === 'deepseek flash latest (tee)' || /:latest$/i.test(id) || /(?:\s*\(latest\)|\s+latest)$/i.test(name);
   };
   const orderedModels = (catalog: any[], unavailableIds = new Set<string>()) => {
     const rest = catalog.filter((model) => {
