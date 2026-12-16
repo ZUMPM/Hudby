@@ -20,12 +20,17 @@ test("fails closed for optional capabilities when model metadata is unknown", ()
   });
 });
 
-test("supports synthetic Auto model metadata", () => {
+test("supports documented Auto Router image input without synthetic architecture metadata", () => {
   assert.deepEqual(getChatModelCapabilities({
     id: "openrouter/auto",
     supported_parameters: ["tools", "response_format"],
-    architecture: { input_modalities: ["text", "image"] },
+    architecture: {},
   }), { supportsTools: true, supportsImages: true });
+  assert.deepEqual(getChatModelCapabilities({
+    id: "openrouter/auto-code",
+    supported_parameters: ["tools", "response_format"],
+    architecture: {},
+  }), { supportsTools: true, supportsImages: false });
 });
 
 test("only code routing and explicit Auto beta may cross model routes", () => {
