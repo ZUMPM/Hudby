@@ -87,6 +87,10 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
       getWallet(base44, user.id),
     ]);
     const isOpenRouter = providerSettings.provider === 'openrouter';
+    const requestedModelIds = [modelKey, apiModel].map((value) => String(value || '').toLowerCase());
+    if (isOpenRouter && requestedModelIds.some((id) => id === 'openrouter/free' || id === 'hudby-free' || id.endsWith(':free'))) {
+      return Response.json({ error: 'Free OpenRouter model variants are not available in HUDBY.' }, { status: 400 });
+    }
 
     const requestText = latestUserText(messages);
     const imageReferences = latestUserImageReferences(messages);

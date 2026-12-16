@@ -673,6 +673,7 @@ Deno.serve(async (req: Request) => {
           description: model.description || "",
           architecture: model.architecture || {},
           supported_parameters: model.supported_parameters || {},
+          pricing: pricingById.get(model.id) || {},
           supports_streaming: model.supports_streaming === true,
           endpoints: model.endpoints || "",
         }));

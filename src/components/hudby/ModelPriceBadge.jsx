@@ -4,14 +4,38 @@ const PRICE_TIERS = [
   { label: "High", className: "text-rose-600 bg-rose-500/10" },
 ];
 
+function numericPrice(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
 function weightedPrice(model) {
-  const rawInput = model?.pricing?.prompt;
-  const rawOutput = model?.pricing?.completion;
-  if ((typeof rawInput !== "string" && typeof rawInput !== "number") || (typeof rawOutput !== "string" && typeof rawOutput !== "number")) return null;
-  const input = Number(rawInput);
-  const output = Number(rawOutput);
-  if (!Number.isFinite(input) || !Number.isFinite(output) || input < 0 || output < 0) return null;
-  return input * 0.35 + output * 0.65;
+  const videoPrices = Array.isArray(model?.hudby_pricing_options)
+    ? model.hudby_pricing_options.map((option) => numericPrice(option?.provider_cost_cents)).filter((value) => value !== null && value > 0)
+    : [];
+  if (videoPrices.length) return Math.min(...videoPrices);
+
+  const specializedPrices = [
+    model?.hudby_per_second_price_cents,
+    model?.hudby_analysis_reservation_cents,
+    ...Object.values(model?.hudby_upscale_rates || {}),
+  ].map(numericPrice).filter((value) => value !== null && value > 0);
+  if (specializedPrices.length) return Math.min(...specializedPrices);
+
+  const input = numericPrice(model?.pricing?.prompt);
+  const output = numericPrice(model?.pricing?.completion);
+  const image = numericPrice(model?.pricing?.image);
+  const request = numericPrice(model?.pricing?.request);
+  const tokenPrice = input !== null && output !== null ? input * 0.35 + output * 0.65 : null;
+  const modalityPrices = [image, request].filter((value) => value !== null && value > 0);
+
+  if (tokenPrice !== null && tokenPrice > 0) {
+    return modalityPrices.length ? Math.max(tokenPrice, ...modalityPrices) : tokenPrice;
+  }
+  if (modalityPrices.length) return Math.max(...modalityPrices);
+  if (tokenPrice === 0) return 0;
+  return null;
 }
 
 function priceTier(model, models) {
