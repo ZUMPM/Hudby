@@ -153,7 +153,7 @@ async function getOpenRouterApiModels(): Promise<any[]> {
   if (cached && Date.now() - cached.at < 15 * 60 * 1000) return cached.data;
   const key = secrets.get('OPENROUTER_API_KEY');
   if (!key) throw new Error('OpenRouter API key is not configured.');
-  const response = await fetch('https://openrouter.ai/api/v1/models', {
+  const response = await fetch('https://openrouter.ai/api/v1/models?endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions', {
     headers: { Authorization: `Bearer ${key}`, 'HTTP-Referer': 'https://hudby.io', 'X-Title': 'Hudby' },
     signal: AbortSignal.timeout(20000),
   });
@@ -164,12 +164,18 @@ async function getOpenRouterApiModels(): Promise<any[]> {
   const payload = await response.json();
   const models = Array.isArray(payload?.data) ? payload.data.filter((model: any) => {
     const outputs = model?.architecture?.output_modalities;
-    return !Array.isArray(outputs) || outputs.includes('text');
+    const endpoints = model?.endpoints;
+    // The catalogue also contains models exposed only through non-chat APIs.
+    // HUDBY's text chat and Code flows call Chat Completions, so require that
+    // exact endpoint rather than assuming every text-output model is compatible.
+    return (!Array.isArray(outputs) || outputs.includes('text')) &&
+      Array.isArray(endpoints) && endpoints.includes('/api/v1/chat/completions');
   }).map((model: any) => ({
     id: String(model.id || ''), object: 'model', created: 0,
     owned_by: String(model.id || '').split('/')[0] || 'openrouter',
     name: String(model.name || model.id || ''),
     description: String(model.description || '').slice(0, 300),
+    endpoints: model.endpoints.filter((endpoint: unknown) => typeof endpoint === 'string'),
     context_length: Number(model.context_length || 0),
     pricing: model.pricing || {},
     supported_parameters: Array.isArray(model.supported_parameters)
