@@ -1027,7 +1027,7 @@ export default function Video() {
                 ? visibleTools.length
                   ? visibleTools.map((tool) => {
                       const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
-                      const unavailable = tool.enabled === false || getVideoStudioModelPool(tool, modelCatalog).length === 0;
+                      const unavailable = tool.enabled === false;
                       return <button key={tool.id} type="button" className={"ti " + (activeToolId === tool.id ? "on" : "")} aria-pressed={activeToolId === tool.id} disabled={unavailable || submitting} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} data-tooltip={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} onMouseEnter={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => selectTool(tool)}>
                         <span className="ic"><ToolIcon size={16} /></span><span className="n">{tool.label}</span>
                       </button>;
@@ -1039,7 +1039,7 @@ export default function Video() {
                       <div className="tgh"><span>{workspace.label}</span><span>{workspaceTools.length}</span></div>
                       {workspaceTools.map((tool) => {
                         const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
-                        const unavailable = tool.enabled === false || getVideoStudioModelPool(tool, modelCatalog).length === 0;
+                        const unavailable = tool.enabled === false;
                         return <button key={tool.id} type="button" className={"ti " + (activeToolId === tool.id ? "on" : "")} aria-pressed={activeToolId === tool.id} disabled={unavailable} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} data-tooltip={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} onMouseEnter={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => selectTool(tool)}>
                           <span className="ic"><ToolIcon size={16} /></span><span className="n">{tool.label}</span>{tool.id === "ai-video-editor" && <em>New</em>}
                         </button>;

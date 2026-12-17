@@ -68,7 +68,6 @@ const VERIFIED_VIDEO_WORKFLOWS: Record<string, any> = {
   "runway/aleph-2": { pool: "editing", capabilities: ["video_to_video", "ai_video_editor", "video_effects", "style_transfer"], requires: "video" },
   "black-forest-labs/flux-video-upscale": { pool: "upscale", capabilities: ["video_upscaling"], requires: "video" },
   "heygen/avatar-iv": { pool: "avatar", capabilities: ["talking_photo", "lip_sync", "video_presenter"], requires: "image", requires_audio_reference: true },
-  "provider/avatar-image-only": { pool: "avatar", capabilities: ["talking_photo"], requires: "image" },
   "google/gemini-omni-1.1-flash": { pool: "continuation", capabilities: ["video_extension"], requires: "video", supports_previous_job_id: true },
 };
 
