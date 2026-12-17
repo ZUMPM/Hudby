@@ -22,6 +22,8 @@ import ExpiredOutputDialog from "@/components/hudby/ExpiredOutputDialog";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import { extractAudioFromVideo } from "@/lib/videoAudioExtraction";
 import StudioPromptBar from "@/components/hudby/StudioPromptBar";
+import { StudioInspectorNav, StudioComposerActions } from "@/components/hudby/StudioInspectorNav";
+import StudioMediaPicker, { openStudioMedia } from "@/components/hudby/StudioMediaPicker";
 import StudioSettingsSkeleton from "@/components/hudby/StudioSettingsSkeleton";
 import {
   VIDEO_STUDIO_TOOLS,
@@ -168,8 +170,7 @@ export default function Video() {
   const [scenes,setScenes]=useState([]);
   const [selectedScene,setSelectedScene]=useState(null);
   const [requestedPlanLength,setRequestedPlanLength]=useState(null);
-  const [clipLayout,setClipLayout]=useState("single");
-  const openLongPlan=(seconds)=>{setRequestedPlanLength({seconds,revision:crypto.randomUUID()});setSettingsTab("settings");};
+  const openLongPlan=(seconds)=>{setRequestedPlanLength({seconds,revision:crypto.randomUUID()});setSettingsTab("settings");setInspector("scenes");};
   const [soundDirection, setSoundDirection] = useState("");
   const [composerExpanded, setComposerExpanded] = useState(true);
   const [mode, setMode] = useState("text");
@@ -186,6 +187,9 @@ export default function Video() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [extractingCaptions, setExtractingCaptions] = useState(false);
   const [settingsTab, setSettingsTab] = useState("settings");
+  const [inspector,setInspector]=useState("main");
+  const [referenceBusy,setReferenceBusy]=useState(false);
+  const openInspector=(id)=>{setSettingsTab("settings");setInspector(id);};
   const fileRef = useRef(null);
   const previewRequestRef = useRef(0);
   const pendingHandoffRef = useRef(null);
@@ -562,6 +566,14 @@ export default function Video() {
     event.target.value = "";
   };
 
+  const attachLibraryReference=async(item)=>{
+    if(referenceBusy||submitting||images.length>=imageInputLimit)return;
+    setReferenceBusy(true);
+    try{const {source}=await openStudioMedia(item,"image");if(!source?.blob)throw new Error("Choose an image.");
+      await onSelectImages({target:{files:[new File([source.blob],source.name,{type:source.blob.type})],value:""}});
+      setComposerExpanded(true);openInspector("main");
+    }catch(error){toast.error(error.message||"Could not attach image.");}finally{setReferenceBusy(false);}
+  };
   const clearImages = async () => {
     const paths = images.map((image) => image.path).filter(Boolean);
     setImages([]);
@@ -581,7 +593,7 @@ export default function Video() {
   };
 
   const selectTool = async (tool) => {
-    if (audioUploading || videoUploading || submittingRef.current) return;
+    if (referenceBusy || audioUploading || videoUploading || submittingRef.current) return;
     if (tool.enabled === false) {
       toast.info(tool.disabledReason || "This workflow is not available yet.");
       return;
@@ -597,6 +609,7 @@ export default function Video() {
     });
     setExpiredOutput(null);
 
+    setInspector("main");
     setActiveWorkspace(tool.workspace);
     setActiveToolId(tool.id);
     setActiveId("new");
@@ -736,7 +749,7 @@ export default function Video() {
     }
   };
 
-  const editWithAI=async(toolId,source)=>{
+  const editWithAI=async(toolId,source,instruction)=>{
     const tool=VIDEO_STUDIO_TOOL_MAP[toolId],pool=tool?getVideoStudioModelPool(tool,modelCatalog):[];
     if(!tool||!pool.length||(!tool.requiresVideoUpload&&tool.id!=="text-to-video"))throw new Error("No verified model is available for this workflow.");
     if(audioUploading||videoUploading||submittingRef.current||busy)throw new Error("Wait for the current operation to finish.");
@@ -746,7 +759,7 @@ export default function Video() {
       const attached=await uploadVideoFile(new File([source.blob],"editor-source.mp4",{type:"video/mp4"}),{bytes:Number(model.hudby_max_input_bytes||100*1024*1024),seconds:Number(model.hudby_max_duration_seconds||0)||null});
       if(!attached)throw new Error("Could not prepare the source. Your editor remains open.");
     }
-    await selectTool(tool);setComposerExpanded(true);setEditorSuspended(true);
+    await selectTool(tool);if(instruction)setPrompt(instruction);setComposerExpanded(true);setEditorSuspended(true);
   };
   const removeVideoUpload = async () => {
     if (!videoUpload) return;
@@ -940,7 +953,7 @@ export default function Video() {
         setResultSoundtracks(current=>({...current,[created.id]:activeSoundtrack}));
         setSoundtrack(null);
       }
-      if(selectedScene&&activeTool.id==="text-to-video")setScenes(current=>current.map(s=>s.id===selectedScene?{...s,generationId:created.id,prompt:prompt.trim(),seconds:Number(request.duration)}:s));
+      if(selectedScene&&activeTool.modelPool==="generation")setScenes(current=>current.map(s=>s.id===selectedScene?{...s,generationId:created.id,prompt:prompt.trim(),seconds:Number(request.duration)}:s));
       setSelectedScene(null);
       setActiveId(created.id);
       if (created.mode === "analysis") setAnalysisResult(String(created.settings?.analysis_result || ""));
@@ -1035,7 +1048,10 @@ export default function Video() {
     if (parentGenerationId && !selectedParentGeneration) setParentGenerationId("");
   }, [parentGenerationId, modelId, generations]);
 
-  const canSubmit = !loading && !submitting && Boolean(selectedModel) &&
+  const sceneCapable=activeTool.modelPool==="generation";
+  const referenceCapable=Boolean(selectedModel&&(activeTool.mode==="frames"||activeTool.mode==="references"||activeTool.modelPool==="avatar")&&imageInputLimit>images.length);
+  const inspectorOptions=[...(referenceCapable?[{id:"references",label:"Reference library",description:"Choose an existing image",disabled:referenceBusy||submitting}]:[]),...(sceneCapable?[{id:"scenes",label:"Scenes",description:"Plan a longer video"},{id:"direction",label:"Creative direction",description:"Camera, lighting and action"}]:[]),...(sceneCapable||activeTool.requiresParent?[{id:"sound",label:"Voice & sound",description:"Native audio, narration and music"}]:[]),...(selectedModel?.hudby_allowed_passthrough_parameters?.length||durationControlActive&&(supportedQualities.length>1||selectedModel?.hudby_seed_enabled)?[{id:"advanced",label:"Advanced",description:"Model-specific options"}]:[])];
+  const canSubmit = !referenceBusy && !loading && !submitting && Boolean(selectedModel) &&
     !(activeTool.requiresVideoUpload && (!videoUpload || videoUploading)) &&
     !(activeTool.requiresAudioUpload && (!audioUpload || audioUploading)) &&
     !(activeTool.requiresParent && !selectedParentGeneration) &&
@@ -1085,14 +1101,14 @@ export default function Video() {
 
         <div className="body">
           <nav className="card tools" aria-label="Video workflows" data-component="ToolList">
-            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting||audioUploading||videoUploading} onSelect={selectTool} kind="video" toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(tool=>[tool.id,getVideoStudioModelPool(tool,modelCatalog).length]))} countsLoading={loading||modelRefreshing} styleProps={activeTool.modelPool==="generation"?{value:visualStyle,custom:customStyle,onChange:style=>{setVisualStyle(style);setComposerExpanded(true);},onCustom:setCustomStyle}:null} onLibrary={openWorkspace} />
+            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting||audioUploading||videoUploading||referenceBusy} onSelect={selectTool} kind="video" toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(tool=>[tool.id,getVideoStudioModelPool(tool,modelCatalog).length]))} countsLoading={loading||modelRefreshing} styleProps={activeTool.modelPool==="generation"?{value:visualStyle,custom:customStyle,onChange:style=>{setVisualStyle(style);setComposerExpanded(true);},onCustom:setCustomStyle}:null} onLibrary={openWorkspace} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
             <div className="chead">
               <span className="hic"><ActiveToolIcon size={18} /></span>
               <div className="studio-canvas-title">
-                <h2><StudioToolSwitcher groups={VIDEO_STUDIO_WORKSPACES.map(w=>({...w,tools:VIDEO_STUDIO_TOOLS.filter(t=>t.workspace===w.id)}))} value={activeToolId} onSelect={selectTool} disabled={submitting||audioUploading||videoUploading} toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(t=>[t.id,getVideoStudioModelPool(t,modelCatalog).length]))} loading={loading||modelRefreshing}/></h2>
+                <h2><StudioToolSwitcher groups={VIDEO_STUDIO_WORKSPACES.map(w=>({...w,tools:VIDEO_STUDIO_TOOLS.filter(t=>t.workspace===w.id)}))} value={activeToolId} onSelect={selectTool} disabled={submitting||audioUploading||videoUploading||referenceBusy} toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(t=>[t.id,getVideoStudioModelPool(t,modelCatalog).length]))} loading={loading||modelRefreshing}/></h2>
                 {activeGeneration ? <div className="studio-result-meta">
                   <span className="image-studio__model-mark" aria-hidden="true">
                     <img src={providerLogo(videoResultProvider)} alt="" loading="lazy" onError={(event) => {
@@ -1173,6 +1189,7 @@ export default function Video() {
             <StudioPromptBar id="video-studio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
             <div className="composer" data-component="PromptBar">
               <div className="composer__body" id="video-studio-composer-body">
+                <StudioComposerActions disabled={submitting||referenceBusy||audioUploading||videoUploading} onUpload={referenceCapable?()=>fileRef.current?.click():null} onLibrary={referenceCapable?()=>openInspector("references"):null} onScenes={sceneCapable?()=>openInspector("scenes"):null} onSound={sceneCapable||activeTool.requiresParent?()=>openInspector("sound"):null} onSettings={()=>openInspector("main")}/>
               <div className="pre"><span className="prel">{activeTool.analysis ? "Try asking" : "Quick add"}</span>
                 {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[,\s]+$/, "") + ", " + value : value)}>{!activeTool.analysis && <Plus size={12} />}{value}</button>)}
               </div>
@@ -1243,11 +1260,13 @@ export default function Video() {
 
           <aside className="card side" data-component="SettingsPanel">
             <div className="tabs" role="tablist" aria-label="Video settings and library">
-              <button type="button" role="tab" aria-selected={settingsTab === "settings"} className={settingsTab === "settings" ? "on" : ""} onClick={() => setSettingsTab("settings")}>Settings</button>
+              <button type="button" role="tab" aria-selected={settingsTab === "settings"} className={settingsTab === "settings" ? "on" : ""} onClick={() => openInspector("main")}>Settings</button>
               <button type="button" role="tab" aria-selected={settingsTab === "library"} className={settingsTab === "library" ? "on" : ""} onClick={() => setSettingsTab("library")}>Library</button>
             </div>
-            <div className="sb">
+            <div className="sb" data-studio-inspector={settingsTab==="settings"?inspector:"history"}>
               {settingsTab === "settings" && loading ? <StudioSettingsSkeleton /> : settingsTab === "settings" ? <>
+                <StudioInspectorNav value={inspector} onChange={openInspector} options={inspectorOptions}/>
+                {inspector==="references"&&<div className="si-reference-panel"><StudioMediaPicker kind="image" onBack={()=>openInspector("main")} onSelect={attachLibraryReference} busy={referenceBusy} actionLabel="Use as reference" referencesOnly/></div>}
                 <section className="sec" data-sec="model">
                   <div className="lab">Model <span>{availableModels.length} via OpenRouter</span></div>
                   <ModelPicker models={availableModels} value={modelId} onChange={setModelId} disabled={submitting||modelRefreshing} loading={loading||modelRefreshing} error={modelLoadError} onRetry={() => loadModels().catch((error) => toast.error(error.message || "Could not reload video models."))} />
@@ -1328,11 +1347,7 @@ export default function Video() {
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec" data-sec="video-format">
                   <div className="studio-setting-heading">Video format</div>
-                  {activeTool.id==="text-to-video"&&<div className="studio-clip-switch" role="group" aria-label="Video creation mode">
-                    <button type="button" aria-pressed={clipLayout==="single"} disabled={submitting||busy} onClick={()=>{setClipLayout("single");setSelectedScene(null);}}><Film size={15}/><span>Single clip</span></button>
-                    <button type="button" aria-pressed={clipLayout==="scenes"} disabled={submitting||busy} onClick={()=>{if(clipLayout==="scenes")return;setClipLayout("scenes");if(!requestedPlanLength&&!scenes.length&&supportedDurations.length){const cap=Math.max(...supportedDurations),draft=Number(durationDraft);openLongPlan(Math.min(180,draft>cap?draft:Math.max(cap*2,Number(duration)||cap)));}if(durationDraftInvalid)setDurationDraft(String(duration||supportedDurations[0]||""));}}><Clapperboard size={15}/><span>Scenes</span>{scenes.length>0&&<small>{scenes.length}</small>}</button>
-                  </div>}
-                  {(activeTool.id!=="text-to-video"||clipLayout==="single")&&<><div className="lab">Clip duration {supportedDurations.length>0&&<HelpTip text={"Maximum "+Math.max(...supportedDurations)+" seconds per clip for the selected model and pricing mode."}/>} <b>{duration ? duration + "s" : "—"}</b></div>
+                  <><div className="lab">Clip duration {supportedDurations.length>0&&<HelpTip text={"Maximum "+Math.max(...supportedDurations)+" seconds per clip for the selected model and pricing mode."}/>} <b>{duration ? duration + "s" : "—"}</b></div>
                   <div className="video-duration-control">
                     <input
                       className={`fld video-duration-input${durationDraftInvalid ? " is-invalid" : ""}`}
@@ -1387,8 +1402,7 @@ export default function Video() {
                           : `Supported durations: ${supportedDurations.join(", ")} seconds.`)
                         : "No verified durations are available for this model."}
                   </p>
-                  </>}
-                  {activeTool.id==="text-to-video"&&<div className="studio-scene-mode" style={clipLayout==="scenes"?undefined:{display:"none"}}>{activeTool.id==="text-to-video"&&<ScenePlanner supported={supportedDurations.filter(d=>pricedOptions.some(option=>Number(option.duration)===d&&String(option.resolution)===String(selectedResolution)&&String(option.aspect_ratio)===String(aspectRatio||supportedRatios[0]||"")&&String(option.quality||"")===String(selectedQuality||"")))} currentDuration={duration} requestedLength={requestedPlanLength} priceForScene={seconds=>modelPrice(selectedModel,seconds,selectedResolution,multiplier,pricingAudioMode,aspectRatio||supportedRatios[0],0,selectedQuality)} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{const previous=scenes.find(s=>s.id===selectedScene),updated=next.find(s=>s.id===selectedScene);setScenes(next);if(!updated)setSelectedScene(null);else if(previous){if(updated.seconds!==previous.seconds){setDuration(String(updated.seconds));setDurationDraft(String(updated.seconds));}if(updated.prompt!==previous.prompt)setPrompt(updated.prompt);}}} selected={selectedScene} disabled={submitting||busy||modelRefreshing} generations={generations} onSelect={scene=>{setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/>}</div>}
+                  </>
 
                   <div className="lab" style={{ marginTop: 14 }}>Resolution <b>{resolution || "—"}</b></div>
                   <div className="seg" role="group" aria-label="Video resolution">{supportedResolutions.map((value) => <button key={value} type="button" className={resolution === value ? "on" : ""} aria-pressed={resolution === value} onClick={() => setResolution(value)}>{value}</button>)}</div>
@@ -1401,7 +1415,8 @@ export default function Video() {
 
                 </section>}
 
-                {activeTool.modelPool === "generation" && <details className="sec video-studio__creative-settings" data-sec="creative-direction">
+                {sceneCapable&&<section className="sec si-scenes-panel" data-sec="scene-plan"><p className="hint">Plan individual clips using the current workflow, model and references. Change references before each scene if needed.</p><ScenePlanner forceOpen supported={supportedDurations.filter(d=>pricedOptions.some(option=>Number(option.duration)===d&&String(option.resolution)===String(selectedResolution)&&String(option.aspect_ratio)===String(aspectRatio||supportedRatios[0]||"")&&String(option.quality||"")===String(selectedQuality||"")))} currentDuration={duration} requestedLength={requestedPlanLength} priceForScene={seconds=>activeTool.requiresImages&&!images.length?null:modelPrice(selectedModel,seconds,selectedResolution,multiplier,pricingAudioMode,aspectRatio||supportedRatios[0],hasImageReferences?images.length:0,selectedQuality)} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{const previous=scenes.find(s=>s.id===selectedScene),updated=next.find(s=>s.id===selectedScene);setScenes(next);if(!updated)setSelectedScene(null);else if(previous){if(updated.seconds!==previous.seconds){setDuration(String(updated.seconds));setDurationDraft(String(updated.seconds));}if(updated.prompt!==previous.prompt)setPrompt(updated.prompt);}}} selected={selectedScene} disabled={submitting||busy||modelRefreshing} generations={generations} onSelect={scene=>{setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/></section>}
+                {activeTool.modelPool === "generation" && <details open={inspector==="direction"} className="sec video-studio__creative-settings" data-sec="creative-direction">
                   <summary className="lab">Camera & direction <span>Optional</span></summary>
                   <label className="hint" htmlFor="video-shot-composition">Shot composition</label>
                   <select id="video-shot-composition" className="fld" value={shotComposition} onChange={(event) => setShotComposition(event.target.value)} disabled={submitting}>

@@ -21,6 +21,8 @@ import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import ExpiredOutputDialog from "@/components/hudby/ExpiredOutputDialog";
 import { providerLogo } from "@/components/hudby/ChatComposer";
 import StudioPromptBar from "@/components/hudby/StudioPromptBar";
+import { StudioInspectorNav, StudioComposerActions } from "@/components/hudby/StudioInspectorNav";
+import StudioMediaPicker, { openStudioMedia } from "@/components/hudby/StudioMediaPicker";
 import StudioSettingsSkeleton from "@/components/hudby/StudioSettingsSkeleton";
 import "./Image.css";
 import "./StudioWorkspace.css";
@@ -173,6 +175,9 @@ export default function ImageStudio() {
   const [submitting, setSubmitting] = useState(false);
   const [showReferences, setShowReferences] = useState(true);
   const [settingsTab, setSettingsTab] = useState("settings");
+  const [inspector,setInspector]=useState("main");
+  const [referenceBusy,setReferenceBusy]=useState(false);
+  const openInspector=(id)=>{setSettingsTab("settings");setInspector(id);};
   const [activeWorkspace, setActiveWorkspace] = useState("CREATE");
   const [selectedTool, setSelectedTool] = useState("text-to-image");
   const [visionModels, setVisionModels] = useState([]);
@@ -430,6 +435,14 @@ export default function ImageStudio() {
     event.target.value = "";
   };
 
+  const attachLibraryReference=async(item)=>{
+    if(referenceBusy||submitting||references.length>=effectiveMaxReferences)return;
+    setReferenceBusy(true);
+    try{const {source}=await openStudioMedia(item,"image");if(!source?.blob)throw new Error("Choose an image.");
+      await onSelectReferences({target:{files:[new File([source.blob],source.name,{type:source.blob.type})],value:""}});
+      setShowReferences(true);setComposerExpanded(true);openInspector("main");
+    }catch(error){toast.error(error.message||"Could not attach image.");}finally{setReferenceBusy(false);}
+  };
   const onSelectMarkup = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -479,7 +492,7 @@ export default function ImageStudio() {
     setReferences(nextReferences);
   };
 
-  const editWithAI=async(toolId,source)=>{
+  const editWithAI=async(toolId,source,instruction)=>{
     const group=Object.entries(TOOL_CATALOG).find(([workspace,tools])=>workspace!=="ANALYZE"&&tools.some(t=>t.id===toolId));
     if(!group||submitting||pendingRequestId)throw new Error("Wait for the current request to finish.");
     const [workspace,tools]=group,tool=tools.find(t=>t.id===toolId);
@@ -490,7 +503,7 @@ export default function ImageStudio() {
       previewUrlsRef.current.push(preview_url);replaceReferences([{file,name:file.name,type:file.type,preview_url}]);
     }else replaceReferences([]);
     if(markupReference?.preview_url){URL.revokeObjectURL(markupReference.preview_url);previewUrlsRef.current=previewUrlsRef.current.filter(url=>url!==markupReference.preview_url);}setMarkupReference(null);
-    setActiveWorkspace(workspace);setSelectedTool(toolId);setActiveId(null);setActiveImageIndex(0);setPrompt("");setAnalysisResult(null);setSettingsTab("settings");setComposerExpanded(true);setEditorSuspended(true);
+    setActiveWorkspace(workspace);setSelectedTool(toolId);setActiveId(null);setActiveImageIndex(0);setPrompt(instruction||"");setAnalysisResult(null);openInspector("main");setComposerExpanded(true);setEditorSuspended(true);
   };
   const removeReference = (reference) => {
     replaceReferences(references.filter((item) => item !== reference));
@@ -895,7 +908,8 @@ export default function ImageStudio() {
     tools,
   })).filter((group) => group.tools.length > 0);
   const ActiveToolIcon = IMAGE_TOOL_ICONS[selectedTool] || ImageIcon;
-  const canSubmit = !loading && !loadingEndpoints && !submitting && (isAnalyze
+  const inspectorOptions=[...((isAnalyze||effectiveMaxReferences>0)?[{id:"references",label:"Reference library",description:"Choose an existing image",disabled:referenceBusy||submitting||references.length>=effectiveMaxReferences}]:[]),...(!isAnalyze&&(seedSupported||compressionRange&&["jpeg","webp"].includes(String(settings.output_format||"").toLowerCase())||supportsGif&&gifEnabled)?[{id:"advanced",label:"Advanced",description:"Seed and output options"}]:[])];
+  const canSubmit = !referenceBusy && !loading && !loadingEndpoints && !submitting && (isAnalyze
     ? Boolean(visionModelId && references.length && !visionLoading && !analysisPendingId)
     : Boolean(selectedModel && selectedEndpoint && prompt.trim() &&
       references.length >= minReferences && references.length <= maxReferences &&
@@ -922,8 +936,8 @@ export default function ImageStudio() {
 
         <div className="body">
           <nav className="card tools" aria-label="Image workflows" data-component="ToolList">
-            <StudioWorkflowPanel groups={imageToolGroups} value={selectedTool} disabled={submitting} onSelect={(tool, group) => {
-              setActiveWorkspace(group.workspace);
+            <StudioWorkflowPanel groups={imageToolGroups} value={selectedTool} disabled={submitting||referenceBusy} onSelect={(tool, group) => {
+              setInspector("main");setActiveWorkspace(group.workspace);
               setSelectedTool(tool.id);
               if (group.workspace === "ANALYZE") setImageStyle("");
               setActiveId(null);
@@ -938,8 +952,8 @@ export default function ImageStudio() {
             <div className="chead">
               <span className="hic"><ActiveToolIcon size={18} /></span>
               <div className="studio-canvas-title">
-                <h2><StudioToolSwitcher groups={imageToolGroups} value={selectedTool} disabled={submitting} toolIcons={IMAGE_TOOL_ICONS} onSelect={(tool, group) => {
-              setActiveWorkspace(group.workspace);
+                <h2><StudioToolSwitcher groups={imageToolGroups} value={selectedTool} disabled={submitting||referenceBusy} toolIcons={IMAGE_TOOL_ICONS} onSelect={(tool, group) => {
+              setInspector("main");setActiveWorkspace(group.workspace);
               setSelectedTool(tool.id);
               if (group.workspace === "ANALYZE") setImageStyle("");
               setActiveId(null);
@@ -1065,6 +1079,7 @@ export default function ImageStudio() {
             <StudioPromptBar id="image-studio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
             <div className="composer" data-component="PromptBar" data-has-image-actions={activeImages.length > 0 && Boolean(activeGeneration) ? "true" : "false"}>
               <div className="composer__body" id="image-studio-composer-body">
+                <StudioComposerActions disabled={submitting||referenceBusy} onUpload={effectiveMaxReferences>references.length?()=>{setShowReferences(true);fileRef.current?.click();}:null} onLibrary={effectiveMaxReferences>references.length?()=>openInspector("references"):null} onSettings={()=>openInspector("main")}/>
                   <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
                     {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
                     {!isAnalyze && <button type="button" className="pp" onClick={() => improvePrompt("detail")}><WandSparkles size={12} />Improve prompt</button>}
@@ -1150,11 +1165,13 @@ export default function ImageStudio() {
 
           <aside className="card side" data-component="SettingsPanel">
             <div className="tabs" role="tablist" aria-label="Image settings and library">
-              <button type="button" role="tab" aria-selected={settingsTab === "settings"} className={settingsTab === "settings" ? "on" : ""} onClick={() => setSettingsTab("settings")}>Settings</button>
+              <button type="button" role="tab" aria-selected={settingsTab === "settings"} className={settingsTab === "settings" ? "on" : ""} onClick={() => openInspector("main")}>Settings</button>
               <button type="button" role="tab" aria-selected={settingsTab === "library"} className={settingsTab === "library" ? "on" : ""} onClick={() => setSettingsTab("library")}>Library</button>
             </div>
-            <div className="sb">
+            <div className="sb" data-studio-inspector={settingsTab==="settings"?inspector:"history"}>
               {settingsTab === "settings" && (isAnalyze ? visionLoading : loading) ? <StudioSettingsSkeleton /> : settingsTab === "settings" ? <>
+                <StudioInspectorNav value={inspector} onChange={openInspector} options={inspectorOptions}/>
+                {inspector==="references"&&<div className="si-reference-panel"><StudioMediaPicker kind="image" onBack={()=>openInspector("main")} onSelect={attachLibraryReference} busy={referenceBusy} actionLabel="Use as reference" referencesOnly/></div>}
                 <section className="sec" data-sec="model">
                   <div className="lab">Model <span>{isAnalyze ? (visionLoading ? "Loading…" : visionModels.length + " via OpenRouter") : availableImageModels.length + " via OpenRouter"}</span></div>
                   {!isAnalyze
@@ -1183,7 +1200,7 @@ export default function ImageStudio() {
                     {supported.size?.type === "boolean" && <label className="image-control"><span>Custom size</span><input className="fld" value={settings.size || ""} onChange={(event) => updateSetting("size", event.target.value)} placeholder="e.g. 2048x2048" /></label>}
                   </div>
                 </section>}
-                {!isAnalyze && (seedSupported||compressionRange&&["jpeg","webp"].includes(String(settings.output_format||"").toLowerCase())||supportsGif&&gifEnabled) && <details className="sec studio-advanced-settings" data-sec="additional-settings"><summary className="lab">Advanced <span>Optional</span></summary>
+                {!isAnalyze && (seedSupported||compressionRange&&["jpeg","webp"].includes(String(settings.output_format||"").toLowerCase())||supportsGif&&gifEnabled) && <details open={inspector==="advanced"} className="sec studio-advanced-settings" data-sec="additional-settings"><summary className="lab">Advanced <span>Optional</span></summary>
                   <div className="studio-advanced-body">
                     {seedSupported && <label className="image-control"><span>Seed (optional)</span><input className="fld" type="number" min="0" value={settings.seed || ""} onChange={(event) => updateSetting("seed", event.target.value)} placeholder="Random" /></label>}
                     {compressionRange && ["jpeg", "webp"].includes(String(settings.output_format || "").toLowerCase()) && <label className="image-control"><span>Output compression · {settings.output_compression ?? 90}</span><input type="range" min={compressionRange.min} max={compressionRange.max} value={settings.output_compression ?? 90} onChange={(event) => updateSetting("output_compression", Number(event.target.value))} /> </label>}

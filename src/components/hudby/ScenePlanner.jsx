@@ -4,7 +4,7 @@ import {createScenePlan,planSceneDurations,sceneTotal,nextSceneDuration,changeSc
 import {HelpTip} from "./StudioCreativeControls";
 import "./ScenePlanner.css";
 
-export default function ScenePlanner({supported,currentDuration,scenes,onScenes,selected,onSelect,disabled,generations=[],priceForScene,onView,requestedLength,onOpenChange}){
+export default function ScenePlanner({supported,currentDuration,scenes,onScenes,selected,onSelect,disabled,generations=[],priceForScene,onView,requestedLength,onOpenChange,forceOpen=false}){
  const max=Math.max(0,...supported);
  const [target,setTarget]=useState(null),[committedTarget,setCommittedTarget]=useState(null),[script,setScript]=useState(""),[open,setOpen]=useState(false),[expanded,setExpanded]=useState(null),[configure,setConfigure]=useState(false);
  const actual=sceneTotal(scenes),targetValue=target===null?Math.min(PROJECT_SECONDS_LIMIT,max*2||Number(currentDuration)||10):Number(target);
@@ -23,7 +23,7 @@ export default function ScenePlanner({supported,currentDuration,scenes,onScenes,
  const remove=scene=>{if((scene.prompt.trim()||scene.generationId)&&!window.confirm("Remove this scene? Generated clips remain in Library."))return;const next=scenes.filter(s=>s.id!==scene.id);setCommittedTarget(sceneTotal(next));onScenes(next);if(expanded===scene.id)setExpanded(null);};
  const toggleSetup=()=>{if(!configure){setTarget(String(actual));setScript(scenes.map(s=>s.prompt).join("\n\n"));}setConfigure(!configure);};
  if(!max&&!scenes.length)return null;
- return <details className="scp scp-simple" open={open} onToggle={e=>{setOpen(e.currentTarget.open);onOpenChange?.(e.currentTarget.open);}}>
+ return <details className="scp scp-simple" open={forceOpen||open} onToggle={e=>{if(!forceOpen)setOpen(e.currentTarget.open);onOpenChange?.(e.currentTarget.open);}}>
  <summary><Clapperboard size={15}/><strong>Scenes</strong><span>{scenes.length?scenes.length+" · "+actual+"s":"Plan longer video"}</span><ChevronDown className="scp-chevron" size={13}/></summary>
  <div className="scp-body">
  {planning&&<div className="scp-setup">
@@ -41,6 +41,6 @@ export default function ScenePlanner({supported,currentDuration,scenes,onScenes,
  {(isOpen||done||selected===scene.id)&&<div className="scp-scene-actions"><button type="button" className="scp-action" disabled={disabled||!valid||!scene.prompt.trim()} onClick={()=>{setExpanded(scene.id);onSelect(scene);}}>{selected===scene.id?<Check size={12}/>:<ArrowRight size={12}/>} {selected===scene.id?"Reload scene":done?"Regenerate":"Use scene"}</button>{done&&onView&&<button type="button" className="scp-action" disabled={disabled} onClick={()=>onView(scene)}><Play size={12}/> View</button>}</div>}{status&&!done&&<small>{status.replaceAll("_"," ")}</small>}{!valid&&<small>Choose a supported duration.</small>}</article>})}</div>
  <button type="button" className="scp-action scp-add" disabled={disabled||!appendDuration} onClick={add}><Plus size={14}/> Add scene {appendDuration?" · "+appendDuration+"s":""}</button>
  </>}
- {estimate!==null&&<div className="scp-estimate"><span>Estimated total</span><strong>{estimate.toFixed(2)} credits</strong></div>}
+ {estimate!==null&&<div className="scp-estimate"><span>Estimate at current settings</span><strong>{estimate.toFixed(2)} credits</strong></div>}
  </div></details>;
 }
