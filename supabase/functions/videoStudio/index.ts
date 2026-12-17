@@ -463,6 +463,9 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
       Number(existing.settings?.upscale_factor || 0) === Number(body.upscale_factor || 0) &&
       Number(existing.settings?.creativity ?? null) === Number(body.creativity ?? null) &&
       Number(existing.settings?.duration || 0) === Number(body.duration || 0) &&
+      Number(existing.settings?.seed ?? null) === Number(body.seed ?? null) &&
+      String(existing.settings?.quality || "") === String(body.quality || "") &&
+      (existing.settings?.audio_input_storage_path || null) === (body.audio_input_storage_path || null) &&
       JSON.stringify(existing.settings?.provider_options || {}) === JSON.stringify(normalizedProviderOptions);
     return sameRequest
       ? json({ generation: existing }, 200)
@@ -1044,7 +1047,7 @@ Deno.serve(async (req: Request) => {
       const maxInputImages = mode === "frames"
         ? Math.min(2, supportedFrameRoles.length)
         : Math.max(1, Math.min(50, Number(model.hudby_max_reference_images || 3)));
-      const supportsReferences = model.supports_references === true || (Array.isArray(model.input_modalities) && model.input_modalities.includes("image"));
+      const supportsReferences = model.supports_references === true;
       if (mode === "frames" && (!supportedFrameRoles.length || model.hudby_frame_images_enabled !== true || hasUnpricedImageSku(model))) {
         return json({ error: "This model does not support image-to-video frame control." }, 400);
       }

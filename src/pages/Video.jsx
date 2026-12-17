@@ -147,6 +147,7 @@ export default function Video() {
   const requestIdRef = useRef(null);
   const videoUploadRef = useRef(null);
   const audioUploadRef = useRef(null);
+  const submittingRef = useRef(false);
   const imagesRef = useRef([]);
 
   const activeTool = VIDEO_STUDIO_TOOL_MAP[activeToolId] || VIDEO_STUDIO_TOOLS[0];
@@ -425,12 +426,16 @@ export default function Video() {
   useEffect(() => () => {
     const current = videoUploadRef.current;
     if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
-    if (current?.path) invokeVideo({ action: "delete_upload", path: current.path }).catch(() => {});
-    const imagePaths = imagesRef.current.map((image) => image.path).filter(Boolean);
-    if (imagePaths.length) supabase.storage.from("chat-attachments").remove(imagePaths).catch(() => {});
     const currentAudio = audioUploadRef.current;
     if (currentAudio?.previewUrl) URL.revokeObjectURL(currentAudio.previewUrl);
-    if (currentAudio?.path) supabase.storage.from("chat-attachments").remove([currentAudio.path]).catch(() => {});
+    // Once submission starts, the backend/provider may still be reading these files.
+    // Leave their storage paths intact; the generation cleanup path owns them now.
+    if (!submittingRef.current) {
+      if (current?.path) invokeVideo({ action: "delete_upload", path: current.path }).catch(() => {});
+      const imagePaths = imagesRef.current.map((image) => image.path).filter(Boolean);
+      if (imagePaths.length) supabase.storage.from("chat-attachments").remove(imagePaths).catch(() => {});
+      if (currentAudio?.path) supabase.storage.from("chat-attachments").remove([currentAudio.path]).catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
@@ -759,6 +764,7 @@ export default function Video() {
     if (activeTool.forceAudio && selectedModel.generate_audio !== true) return toast.error("No selected model supports native video audio.");
     if (estimatedCost === null) return toast.error("A reliable estimate is unavailable for these settings. Choose another model or adjust the inputs.");
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const imagePayload = images.map((image, index) => ({
@@ -812,6 +818,9 @@ export default function Video() {
         request.input_storage_paths = [...(request.input_storage_paths || []), audioUpload.path];
       }
       if (activeTool.forceAudio) request.generate_audio = true;
+      if (activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && estimateScriptDurationSeconds(prompt) < 3) {
+        return toast.error("Add enough script for at least 3 seconds of speech.");
+      }
       if (activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && estimateScriptDurationSeconds(prompt) > 180) {
         return toast.error("Shorten the script to an estimated maximum of 180 seconds.");
       }
@@ -841,7 +850,7 @@ export default function Video() {
       toast.success(activeTool.analysis ? "Video analysis completed." : "Video job submitted.");
     } catch (error) {
       toast.error(error.message || "Could not start this video workflow.");
-    } finally { setSubmitting(false); }
+    } finally { submittingRef.current = false; setSubmitting(false); }
   };
 
   const deleteGeneration = async (generation) => {
@@ -921,7 +930,7 @@ export default function Video() {
     !(activeTool.requiresConsent && !consentConfirmed) &&
     !(activeTool.language && !targetLanguage.trim()) &&
     !(activeTool.mode !== "text" && activeTool.requiresImages && !images.length) &&
-    !(activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && estimateScriptDurationSeconds(prompt) > 180) &&
+    !(activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && (estimateScriptDurationSeconds(prompt) < 3 || estimateScriptDurationSeconds(prompt) > 180)) &&
     !(activeTool.id !== "video-upscaling" && !activeTool.analysis && !activeTool.language && !activeTool.requiresAudioUpload && !prompt.trim()) &&
     estimatedCost !== null && durationDraftValid &&
     providerOptionsValid;
@@ -938,7 +947,9 @@ export default function Video() {
     : activeTool.workspace === "edit"
       ? ["Keep the original motion", "Change the visual mood", "Add a cinematic look", "Make it slow motion"]
       : ["Slow dolly in", "Orbit shot", "Handheld camera", "Drone flyover", "Tilt up", "Slow motion"];
-  const uploadLabel = activeTool.mode === "frames" ? (images.length === 0 ? "Add starting frame" : "Add ending frame") : activeTool.mode === "references" ? "Add reference images" : "Add source media";
+  const uploadLabel = activeTool.mode === "frames"
+    ? (frameSlotRoles[images.length] === "last_frame" ? "Add ending frame" : "Add starting frame")
+    : activeTool.mode === "references" ? "Add reference images" : "Add source media";
   const aspectShape = (ratio) => {
     const parts = String(ratio).split(":").map(Number);
     if (!parts[0] || !parts[1]) return [1, 1];
@@ -1130,7 +1141,7 @@ export default function Video() {
                   <div className="sum">
                     {canSubmit
                       ? <>{selectedModel && <span className="sc">{selectedModel.name}</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && duration && <span className="sc">{duration}s</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && resolution && <span className="sc">{resolution}</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && aspectRatio && <span className="sc">{aspectRatio}</span>}{selectedModel?.generate_audio && <span className="sc">{generateAudio ? "Audio on" : "Audio off"}</span>}</>
-                      : <span className="why">{loading ? "Loading verified models…" : !selectedModel ? "No verified model is available for this workflow." : activeTool.requiresVideoUpload && !videoUpload ? "Upload a video to continue." : activeTool.requiresImages && !images.length ? "Add a reference image to continue." : activeTool.requiresParent && !parentGenerationId ? "Choose a completed video to continue." : activeTool.requiresConsent && !consentConfirmed ? "Confirm permission to continue." : "Add a prompt to continue."}</span>}
+                      : <span className="why">{loading ? "Loading verified models…" : !selectedModel ? "No verified model is available for this workflow." : activeTool.requiresVideoUpload && !videoUpload ? "Upload a video to continue." : activeTool.requiresImages && !images.length ? "Add a reference image to continue." : activeTool.requiresParent && !parentGenerationId ? "Choose a completed video to continue." : activeTool.requiresConsent && !consentConfirmed ? "Confirm permission to continue." : activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && prompt.trim() && estimateScriptDurationSeconds(prompt) < 3 ? "Add enough script for at least 3 seconds of speech." : "Add a prompt to continue."}</span>}
                   </div>
                   {activeTool.id !== "video-upscaling" && <span className="cnt">{prompt.length.toLocaleString()} / 5,000</span>}
                   <button type="button" className="gen" onClick={createVideo} disabled={!canSubmit} title="Generate (⌘ + Enter)">{submitting ? "Processing…" : activeTool.buttonLabel || "Generate video"}<span className="gc2"><Sparkles size={13} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}</span></button>

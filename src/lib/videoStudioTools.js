@@ -54,7 +54,9 @@ export function getVideoStudioModelPool(tool, catalog) {
     if (tool.requiresAudioUpload && !model.input_modalities?.includes("audio")) return false;
     if (tool.modelPool === "avatar" && !tool.requiresAudioUpload &&
         (!model.input_modalities?.includes("text") || !model.hudby_provider_slug || !model.hudby_allowed_passthrough_parameters?.includes("voice_id"))) return false;
-    if (tool.mode === "text" && !(model.hudby_pricing_options || []).some((option) => option.provider_cost_cents !== null)) return false;
+    if (tool.mode === "text" && !(model.hudby_pricing_options || []).some((option) =>
+      option.provider_cost_cents !== null && Number.isFinite(Number(option.provider_cost_cents))
+    )) return false;
     if (tool.analysis) {
       const required = Array.isArray(model.hudby_required_input_modalities) ? model.hudby_required_input_modalities : [];
       if (required.some((modality) => !["text", "video"].includes(modality))) return false;
