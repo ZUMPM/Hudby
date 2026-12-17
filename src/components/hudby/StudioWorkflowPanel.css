@@ -80,3 +80,14 @@
 .swp-footer button svg:last-child{margin-left:auto}
 @media(min-width:921px){.swp-tabs button{flex-direction:row;gap:4px;font-size:9.5px}.swp-tabs button svg{width:13px;height:13px;flex:none}}
 @media(max-width:920px){.swp{max-height:390px}.swp-scroll{max-height:240px}}
+
+/* Narrow navigation has three equal targets, not overflowing horizontal icon labels. */
+.swp-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:3px}
+.swp-tabs button{display:flex;flex-direction:column;gap:4px;min-width:0;padding:7px 1px;font-size:10px;line-height:1.1;align-items:center;justify-content:center}
+.swp-tabs button span{white-space:nowrap;font-size:10px}
+.swp-tabs button svg{width:15px;height:15px;flex:none}
+.swp-picker .swp-copy strong{font-size:12px}
+.swp-scroll .swp-quick{min-height:34px}
+.swp-scroll .swp-row .swp-copy small{line-height:1.4}
+.swp-model-count{min-width:20px}
+@media(max-width:920px){.swp-tabs button{flex-direction:row;gap:5px}}

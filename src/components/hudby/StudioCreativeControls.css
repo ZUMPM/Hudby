@@ -38,3 +38,5 @@
 .scc-style-card:hover:not(:disabled){border-color:rgb(var(--hudby-accent-rgb)/.65)!important}
 .scc-dialog button:focus-visible,.scc-add:focus-visible,.scc-audio-remove:focus-visible{outline:2px solid rgb(var(--hudby-accent-rgb));outline-offset:2px}
 @media(max-width:680px){.scc-composer-assets .scc-audio-attachment{max-width:100%}.scc-composer-assets .scc-audio-actions{flex-wrap:wrap}.scc-style-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.scc-audio-role{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border:1px solid rgb(var(--hudby-border-rgb));background:rgb(var(--hudby-bg-rgb));border-radius:8px}.scc-audio-role button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:30px;border:1px solid transparent;border-radius:5px;color:rgb(var(--hudby-muted-rgb));font-size:11px}.scc-audio-role button.active{color:rgb(var(--hudby-text-bright-rgb));background:rgb(var(--hudby-surface-3-rgb));border-color:rgb(var(--hudby-border-rgb))}.scc-audio-role button:disabled{opacity:.45;cursor:not-allowed}.scc-composer-assets{padding-top:7px;padding-bottom:5px}.scc-composer-assets .scc-audio-actions{gap:4px}

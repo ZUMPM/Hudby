@@ -1,6 +1,8 @@
 import StudioWorkflowPanel from "@/components/hudby/StudioWorkflowPanel";
 import StudioEditorLauncher from "@/components/hudby/StudioEditorLauncher";
-import { HelpTip, StylePicker, styleDirection } from "@/components/hudby/StudioCreativeControls";
+import { HelpTip } from "@/components/hudby/StudioCreativeControls";
+import { SelectedStyle } from "@/components/hudby/GenerationStyleGallery";
+import { styleDirection } from "@/lib/generationStyles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
@@ -155,6 +157,7 @@ export default function ImageStudio() {
   const [editorIntent,setEditorIntent]=useState(null);
   const openWorkspace=(options)=>{if(options.edit||options.template)setEditorIntent(options);else navigate("/library?"+new URLSearchParams(options).toString());};
   const [imageStyle,setImageStyle]=useState("");
+  const [customStyle,setCustomStyle]=useState("");
   const [composerExpanded, setComposerExpanded] = useState(true);
   const [settings, setSettings] = useState({});
   const [providerOptionsText, setProviderOptionsText] = useState("{}");
@@ -512,7 +515,7 @@ export default function ImageStudio() {
       });
       const guidance = TOOL_PROMPT_GUIDANCE[selectedTool];
       const basePrompt = guidance && !isAnalyze ? guidance + "\n\nUser direction: " + prompt.trim() : prompt.trim();
-      const style = !isAnalyze ? styleDirection(imageStyle) : "";
+      const style = !isAnalyze ? styleDirection(imageStyle,customStyle) : "";
       const finalPrompt = style ? basePrompt + "\n\nVisual style: " + style : basePrompt;
       if (style && finalPrompt.length > 4000) throw new Error("Shorten the image prompt or clear the visual style to stay within 4,000 characters.");
       const formData = new FormData();
@@ -908,13 +911,13 @@ export default function ImageStudio() {
             <StudioWorkflowPanel groups={imageToolGroups} value={selectedTool} disabled={submitting} onSelect={(tool, group) => {
               setActiveWorkspace(group.workspace);
               setSelectedTool(tool.id);
-              setImageStyle("");
+              if (group.workspace === "ANALYZE") setImageStyle("");
               setActiveId(null);
               setActiveImageIndex(0);
               setPrompt("");
               if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
               setAnalysisResult(null);
-            }} kind="image" toolIcons={IMAGE_TOOL_ICONS} modelCounts={Object.fromEntries(imageToolGroups.flatMap(group=>group.tools.map(tool=>[tool.id,group.workspace==="ANALYZE"?(visionLoaded&&!visionError?visionModels.length:undefined):group.workspace==="EDIT"?models.filter(item=>item.supported_parameters?.input_references?.type==="range").length:models.length])))} countsLoading={loading||visionLoading} onLibrary={openWorkspace} />
+            }} kind="image" toolIcons={IMAGE_TOOL_ICONS} modelCounts={Object.fromEntries(imageToolGroups.flatMap(group=>group.tools.map(tool=>[tool.id,group.workspace==="ANALYZE"?(visionLoaded&&!visionError?visionModels.length:undefined):group.workspace==="EDIT"?models.filter(item=>item.supported_parameters?.input_references?.type==="range").length:models.length])))} countsLoading={loading||visionLoading} styleProps={isAnalyze?null:{value:imageStyle,custom:customStyle,onChange:setImageStyle,onCustom:setCustomStyle,onCreateReference:activeWorkspace==="CREATE"&&selectedTool==="text-to-image"?(description)=>{setImageStyle("custom");setPrompt("Create a representative reference image showing this visual aesthetic: "+description);setComposerExpanded(true);}:undefined}} onLibrary={openWorkspace} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
@@ -1062,6 +1065,7 @@ export default function ImageStudio() {
                   <p className="hint">Transparent PNG overlay · dimensions should match the source image.</p>
                 </div>}
                 {markupReference && (!supportsMarkup || isAnalyze) && <div className="image-studio__notice"><AlertCircle size={13} /><span className="flex-1">This model or workflow does not support markup overlays.</span><button type="button" onClick={removeMarkup} className="underline">Remove</button></div>}
+                {!isAnalyze&&imageStyle&&<div className="scc-composer-assets"><SelectedStyle value={imageStyle} custom={customStyle} onClear={()=>setImageStyle("")} disabled={submitting}/></div>}
                 <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the subject, composition, camera, lighting, materials and visual style…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
               </div>
                 <div className="crow">
@@ -1135,7 +1139,7 @@ export default function ImageStudio() {
                     : <ModelPicker kind="image" models={visionModels} value={visionModelId} onChange={setVisionModelId} disabled={visionLoading || !visionModels.length} loading={visionLoading} error={visionError} onRetry={loadVisionModels} preferAbove />}
                   {isAnalyze&&visionLoaded&&!visionLoading&&!visionModels.length&&<div className="scc-model-empty"><span>{visionError?"Analysis models could not load.":"No compatible analysis model is available."}</span><button type="button" className="scc-add" onClick={loadVisionModels}>Refresh models</button></div>}
                 </section>
-                {!isAnalyze && <section className="sec" data-sec="visual-style"><details className="scc-disclosure" style={{marginTop:0}}><summary>Art direction <span>{imageStyle?"Selected":"Optional"}</span></summary><div className="scc-disclosure-body"><StylePicker value={imageStyle} onChange={setImageStyle} disabled={submitting}/></div></details></section>}
+
                 {!isAnalyze && <section className="sec" data-sec="output-settings">
                   <div className="lab">Output settings <HelpTip text="Only settings supported by your selected model are shown."/></div>
                   <div className="image-studio__controls">

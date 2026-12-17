@@ -1,7 +1,7 @@
 import { useState, useId, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { AUDIO_ACCEPT, inspectAudioFile, audioDurationLabel } from "@/lib/creativeAudio";
-import { Info, Check, Plus, Trash2, Music2, Upload, X, ChevronDown, ArrowRight, Loader2 } from "lucide-react";
+import { Info, Check, Plus, Trash2, Music2, Upload, X, ChevronDown, ArrowRight, Loader2, Mic } from "lucide-react";
 import "./StudioCreativeControls.css";
 export function HelpTip({text}) {
   const [pos,setPos]=useState(null);
@@ -34,19 +34,21 @@ export function AudioAttachment({track,onRemove,disabled,role="Soundtrack",compa
   if(!track)return null;
   const duration=audioDurationLabel(track.duration??track.duration_seconds);
   return <div className={"scc-audio-attachment"+(compact?" compact":"")}>
-    <div className="scc-audio-file"><span className="scc-audio-mark"><Music2 size={16}/></span><div className="scc-audio-meta"><strong title={track.name}>{track.name}</strong><small>{role}{duration?" · "+duration:""}{" · "}{((track.blob?.size||track.size||0)/1048576).toFixed(1)} MB</small></div><span className="scc-audio-ready" title="Attached"><Check size={13}/></span>{onRemove&&<button type="button" className="scc-audio-remove" disabled={disabled} onClick={onRemove} aria-label={"Remove "+role.toLowerCase()}><X size={15}/></button>}</div>
+    <div className="scc-audio-file"><span className="scc-audio-mark">{role.toLowerCase().includes("voice")||role==="Narration"?<Mic size={16}/>:<Music2 size={16}/>}</span><div className="scc-audio-meta"><strong title={track.name}>{track.name}</strong><small>{role}{duration?" · "+duration:""}{" · "}{(track.blob?.size||track.size||0)<1048576?Math.max(1,Math.round((track.blob?.size||track.size||0)/1024))+" KB":((track.blob?.size||track.size||0)/1048576).toFixed(1)+" MB"}</small></div><span className="scc-audio-ready" title="Attached"><Check size={13}/></span>{onRemove&&<button type="button" className="scc-audio-remove" disabled={disabled} onClick={onRemove} aria-label={"Remove "+role.toLowerCase()}><X size={15}/></button>}</div>
     {!compact&&(url||providedUrl)&&<audio controls preload="metadata" src={url||providedUrl} aria-label={"Preview "+role.toLowerCase()}/>}
   </div>;
 }
 export function SoundtrackInput({track,onChange,disabled,onError,onEdit,canEdit,compact=false}) {
-  const input=useRef(null),request=useRef(0),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const input=useRef(null),request=useRef(0),[busy,setBusy]=useState(false),[error,setError]=useState(""),[role,setRole]=useState(track?.role||"music");
+  const chosenRole=track?.role||role;
   useEffect(()=>()=>{request.current++;},[]);
-  const select=async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;const id=++request.current;setBusy(true);setError("");try{const asset=await inspectAudioFile(file);if(id!==request.current)return;onChange(asset);}catch(err){if(id!==request.current)return;setError(err.message||"Could not read audio.");onError?.(err.message);}finally{if(id===request.current)setBusy(false);}};
+  const select=async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;const id=++request.current;setBusy(true);setError("");try{const asset=await inspectAudioFile(file);if(id!==request.current)return;onChange({...asset,role:chosenRole});}catch(err){if(id!==request.current)return;setError(err.message||"Could not read audio.");onError?.(err.message);}finally{if(id===request.current)setBusy(false);}};
   return <div className={"scc-soundtrack"+(compact?" compact":"")}>
-    {!compact&&<div className="scc-label"><span>Soundtrack</span><HelpTip text="Audio for your edited video. It is not sent to the AI model. Save the creative project to keep the audio privately."/></div>}
+    {!compact&&<div className="scc-label"><span>Uploaded audio</span><HelpTip text="Music and narration are mixed after generation. They do not control a character’s voice or mouth movement. Native voice reference requires a verified model and backend."/></div>}
+    {!compact&&<div className="scc-audio-role" role="group" aria-label="Audio role">{[["music","Music",Music2],["voice","Narration",Mic]].map(([value,label,Icon])=><button key={value} type="button" aria-pressed={chosenRole===value} className={chosenRole===value?"active":""} disabled={disabled||busy} onClick={()=>{setRole(value);if(track)onChange({...track,role:value});}}><Icon size={13}/>{label}</button>)}</div>}
     <input ref={input} type="file" accept={AUDIO_ACCEPT} style={{display:"none"}} disabled={disabled||busy} onChange={select}/>
-    {track?<><AudioAttachment track={track} role="Soundtrack" disabled={disabled||busy} onRemove={()=>{request.current++;setBusy(false);setError("");onChange(null);}} compact={compact}/><div className="scc-audio-actions"><button type="button" className="scc-add" disabled={disabled||busy} onClick={()=>input.current?.click()}>{busy?<Loader2 size={13} className="scc-spin"/>:<Upload size={13}/>} Replace</button>{canEdit&&<button type="button" className="scc-add scc-audio-mix" disabled={disabled||busy} onClick={onEdit}>Mix audio <ArrowRight size={13}/></button>}</div></>:<button type="button" className="scc-add scc-audio-add" disabled={disabled||busy} onClick={()=>input.current?.click()}>{busy?<Loader2 size={15} className="scc-spin"/>:<Music2 size={15}/>} {busy?"Reading audio…":"Add soundtrack"}{!compact&&<Plus size={13}/>}</button>}
+    {track?<><AudioAttachment track={track} role={chosenRole==="voice"?"Narration":"Music"} disabled={disabled||busy} onRemove={()=>{request.current++;setBusy(false);setError("");onChange(null);}} compact={compact}/>{!compact&&<div className="scc-audio-actions"><button type="button" className="scc-add" disabled={disabled||busy} onClick={()=>input.current?.click()}>{busy?<Loader2 size={13} className="scc-spin"/>:<Upload size={13}/>} Replace</button>{canEdit&&<button type="button" className="scc-add scc-audio-mix" disabled={disabled||busy} onClick={onEdit}>Mix audio <ArrowRight size={13}/></button>}</div>}{compact&&canEdit&&<button type="button" className="scc-add scc-audio-mix" disabled={disabled||busy} onClick={onEdit}>Mix <ArrowRight size={13}/></button>}</>:<button type="button" className="scc-add scc-audio-add" disabled={disabled||busy} onClick={()=>input.current?.click()}>{busy?<Loader2 size={15} className="scc-spin"/>:<Music2 size={15}/>} {busy?"Reading audio…":"Add audio"}{!compact&&<Plus size={13}/>}</button>}
     {error&&<p role="alert" className="scc-error">{error}</p>}
-    {!compact&&track&&!canEdit&&<span className="scc-audio-status">Ready for editing after generation</span>}
+    {!compact&&track&&<span className="scc-audio-status">{chosenRole==="voice"?"Narration overlay · not lip sync":"Music overlay"}{!canEdit?" · after generation":""}</span>}
   </div>;
 }

@@ -1,6 +1,9 @@
 import StudioWorkflowPanel from "@/components/hudby/StudioWorkflowPanel";
 import StudioEditorLauncher from "@/components/hudby/StudioEditorLauncher";
 import { HelpTip, StoryBeats, SoundtrackInput, AudioAttachment } from "@/components/hudby/StudioCreativeControls";
+import { SelectedStyle } from "@/components/hudby/GenerationStyleGallery";
+import { styleDirection } from "@/lib/generationStyles";
+import ScenePlanner from "@/components/hudby/ScenePlanner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
@@ -160,6 +163,9 @@ export default function Video() {
   const [shotComposition, setShotComposition] = useState("");
   const [lightingStyle, setLightingStyle] = useState("");
   const [visualStyle, setVisualStyle] = useState("");
+  const [customStyle,setCustomStyle]=useState("");
+  const [scenes,setScenes]=useState([]);
+  const [selectedScene,setSelectedScene]=useState(null);
   const [soundDirection, setSoundDirection] = useState("");
   const [composerExpanded, setComposerExpanded] = useState(true);
   const [mode, setMode] = useState("text");
@@ -597,7 +603,8 @@ export default function Video() {
     setCameraMovement("");
     setShotComposition("");
     setLightingStyle("");
-    setVisualStyle("");
+    if(tool.modelPool!=="generation")setVisualStyle("");
+    setSelectedScene(null);
     setSoundDirection("");
     setDialogueDirection("");
     setStoryBeats(["","",""]);
@@ -831,7 +838,7 @@ export default function Video() {
     if (activeTool.forceAudio && selectedModel.generate_audio !== true) return toast.error("No selected model supports native video audio.");
     if (estimatedCost === null) return toast.error("A reliable estimate is unavailable for these settings. Choose another model or adjust the inputs.");
     const nativeAudio=selectedModel.generate_audio===true && (generateAudio||activeTool.forceAudio);
-    const composedPrompt=activeTool.modelPool==="generation"?buildVideoCreativePrompt(prompt,{cameraMovement,shotComposition,lightingStyle,visualStyle,soundDirection:nativeAudio?soundDirection:"",dialogueDirection:nativeAudio?dialogueDirection:"",storyBeats}):prompt;
+    const composedPrompt=activeTool.modelPool==="generation"?buildVideoCreativePrompt(prompt,{cameraMovement,shotComposition,lightingStyle,visualStyle:styleDirection(visualStyle,customStyle),soundDirection:nativeAudio?soundDirection:"",dialogueDirection:nativeAudio?dialogueDirection:"",storyBeats}):prompt;
     if(composedPrompt.length>5000)return toast.error("Shorten the prompt or creative direction to stay within 5,000 characters.");
 
     submittingRef.current = true;
@@ -909,6 +916,8 @@ export default function Video() {
         setResultSoundtracks(current=>({...current,[created.id]:activeSoundtrack}));
         setSoundtrack(null);
       }
+      if(selectedScene&&activeTool.id==="text-to-video")setScenes(current=>current.map(s=>s.id===selectedScene?{...s,generationId:created.id}:s));
+      setSelectedScene(null);
       setActiveId(created.id);
       if (created.mode === "analysis") setAnalysisResult(String(created.settings?.analysis_result || ""));
       setPrompt("");
@@ -1051,7 +1060,7 @@ export default function Video() {
 
         <div className="body">
           <nav className="card tools" aria-label="Video workflows" data-component="ToolList">
-            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting||audioUploading||videoUploading} onSelect={selectTool} kind="video" toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(tool=>[tool.id,getVideoStudioModelPool(tool,modelCatalog).length]))} countsLoading={loading||modelRefreshing} onLibrary={openWorkspace} />
+            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting||audioUploading||videoUploading} onSelect={selectTool} kind="video" toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(tool=>[tool.id,getVideoStudioModelPool(tool,modelCatalog).length]))} countsLoading={loading||modelRefreshing} styleProps={activeTool.modelPool==="generation"?{value:visualStyle,custom:customStyle,onChange:setVisualStyle,onCustom:setCustomStyle}:null} onLibrary={openWorkspace} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
@@ -1078,7 +1087,7 @@ export default function Video() {
               {activeTool.requiresVideoUpload && <span className="need"><Upload size={13} />Needs video</span>}
               {activeTool.requiresImages && <span className="need"><ImagePlus size={13} />Needs images</span>}
               {activeGeneration && <span className="need">{activeOutputExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
-              {activeGeneration && <button type="button" className="ab" onClick={() => { setActiveId("new"); setPreviewUrl(""); setAnalysisResult(""); setPrompt(""); requestIdRef.current = null; }}><Sparkles size={14} />Tool guide</button>}
+              {activeGeneration && <button type="button" className="ab" onClick={() => { setActiveId("new"); setPreviewUrl(""); setAnalysisResult(""); setPrompt(""); setSelectedScene(null); requestIdRef.current = null; }}><Sparkles size={14} />Tool guide</button>}
             </div>
             {completed && activeGeneration.mode !== "analysis" && <div className="studio-output-toolbar" aria-label="Video output actions">
               {activeGeneration.expires_at && <TemporaryOutputNotice compact expiresAt={activeGeneration.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} onExpired={() => {
@@ -1156,8 +1165,9 @@ export default function Video() {
                   })}
                   <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={onSelectImages} className="hidden" />
                 </div>}
-                {(activeTool.modelPool==="generation"||activeTool.requiresParent)&&<div className="scc-composer-assets"><SoundtrackInput key={"composer-"+(activeId||"draft")} compact track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/><HelpTip text="Soundtrack is attached for local editing; it is not a native AI reference."/></div>}
+                {(activeTool.modelPool==="generation"||activeTool.requiresParent)&&<div className="scc-composer-assets"><SoundtrackInput key={"composer-"+(activeId||"draft")} compact track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/><HelpTip text="Uploaded music or narration is mixed in the editor. It is not a native AI voice reference."/></div>}
                 {activeTool.requiresAudioUpload&&<div className="scc-composer-assets">{audioUpload?<AudioAttachment track={audioUpload} role="AI voice reference" compact disabled={submitting||audioUploading} onRemove={removeAudioUpload}/>:<button type="button" className="scc-add" disabled={submitting||audioUploading} onClick={()=>audioFileRef.current?.click()}>{audioUploading?<Loader2 size={14} className="animate-spin"/>:<Mic size={14}/>} {audioUploading?"Uploading…":"Add WAV voice track"}</button>}</div>}
+                {activeTool.modelPool==="generation"&&(visualStyle||selectedScene)&&<div className="scc-composer-assets">{visualStyle&&<SelectedStyle value={visualStyle} custom={customStyle} disabled={submitting} onClear={()=>setVisualStyle("")}/>}{selectedScene&&<span className="gsg-chip">Scene {scenes.findIndex(s=>s.id===selectedScene)+1}<button type="button" disabled={submitting} onClick={()=>setSelectedScene(null)} aria-label="Clear scene"><X size={13}/></button></span>}</div>}
                 {activeTool.id !== "video-upscaling" && <textarea className="pr" id="video-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); createVideo(); } }} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} aria-label={activeTool.promptLabel || "Video prompt"} />}
                 {activeTool.requiresConsent && <label className="cons"><input type="checkbox" checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} /><span>I have permission to use this person's likeness and voice, and the uploaded image and script do not violate their rights.</span></label>}
                 <div className="crow">
@@ -1241,10 +1251,6 @@ export default function Video() {
                   <select id="video-lighting-style" className="fld" value={lightingStyle} onChange={(event) => setLightingStyle(event.target.value)} disabled={submitting}>
                     <option value="">Model decides</option><option value="soft natural daylight">Natural daylight</option><option value="warm golden-hour light">Golden hour</option><option value="dramatic cinematic lighting">Cinematic dramatic</option><option value="soft studio lighting">Studio softbox</option><option value="neon practical lighting">Neon</option><option value="low-key moody lighting">Low-key moody</option>
                   </select>
-                  <label className="hint" htmlFor="video-visual-style">Visual style</label>
-                  <select id="video-visual-style" className="fld" value={visualStyle} onChange={(event) => setVisualStyle(event.target.value)} disabled={submitting}>
-                    <option value="">Model decides</option><option value="photorealistic cinematic film">Photorealistic cinema</option><option value="premium commercial advertising">Premium commercial</option><option value="documentary realism">Documentary</option><option value="stylized animation">Stylized animation</option><option value="high-end product film">Product film</option><option value="analog film texture">Analog film</option>
-                  </select>
                   <div className="scc-label"><span>Direction guidance</span><HelpTip text="Camera, lighting and style are translated into prompt guidance, not unsupported model parameters."/></div>
                   <StoryBeats beats={storyBeats} onChange={setStoryBeats} disabled={submitting}/>
                 </details>}
@@ -1312,7 +1318,7 @@ export default function Video() {
                   <div className="rngl"><span>{selectedModel.upscale_factor?.min ?? 1}×</span><span>{selectedModel.upscale_factor?.max ?? 4}×</span></div>
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec" data-sec="video-format">
-                  <div className="lab">Duration <b>{duration ? duration + "s" : "—"}</b></div>
+                  <div className="lab">Duration {supportedDurations.length>0&&<HelpTip text={"Maximum "+Math.max(...supportedDurations)+" seconds per clip for the selected model and pricing mode."}/>} <b>{duration ? duration + "s" : "—"}</b></div>
                   <div className="video-duration-control">
                     <input
                       className={`fld video-duration-input${durationDraftInvalid ? " is-invalid" : ""}`}
@@ -1375,6 +1381,7 @@ export default function Video() {
                     return <button key={ratio} type="button" className={"rt " + (aspectRatio === ratio ? "on" : "")} aria-pressed={aspectRatio === ratio} onClick={() => setAspectRatio(ratio)}><i style={{ width: shape[0], height: shape[1] }} />{ratio}</button>;
                   })}</div>
                   {supportedDurations.length === 0 && <p className="hint">The selected model has no verified duration and resolution combinations.</p>}
+                  {activeTool.id==="text-to-video"&&<ScenePlanner supported={supportedDurations.filter(d=>pricedOptions.some(option=>Number(option.duration)===d&&option.resolution===selectedResolution&&option.aspect_ratio===aspectRatio&&String(option.quality||"")===String(selectedQuality||"")))} currentDuration={duration} scenes={scenes} onScenes={next=>{setScenes(next);if(!next.some(s=>s.id===selectedScene))setSelectedScene(null);}} selected={selectedScene} disabled={submitting||busy||modelRefreshing} generations={generations} onSelect={scene=>{setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/>}
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && supportedQualities.length > 1 && <section className="sec" data-sec="quality">
                   <div className="lab">Quality <span>{selectedQuality || "Default"}</span></div>
@@ -1399,7 +1406,7 @@ export default function Video() {
                 <div className="lh"><b>Your videos</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}
                 {!loading && generations.length === 0 && <div className="empty2"><b>Nothing here yet</b>Everything you create appears here for 24 hours.</div>}
-                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setActiveId(item.id); setPreviewUrl(""); setAnalysisResult(""); setPrompt(item.prompt || ""); setComposerExpanded(false); setExpiredOutput(item.status === "expired" || isVideoOutputExpired(item) ? item : null); }} title={item.prompt || item.model}>
+                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setSelectedScene(null); setActiveId(item.id); setPreviewUrl(""); setAnalysisResult(""); setPrompt(item.prompt || ""); setComposerExpanded(false); setExpiredOutput(item.status === "expired" || isVideoOutputExpired(item) ? item : null); }} title={item.prompt || item.model}>
                   <span className="history-tile__icon"><Film size={18} /></span><b>{item.prompt || VIDEO_STUDIO_TOOL_MAP[item.settings?.tool]?.label || "Untitled video"}</b><small>{item.model}</small><em>{statusLabels[item.status] || item.status}</em>
                 </button>)}</div>
               </>}
