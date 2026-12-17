@@ -429,7 +429,7 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
   }
   if (!isAvatar) {
     const requiredModalities = Array.isArray(model.hudby_required_input_modalities) ? model.hudby_required_input_modalities : [];
-    const suppliedModalities = new Set(["video", ...(promptInput || isUpscale ? ["text"] : [])]);
+    const suppliedModalities = new Set(["video", ...(promptInput && !isUpscale ? ["text"] : [])]);
     if (requiredModalities.some((modality: string) => !suppliedModalities.has(modality))) {
       return json({ error: "This model requires input types that are not supplied by the selected workflow." }, 400);
     }
@@ -463,6 +463,9 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
       Number(existing.settings?.upscale_factor || 0) === Number(body.upscale_factor || 0) &&
       Number(existing.settings?.creativity ?? null) === Number(body.creativity ?? null) &&
       Number(existing.settings?.duration || 0) === Number(body.duration || 0) &&
+      String(existing.settings?.resolution || "") === String(body.resolution || "") &&
+      String(existing.settings?.aspect_ratio || "") === String(body.aspect_ratio || "") &&
+      Boolean(existing.settings?.generate_audio) === (body.generate_audio === true) &&
       Number(existing.settings?.seed ?? null) === Number(body.seed ?? null) &&
       String(existing.settings?.quality || "") === String(body.quality || "") &&
       (existing.settings?.audio_input_storage_path || null) === (body.audio_input_storage_path || null) &&

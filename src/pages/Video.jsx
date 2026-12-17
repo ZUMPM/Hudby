@@ -193,7 +193,11 @@ export default function Video() {
   const videoResultModelRecord = [...models, ...Object.values(toolModels).flat(), ...analysisModels].find((item) => item.id === videoResultModelId) || null;
   const videoResultProvider = String(videoResultModelRecord?.provider || videoResultModelId.split("/")[0] || "AI").toLowerCase();
   const pricingAudioMode = selectedModel?.generate_audio === true ? Boolean(generateAudio) : Boolean(selectedModel?.hudby_audio_pricing_mode);
-  const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) => Boolean(option.generate_audio) === pricingAudioMode) || [];
+  const hasImageReferences = images.length > 0 && (activeTool.mode === "references" || activeTool.mode === "frames");
+  const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) =>
+    Boolean(option.generate_audio) === pricingAudioMode &&
+    (hasImageReferences ? option.reference_provider_cost_cents !== null : option.provider_cost_cents !== null)
+  ) || [];
   const supportedDurations = [...new Set(pricedOptions.map((option) => Number(option.duration)))].sort((a, b) => a - b);
   const durationControlActive = activeTool.modelPool === "generation" || activeTool.requiresParent;
   const durationDraftNumber = durationDraft.trim() === "" ? NaN : Number(durationDraft);

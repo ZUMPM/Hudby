@@ -51,6 +51,10 @@ export function getVideoOutputAvailabilityTimestamp(generation: any, now = Date.
   return new Date(now).toISOString();
 }
 
+const VERIFIED_VIDEO_SOURCE_DURATION_LIMITS: Record<string, number> = {
+  "x-ai/grok-imagine-video": 8.7,
+};
+
 const VERIFIED_VIDEO_REFERENCE_LIMITS: Record<string, number> = {
   "alibaba/happywan": 50,
   "alibaba/happywan-prime": 50,
@@ -283,7 +287,7 @@ export async function getVideoStudioCatalog(
       hudby_per_second_price_cents: getPerSecondRateCents(model),
       hudby_upscale_rates: getUpscaleRates(model),
       hudby_max_input_bytes: override?.max_input_bytes || VIDEO_BUCKET_MAX_BYTES,
-      hudby_max_duration_seconds: override?.max_duration_seconds || null,
+      hudby_max_duration_seconds: override?.max_duration_seconds || VERIFIED_VIDEO_SOURCE_DURATION_LIMITS[model.id] || null,
       hudby_supports_previous_job_id: override?.supports_previous_job_id === true,
     };
   }).filter((model: any) => !String(model?.id || "").toLowerCase().endsWith(":free") && !isExcludedVideoModelVariant(model) && !failedModels.has(model.id));

@@ -61,6 +61,15 @@ export function getVideoStudioModelPool(tool, catalog) {
       const required = Array.isArray(model.hudby_required_input_modalities) ? model.hudby_required_input_modalities : [];
       if (required.some((modality) => !["text", "video"].includes(modality))) return false;
     }
+    if (tool.requiresVideoUpload && !tool.analysis) {
+      const supplied = tool.id === "video-upscaling" ? ["video"] : ["text", "video"];
+      const required = Array.isArray(model.hudby_required_input_modalities) ? model.hudby_required_input_modalities : [];
+      if (required.some((modality) => !supplied.includes(modality))) return false;
+    }
+    if (tool.requiresParent) {
+      const required = Array.isArray(model.hudby_required_input_modalities) ? model.hudby_required_input_modalities : [];
+      if (required.some((modality) => !["text", "video"].includes(modality))) return false;
+    }
     // Required modalities are request constraints, not just general model capabilities.
     // Avatar IV is the documented exception: a text script plus HeyGen voice_id
     // satisfies its image/audio baseline without an audio reference.
