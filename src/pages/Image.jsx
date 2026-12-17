@@ -23,7 +23,7 @@ import { providerLogo } from "@/components/hudby/ChatComposer";
 import StudioPromptBar from "@/components/hudby/StudioPromptBar";
 import { StudioInspectorNav, StudioComposerActions } from "@/components/hudby/StudioInspectorNav";
 import StudioMediaPicker, { openStudioMedia } from "@/components/hudby/StudioMediaPicker";
-import { ElementSaveForm } from "@/components/hudby/StudioElements";
+import { ElementSaveForm, StudioCharacterGallery } from "@/components/hudby/StudioElements";
 import { fetchCreativeMedia } from "@/lib/creativeProjects";
 import StudioSettingsSkeleton from "@/components/hudby/StudioSettingsSkeleton";
 import "./Image.css";
@@ -180,7 +180,9 @@ export default function ImageStudio() {
   const [inspector,setInspector]=useState("main");
   const [referenceBusy,setReferenceBusy]=useState(false);
   const [elementSource,setElementSource]=useState(null);
+  const inspectorScroll=useRef(null);
   const openInspector=(id)=>{if(referenceBusy)return;setSettingsTab("settings");setInspector(id);};
+  useEffect(()=>{if(inspectorScroll.current)inspectorScroll.current.scrollTop=0;},[inspector,settingsTab]);
   const [activeWorkspace, setActiveWorkspace] = useState("CREATE");
   const [selectedTool, setSelectedTool] = useState("text-to-image");
   const [visionModels, setVisionModels] = useState([]);
@@ -418,7 +420,7 @@ export default function ImageStudio() {
     const selected = files.slice(0, room);
     if (!selected.length) {
       event.target.value = "";
-      return;
+      return false;
     }
     const existingBytes = references.reduce((sum, item) => sum + Number(item.file?.size || 0), 0) + Number(markupReference?.file?.size || 0);
     if (
@@ -427,7 +429,7 @@ export default function ImageStudio() {
     ) {
       toast.error(`Use PNG, JPG or WebP images, up to 5 MB each and ${maxInlineImageLabel} MB combined for this routing option. Files stay in browser memory.`);
       event.target.value = "";
-      return;
+      return false;
     }
     const added = selected.map((file) => {
       const preview_url = URL.createObjectURL(file);
@@ -436,14 +438,15 @@ export default function ImageStudio() {
     });
     setReferences((current) => [...current, ...added]);
     event.target.value = "";
+    return true;
   };
 
   const attachLibraryReference=async(item)=>{
     if(referenceBusy||submitting||references.length>=effectiveMaxReferences)return;
     setReferenceBusy(true);
     try{const {source}=await openStudioMedia(item,"image");if(!source?.blob)throw new Error("Choose an image.");
-      await onSelectReferences({target:{files:[new File([source.blob],source.name,{type:source.blob.type})],value:""}});
-      setShowReferences(true);setComposerExpanded(true);openInspector("main");
+      const attached=await onSelectReferences({target:{files:[new File([source.blob],source.name,{type:source.blob.type})],value:""}});
+      if(attached){setShowReferences(true);setComposerExpanded(true);setInspector("main");}
     }catch(error){toast.error(error.message||"Could not attach image.");}finally{setReferenceBusy(false);}
   };
   const onSelectMarkup = async (event) => {
@@ -911,7 +914,7 @@ export default function ImageStudio() {
     tools,
   })).filter((group) => group.tools.length > 0);
   const ActiveToolIcon = IMAGE_TOOL_ICONS[selectedTool] || ImageIcon;
-  const inspectorOptions=[...(inspector==="save-element"?[{id:"save-element",label:"Save element",description:"Create a reusable private reference"}]:[]),...((isAnalyze||effectiveMaxReferences>0)?[{id:"references",label:"Reference library",description:"Choose an existing image",disabled:referenceBusy||submitting||references.length>=effectiveMaxReferences}]:[]),...(!isAnalyze&&(seedSupported||compressionRange&&["jpeg","webp"].includes(String(currentSettings.output_format||"").toLowerCase())||supportsGif&&gifEnabled)?[{id:"advanced",label:"Advanced",description:"Seed and output options"}]:[])];
+  const inspectorOptions=[{id:"characters",label:"Characters",description:"Your reusable portraits"},...(inspector==="save-element"?[{id:"save-element",label:"Save element",description:"Create a reusable private reference"}]:[]),...((isAnalyze||effectiveMaxReferences>0)?[{id:"references",label:"Reference library",description:"Choose an existing image",disabled:referenceBusy||submitting||references.length>=effectiveMaxReferences}]:[]),...(!isAnalyze&&(seedSupported||compressionRange&&["jpeg","webp"].includes(String(currentSettings.output_format||"").toLowerCase())||supportsGif&&gifEnabled)?[{id:"advanced",label:"Advanced",description:"Seed and output options"}]:[])];
   const canSubmit = !referenceBusy && !loading && !loadingEndpoints && !submitting && (isAnalyze
     ? Boolean(visionModelId && references.length && !visionLoading && !analysisPendingId)
     : Boolean(selectedModel && selectedEndpoint && prompt.trim() &&
@@ -948,7 +951,7 @@ export default function ImageStudio() {
               setPrompt("");
               if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
               setAnalysisResult(null);
-            }} kind="image" toolIcons={IMAGE_TOOL_ICONS} modelCounts={Object.fromEntries(imageToolGroups.flatMap(group=>group.tools.map(tool=>[tool.id,group.workspace==="ANALYZE"?(visionLoaded&&!visionError?visionModels.length:undefined):group.workspace==="EDIT"?models.filter(item=>item.supported_parameters?.input_references?.type==="range").length:models.length])))} countsLoading={loading||visionLoading} styleProps={isAnalyze?null:{value:imageStyle,custom:customStyle,onChange:style=>{setImageStyle(style);setComposerExpanded(true);},onCustom:setCustomStyle,onCreateReference:activeWorkspace==="CREATE"&&selectedTool==="text-to-image"?(description)=>{if(prompt.trim()&&!window.confirm("Replace the current prompt with a style-reference prompt?"))return;setImageStyle("custom");setPrompt("Create a representative reference image showing this visual aesthetic: "+description);setComposerExpanded(true);}:undefined}} onLibrary={openWorkspace} />
+            }} kind="image" toolIcons={IMAGE_TOOL_ICONS} modelCounts={Object.fromEntries(imageToolGroups.flatMap(group=>group.tools.map(tool=>[tool.id,group.workspace==="ANALYZE"?(visionLoaded&&!visionError?visionModels.length:undefined):group.workspace==="EDIT"?models.filter(item=>item.supported_parameters?.input_references?.type==="range").length:models.length])))} countsLoading={loading||visionLoading} styleProps={isAnalyze?null:{value:imageStyle,custom:customStyle,onChange:style=>{setImageStyle(style);setComposerExpanded(true);},onCustom:setCustomStyle,onCreateReference:activeWorkspace==="CREATE"&&selectedTool==="text-to-image"?(description)=>{if(prompt.trim()&&!window.confirm("Replace the current prompt with a style-reference prompt?"))return;setImageStyle("custom");setPrompt("Create a representative reference image showing this visual aesthetic: "+description);setComposerExpanded(true);}:undefined}} onCharacters={()=>openInspector("characters")} onLibrary={openWorkspace} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
@@ -989,7 +992,7 @@ export default function ImageStudio() {
             </div>
             {activeImages.length > 0 && activeGeneration && <div className="studio-output-toolbar" aria-label="Image output actions">
               {activeImage?.expires_at && <TemporaryOutputNotice compact expiresAt={activeImage.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} isProviderHosted={activeImage.hosted_by !== "supabase"} onExpired={() => setNow(Date.now())} />}
-              <div className="studio-output-actions"><button type="button" className="studio-output-action" title="Open canvas editor" disabled={activeImageExpired || !activeImage?.url} onClick={() => setEditorIntent({media:"image",edit:"Adjust",direct:true})}><ImageIcon size={14}/><span>Edit canvas</span></button><button type="button" className="studio-output-action" disabled={referenceBusy||activeImageExpired||!activeImage?.url||!["image/png","image/jpeg","image/webp"].includes(activeImage?.media_type)} onClick={()=>{setElementSource({url:activeImage.url,name:activeGeneration.prompt||"Untitled element"});openInspector("save-element");}}><UserRound size={14}/><span>Save element</span></button>
+              <div className="studio-output-actions"><button type="button" className="studio-output-action" title="Open canvas editor" disabled={activeImageExpired || !activeImage?.url} onClick={() => setEditorIntent({media:"image",edit:"Adjust",direct:true})}><ImageIcon size={14}/><span>Edit canvas</span></button><button type="button" className="studio-output-action" disabled={referenceBusy||activeImageExpired||!activeImage?.url||!["image/png","image/jpeg","image/webp"].includes(activeImage?.media_type)} onClick={()=>{setElementSource({url:activeImage.url,name:activeGeneration.prompt||"Untitled element"});openInspector("save-element");}}><UserRound size={14}/><span>{selectedTool==="character"?"Save character":"Save element"}</span></button>
                 <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
                 <button type="button" className="studio-output-action studio-output-action--primary" title="Download image" aria-label="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={14} /><span>Download</span></button>
               </div>
@@ -1082,7 +1085,7 @@ export default function ImageStudio() {
             <StudioPromptBar id="image-studio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
             <div className="composer" data-component="PromptBar" data-has-image-actions={activeImages.length > 0 && Boolean(activeGeneration) ? "true" : "false"}>
               <div className="composer__body" id="image-studio-composer-body">
-                <StudioComposerActions disabled={submitting||referenceBusy} onUpload={effectiveMaxReferences>references.length?()=>{setShowReferences(true);fileRef.current?.click();}:null} onLibrary={effectiveMaxReferences>references.length?()=>openInspector("references"):null} onSettings={()=>openInspector("main")}/>
+                <StudioComposerActions activePanel={inspector} onCharacters={()=>openInspector("characters")} disabled={submitting||referenceBusy} onUpload={effectiveMaxReferences>references.length?()=>{setShowReferences(true);fileRef.current?.click();}:null} onLibrary={effectiveMaxReferences>references.length?()=>openInspector("references"):null} onSettings={()=>openInspector("main")}/>
                   <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
                     {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
                     {!isAnalyze && <button type="button" className="pp" onClick={() => improvePrompt("detail")}><WandSparkles size={12} />Improve prompt</button>}
@@ -1097,8 +1100,8 @@ export default function ImageStudio() {
                         : <button type="button" onClick={() => fileRef.current?.click()} disabled={references.length >= effectiveMaxReferences || (!isAnalyze && loadingEndpoints)}><ImagePlus size={17} /><span>{label}</span><i className={index === 0 && (isAnalyze || selectedToolConfig?.requiresReference) ? "rq" : ""}>{index === 0 && (isAnalyze || selectedToolConfig?.requiresReference) ? "required" : "optional"}</i></button>}
                     </div>;
                   })}
-                  <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple={!isAnalyze} onChange={onSelectReferences} className="hidden" />
                 </div>}
+                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple={!isAnalyze} disabled={referenceBusy||submitting} onChange={onSelectReferences} className="hidden" />
                 {references.length > 0 && !isAnalyze && supportsMarkup && selectedTool === "inpainting" && <div className="image-studio__markup">
                   {markupReference ? <div className="image-studio__markup-preview"><img src={markupReference.preview_url} alt="Markup overlay preview" /><span>{markupReference.name}</span><button type="button" onClick={removeMarkup} title="Remove markup"><X size={12} /></button></div>
                     : <button type="button" className="image-studio__markup-upload" onClick={() => markupFileRef.current?.click()}><Upload size={13} />Upload transparent PNG markup</button>}
@@ -1171,10 +1174,11 @@ export default function ImageStudio() {
               <button type="button" role="tab" aria-selected={settingsTab === "settings"} className={settingsTab === "settings" ? "on" : ""} onClick={() => openInspector("main")}>Settings</button>
               <button type="button" role="tab" aria-selected={settingsTab === "library"} className={settingsTab === "library" ? "on" : ""} disabled={referenceBusy} onClick={() => setSettingsTab("library")}>Library</button>
             </div>
-            <div className="sb" data-studio-inspector={settingsTab==="settings"?inspector:"history"}>
+            <div ref={inspectorScroll} className="sb" data-studio-inspector={settingsTab==="settings"?inspector:"history"}>
               {settingsTab === "settings" && (isAnalyze ? visionLoading : loading) ? <StudioSettingsSkeleton /> : settingsTab === "settings" ? <>
                 <StudioInspectorNav value={inspector} onChange={openInspector} options={inspectorOptions}/>
-                {inspector==="save-element"&&elementSource&&<ElementSaveForm key={elementSource.url} defaultName={selectedTool==="character"?"My character":""} getSource={()=>fetchCreativeMedia(elementSource.url,elementSource.name,"image")} onCancel={()=>{setElementSource(null);openInspector("main");}} onSaved={()=>{setElementSource(null);openInspector("main");toast.success("Saved to your private Elements.");}}/>}
+                {inspector==="save-element"&&elementSource&&<ElementSaveForm key={elementSource.url} defaultName={selectedTool==="character"?"My character":""} lockType={selectedTool==="character"} getSource={()=>fetchCreativeMedia(elementSource.url,elementSource.name,"image")} onCancel={()=>{setElementSource(null);openInspector("main");}} onSaved={()=>{setElementSource(null);openInspector("main");toast.success("Saved to your private Elements.");}}/>}
+                {inspector==="characters"&&<StudioCharacterGallery busy={referenceBusy||submitting} canAttach={!loading&&!loadingEndpoints&&effectiveMaxReferences>references.length} unavailableReason={references.length>=effectiveMaxReferences&&references.length?"Remove a reference to make room for a character.":"Choose a model that accepts image references."} onAttach={attachLibraryReference} getCurrentSource={activeImage?.url&&!activeImageExpired&&["image/png","image/jpeg","image/webp"].includes(activeImage?.media_type)?()=>fetchCreativeMedia(activeImage.url,"Character portrait","image"):null}/>}
                 {inspector==="references"&&<div className="si-reference-panel"><StudioMediaPicker kind="image" onBack={()=>openInspector("main")} onSelect={attachLibraryReference} busy={referenceBusy} actionLabel="Use as reference" referencesOnly/></div>}
                 <section className="sec" data-sec="model">
                   <div className="lab">Model <span>{isAnalyze ? (visionLoading ? "Loading…" : visionModels.length + " via OpenRouter") : availableImageModels.length + " via OpenRouter"}</span></div>
