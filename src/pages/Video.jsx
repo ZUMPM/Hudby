@@ -1256,12 +1256,12 @@ export default function Video() {
                   <div className="studio-empty-state__content">
                     <span className="studio-empty-state__eyebrow">VIDEO STUDIO</span>
                     <h3>{activeTool.requiresVideoUpload ? "Bring a video to work with" : activeTool.requiresAudioUpload ? "Match a portrait to audio" : activeTool.requiresImages ? "Turn images into motion" : activeTool.requiresParent ? "Continue your video project" : "Turn your idea into motion"}</h3>
-                    <p>{activeTool.requiresVideoUpload ? "Upload your clip to analyze, transform or refine it with AI." : activeTool.requiresAudioUpload ? "Add a portrait and a WAV audio track. HUDBY will synchronize the portrait to the supplied speech." : activeTool.requiresImages ? "Add your starting image, describe the movement and generate a video." : activeTool.requiresParent ? "Choose the source project or clip, then describe how you want to extend it." : "Describe the scene, camera movement and atmosphere. Choose your model and settings, then generate."}</p>
+                    <p>{activeTool.requiresVideoUpload ? "Upload a clip to analyze or edit." : activeTool.requiresAudioUpload ? "Add a portrait and WAV audio to synchronize speech." : activeTool.requiresImages ? "Add an image and describe the movement." : activeTool.requiresParent ? "Choose a clip and describe what happens next." : "Describe your scene. Choose a model and create."}</p>
                     {activeTool.requiresImages && images.length === 0 && <button type="button" className="drop" onClick={() => fileRef.current?.click()} disabled={loading || !selectedModel}>
-                      <span className="big-ic"><Upload size={22} /></span><b>{uploadLabel}</b><span>Choose an image or add it in the prompt bar below</span><small>PNG, JPG or WebP · 2 MB each · secure temporary upload</small>
+                      <span className="big-ic"><Upload size={22} /></span><b>{uploadLabel}</b><small>PNG, JPG or WebP · 2 MB each · private upload</small>
                     </button>}
                     {activeTool.requiresVideoUpload && !videoUpload && <button type="button" className="drop" onClick={() => videoFileRef.current?.click()} disabled={videoUploading || submitting}>
-                      <span className="big-ic">{videoUploading ? <Loader2 size={22} className="animate-spin" /> : <Upload size={22} />}</span><b>{videoUploading ? "Uploading " + videoUploadProgress + "%" : "Upload an MP4 video"}</b><span>Choose the clip you want HUDBY to analyze or edit</span><small>Private upload · MP4 · up to {Math.round(uploadMaxBytes / (1024 * 1024))} MB{uploadMaxSeconds ? " · " + uploadMaxSeconds + "s max" : ""}</small>
+                      <span className="big-ic">{videoUploading ? <Loader2 size={22} className="animate-spin" /> : <Upload size={22} />}</span><b>{videoUploading ? "Uploading " + videoUploadProgress + "%" : "Upload an MP4 video"}</b><small>Private upload · MP4 · up to {Math.round(uploadMaxBytes / (1024 * 1024))} MB{uploadMaxSeconds ? " · " + uploadMaxSeconds + "s max" : ""}</small>
                     </button>}
                   </div>
                 </>}
@@ -1295,7 +1295,7 @@ export default function Video() {
               <div className="composer__body" id="video-studio-composer-body">
               <div className="cbox">
                 {!storyPanel&&<>{activeTool.requiresImages && <div className="slots">
-                  {activeTool.mode !== "frames" && <p className="hint">Up to {imageInputLimit} reference images · 2 MB each.</p>}
+                  {activeTool.mode !== "frames" && <div className="hint si-inline-help"><span>References</span><HelpTip text={"Up to "+imageInputLimit+" images, 2 MB each."}/></div>}
                   {Array.from({ length: activeTool.mode==="frames"?imageSlotCount:Math.min(imageSlotCount,images.length+1) }).map((_, index) => {
                     const image = images[index];
                     const label = activeTool.mode === "frames" ? (frameSlotRoles[index] === "first_frame" ? "First frame" : "Last frame") : avatarMode?"Character portrait":"Reference " + (index + 1);
@@ -1394,12 +1394,12 @@ export default function Video() {
 
                 {avatarMode&&<section className="sec si-avatar-steps" data-sec="avatar-steps"><div className="studio-setting-heading">Character setup</div><button type="button" onClick={()=>openInspector("characters")}><span className="si-step-number">{images.length?"✓":"1"}</span><span><strong>Character</strong><small>{images[0]?.name||"Choose a saved portrait or upload"}</small></span><span>›</span></button><button type="button" onClick={()=>openInspector("voice")}><span className="si-step-number">{audioUpload?"✓":"2"}</span><span><strong>Voice track</strong><small>{audioUpload?"Narration attached":"Generate or upload WAV narration"}</small></span><span>›</span></button><button type="button" onClick={()=>openInspector("performance")}><span className="si-step-number">3</span><span><strong>Performance</strong><small>Optional motion and expression</small></span><span>›</span></button><p className="hint">Confirm likeness and voice permission in the prompt before generating.</p></section>}
                 {activeTool.modelPool === "avatar" && <section className="sec" data-sec="avatar-script">
-                  <div className="lab">Spoken script <span>Optional when uploading your own audio</span></div>
+                  <div className="lab">Spoken script <HelpTip text="Optional when uploading your own audio. Generate narration in Voice & Audio and return using Use in Talking Photo or Use in Presenter. A selected saved character can return with the narration."/></div>
                   <textarea className="fld" rows={5} maxLength={5000} value={speechScript} onChange={(event) => setSpeechScript(event.target.value)} placeholder="Write the exact words your presenter should speak…" aria-label="Presenter spoken script" disabled={submitting} />
                   <button type="button" className="ab" disabled={!speechScript.trim() || submitting||imageUploading||referenceBusy||audioUploading} onClick={() => navigate("/voice-audio", {
                     state: { hudbyHandoff: { target: "voice-audio", toolId: "voiceover", prompt: speechScript.trim(), source: "video-presenter-script", characterId: images[0]?.characterId||null, motionPrompt:prompt.trim().slice(0,1000) } },
                   })}><Mic size={13}/>Generate voice track</button>
-                  <p className="hint">Generate narration in Voice &amp; Audio and return with “Use in Talking Photo” or “Use in Presenter”. {images[0]?.characterId?"Your saved character will return with this narration.":"Select a saved character first to bring the same portrait back automatically."}</p>
+                  <div className="si-inline-help"><span>{images[0]?.characterId?"Saved character selected":"Select a saved character to reuse it"}</span><HelpTip text={images[0]?.characterId?"Your saved character will return with this narration.":"Select a saved character first to bring the same portrait back automatically."}/></div>
                 </section>}
                 {activeTool.modelPool === "avatar" && <section className="sec" data-sec="avatar-controls">
                   <div className="lab">Presenter controls <span>{selectedModel?.hudby_provider_slug||"Model-specific"}</span></div>
@@ -1414,7 +1414,7 @@ export default function Video() {
                     </select>
                   </>}
                   {allowedProviderOptions.has("remove_background") && <label className="cons"><input type="checkbox" checked={avatarRemoveBackground} onChange={(event) => setAvatarRemoveBackground(event.target.checked)} disabled={submitting}/><span>Remove the portrait background</span></label>}
-                  <p className="hint">Choose the speaking voice in Voice &amp; Audio before returning the generated WAV narration here.</p>
+                  <div className="si-inline-help"><span>Voice settings</span><HelpTip text="Choose the speaking voice in Voice & Audio before returning the generated WAV narration here."/></div>
                 </section>}
                 {activeTool.requiresAudioUpload && <section className="sec" data-sec="source-audio">
                   <div className="lab">Audio track <span>WAV · up to 20 MB · 3–180 seconds</span></div>
@@ -1458,7 +1458,7 @@ export default function Video() {
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec" data-sec="video-format">
                   <div className="studio-setting-heading">Video format</div>{sceneCapable&&<div className="si-video-mode"><button type="button" aria-pressed={!selectedScene} disabled={submitting} onClick={()=>{setSelectedScene(null);openInspector("main");}}>Single clip</button><button type="button" aria-pressed={Boolean(selectedScene)} disabled={submitting} onClick={()=>openInspector("scenes")}>Scenes {plannedSeconds?("· "+plannedSeconds+"s"):""}</button></div>}
-                  <><div className="lab">Clip duration {supportedDurations.length>0&&<HelpTip text={"Maximum "+Math.max(...supportedDurations)+" seconds per clip for the selected model and pricing mode."}/>} <b>{duration ? duration + "s" : "—"}</b></div>
+                  <><div className="lab">Clip duration {supportedDurations.length>0&&<HelpTip text={supportedDurations.every((value,index)=>index===0||value===supportedDurations[index-1]+1)?"Supported duration: "+supportedDurations[0]+"–"+supportedDurations[supportedDurations.length-1]+" seconds per clip.":"Supported durations: "+supportedDurations.join(", ")+" seconds per clip."}/>} <b>{duration ? duration + "s" : "—"}</b></div>
                   <div className="video-duration-control">
                     <input
                       className={`fld video-duration-input${durationDraftInvalid ? " is-invalid" : ""}`}
@@ -1505,15 +1505,7 @@ export default function Video() {
                     </div>
                   </div>
                   {selectedScene&&<button type="button" className="si-element-secondary" onClick={()=>openInspector("scenes")}>{sceneDurationMismatch?"Resolve scene duration":"Edit selected scene duration"}</button>}
-                  <p id="video-duration-hint" className={`hint video-duration-hint${durationDraftInvalid ? " is-invalid" : ""}`} role={durationDraftInvalid ? "status" : undefined}>
-                    {durationDraftInvalid
-                      ? durationDraftMessage
-                      : supportedDurations.length
-                        ? (supportedDurations.every((value, index) => index === 0 || value === supportedDurations[index - 1] + 1)
-                          ? `Enter ${supportedDurations[0]}–${supportedDurations[supportedDurations.length - 1]} seconds.`
-                          : `Supported durations: ${supportedDurations.join(", ")} seconds.`)
-                        : "No verified durations are available for this model."}
-                  </p>
+                  {(durationDraftInvalid||!supportedDurations.length)&&<p id="video-duration-hint" className={`hint video-duration-hint${durationDraftInvalid ? " is-invalid" : ""}`} role={durationDraftInvalid ? "status" : undefined}>{durationDraftInvalid?durationDraftMessage:"No verified durations are available for this model."}</p>}
                   </>
 
                   <div className="lab" style={{ marginTop: 14 }}>Resolution <b>{resolution || "—"}</b></div>
@@ -1577,10 +1569,10 @@ export default function Video() {
               </>}
             </div>
             {!storyPanel&&<div className="costbox">
-              <div><small>{selectedScene?"Estimated credits · current clip":"Estimated credits"}</small><b><Sparkles size={14} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}<em>credits</em></b></div>
-              <span>{estimatedCost === null ? "Set model and options to see estimate." : "Provider estimate · final charge may vary."}</span>
+              <div><small className="si-cost-label">{selectedScene?"Clip estimate":"Estimated credits"} <HelpTip text="Provider estimate. The final charge may vary."/></small><b><Sparkles size={14} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}<em>credits</em></b></div>
+              {estimatedCost===null&&<span>Choose model and settings to see estimate.</span>}
             </div>}
-            <div className="note"><Clock3 size={14} />Outputs are kept privately for 24 hours, then deleted.</div>
+            <div className="note"><Clock3 size={14}/><span>Outputs expire in 24 hours</span><HelpTip text="Generated outputs are kept privately for 24 hours, then deleted."/></div>
           </aside>
         </div>
       </div>

@@ -1007,9 +1007,9 @@ export default function ImageStudio() {
                 <div className="studio-empty-state__content">
                   <span className="studio-empty-state__eyebrow">IMAGE STUDIO</span>
                   <h3>{isAnalyze ? "Understand any image" : selectedToolConfig?.requiresReference ? "Start with a source image" : "Bring your idea to life"}</h3>
-                  <p>{isAnalyze ? "Upload an image and ask a question to uncover details, text and visual context." : selectedToolConfig?.requiresReference ? "Add a reference image, then describe the changes you want HUDBY to make." : "Describe the image you want to create. Refine the look with your model and settings, then generate."}</p>
+                  <p>{isAnalyze ? "Upload an image and ask a question." : selectedToolConfig?.requiresReference ? "Add an image and describe your changes." : "Describe your idea. Choose a model and create."}</p>
                   {(isAnalyze || selectedToolConfig?.requiresReference) && references.length === 0 && <button type="button" className="drop" onClick={() => fileRef.current?.click()} disabled={loading || loadingEndpoints || (!isAnalyze && !selectedModel)}>
-                    <span className="big-ic"><Upload size={22} /></span><b>{isAnalyze ? "Upload an image to analyze" : "Add a source image"}</b><span>Choose the image you want to inspect or edit</span><small>PNG, JPG or WebP · secure temporary processing</small>
+                    <span className="big-ic"><Upload size={22} /></span><b>{isAnalyze ? "Upload an image to analyze" : "Add a source image"}</b><small>PNG, JPG or WebP · private upload</small>
                   </button>}
                 </div>
               </div>}
@@ -1102,7 +1102,7 @@ export default function ImageStudio() {
                   {markupReference ? <div className="image-studio__markup-preview"><img src={markupReference.preview_url} alt="Markup overlay preview" /><span>{markupReference.name}</span><button type="button" onClick={removeMarkup} title="Remove markup"><X size={12} /></button></div>
                     : <button type="button" className="image-studio__markup-upload" onClick={() => markupFileRef.current?.click()}><Upload size={13} />Upload transparent PNG markup</button>}
                   <input ref={markupFileRef} type="file" accept="image/png" onChange={onSelectMarkup} className="hidden" />
-                  <p className="hint">Transparent PNG overlay · dimensions should match the source image.</p>
+                  <div className="si-inline-help"><span>PNG overlay</span><HelpTip text="Use a transparent PNG with dimensions matching the source image."/></div>
                 </div>}
                 {markupReference && (!supportsMarkup || isAnalyze) && <div className="image-studio__notice"><AlertCircle size={13} /><span className="flex-1">This model or workflow does not support markup overlays.</span><button type="button" onClick={removeMarkup} className="underline">Remove</button></div>}
                 {!isAnalyze&&imageStyle&&<div className="scc-composer-assets"><SelectedStyle value={imageStyle} custom={customStyle} onClear={()=>setImageStyle("")} disabled={submitting}/></div>}
@@ -1251,10 +1251,9 @@ export default function ImageStudio() {
               </>}
             </div>
             <div className="costbox">
-              <div><small>{isAnalyze ? "Analysis cost" : "Image cost"}</small><b><Sparkles size={14} />Usage-based<em>credits</em></b></div>
-              <span>{isAnalyze ? "Charged by actual token usage." : "Final charge reflects provider usage."}</span>
+              <div><small className="si-cost-label">{isAnalyze ? "Analysis cost" : "Image cost"} <HelpTip text={isAnalyze?"Charged by actual token usage.":"Final charge reflects provider usage."}/></small><b><Sparkles size={14} />Usage-based<em>credits</em></b></div>
             </div>
-            <div className="note"><Clock3 size={14} />Outputs are kept privately for 24 hours, then deleted.</div>
+            <div className="note"><Clock3 size={14} /><span>Outputs expire in 24 hours</span><HelpTip text="Generated outputs are kept privately for 24 hours, then deleted."/></div>
           </aside>
         </div>
 

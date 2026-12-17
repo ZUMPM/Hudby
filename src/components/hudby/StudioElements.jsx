@@ -1,3 +1,4 @@
+import { HelpTip } from "./StudioCreativeControls";
 import { useEffect, useState } from "react";
 import { Plus, Upload, Images, Loader2, Trash2, RefreshCw, Check, X } from "lucide-react";
 import { ELEMENT_TYPES, saveCreativeElement, listCreativeElements, deleteCreativeElement } from "@/lib/creativeElements";
@@ -14,7 +15,7 @@ export function ElementSaveForm({getSource=null,defaultName="",defaultType="Char
   }catch(e){setError(e.message||"Could not save element.");}finally{setBusy(false);}
  };
  return <form className="si-element-form" onSubmit={save}>
- <p>Save a private reference you can reuse in Image and Video Studio. A compatible reference copy is stored separately from temporary generations.</p>
+ <div className="si-help-heading si-element-intro"><strong>{lockType?"Save character":"Save reference"}</strong><HelpTip text="Save a private reference you can reuse in Image and Video Studio. A compatible reference copy is stored separately from temporary generations."/></div>
  {!getSource&&<label className="si-element-upload"><Upload size={17}/><span>{file?file.name:"Choose a reference image"}</span><input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];setFile(f||null);if(f&&!name.trim())setName(f.name.replace(/\.[^.]+$/,"").slice(0,80));}}/></label>}
  <label>Name<input required value={name} maxLength={80} onChange={e=>setName(e.target.value)} placeholder="e.g. Emily" disabled={busy}/></label>
  {!lockType&&<label>Type<select value={type} onChange={e=>setType(e.target.value)} disabled={busy}>{ELEMENT_TYPES.map(t=><option key={t}>{t}</option>)}</select></label>}
@@ -43,7 +44,7 @@ export function StudioCharacterGallery({onAttach,canAttach=false,busy=false,unav
  const visible=items.filter(x=>(x.name+" "+(x.description||"")).toLowerCase().includes(query.trim().toLowerCase()));
  const current=visible.find(x=>x.id===selected);
  return <div className="si-character-gallery">
- <p className="si-character-intro">Reuse a private portrait across generations. Consistency depends on the model and prompt.</p>
+ <div className="si-help-heading si-character-intro"><span>Saved portraits</span><HelpTip text="Reuse a private portrait across generations. Consistency depends on the model and prompt."/></div>
  {creating?<ElementSaveForm lockType defaultName={creating==="current"?"My character":""} getSource={creating==="current"?getCurrentSource:null} onSaved={record=>{setCreating("");setSelected(record.id);setRevision(v=>v+1);}} onCancel={()=>setCreating("")}/>:<>
  <div className="si-character-actions"><button type="button" className="si-element-primary" disabled={busy} onClick={()=>setCreating("upload")}><Plus size={15}/> New character</button>{getCurrentSource&&<button type="button" className="si-element-secondary" disabled={busy} onClick={()=>setCreating("current")}>Save current portrait</button>}<button type="button" className="si-element-secondary" disabled={busy||loading} onClick={()=>setRevision(v=>v+1)} aria-label="Refresh characters"><RefreshCw size={14}/></button></div>
  <input className="si-character-search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search your characters" aria-label="Search characters"/>

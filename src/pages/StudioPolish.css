@@ -213,3 +213,30 @@
 :is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-empty-state__content p{max-width:40ch!important;font-size:12px!important}
 :is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-empty-state__content h3{font-size:clamp(19px,2vw,25px)!important}
 @media(max-width:700px){:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-wrap{padding:0 8px 8px!important}:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip{padding-inline:7px!important;gap:2px}:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-composer-actions{gap:2px!important}:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-composer-actions button{padding:5px 6px!important}:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-settings-shortcut span{display:none}:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .crow{padding-inline:8px!important}:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links.si-inspector-list{padding-inline:10px!important}}
+
+/* Detail pass: context help, readable states, no layout redesign. */
+:is(.image-studio--reference,.video-studio--reference) .studio .body .si-help-heading{display:flex;align-items:center;gap:6px;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .si-help-heading>.scc-help{margin-left:auto}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-heading>.scc-help{margin-left:auto}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .si-inline-help{display:flex;align-items:center;gap:5px;color:rgb(var(--hudby-muted-rgb));font-size:10.5px;line-height:1.5;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .si-cost-label{display:inline-flex!important;align-items:center;gap:5px;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .note>span:not(.scc-help){flex:1;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .scc-help{width:20px;height:20px;min-width:20px;border-radius:6px;cursor:help;flex:none;color:rgb(var(--hudby-muted-rgb));transition:color 100ms ease}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .scc-help:hover,:is(.image-studio--reference,.video-studio--reference) .studio .body .scc-help:focus-visible{color:rgb(var(--hudby-accent-bright-rgb))}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .scc-help:focus-visible{outline:2px solid rgb(var(--hudby-accent-bright-rgb));outline-offset:1px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-nav-row{min-height:38px!important;padding-block:6px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .si-panel-heading{min-height:29px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link{min-height:36px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link strong{font-weight:550!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-element-intro{font-size:12px;color:rgb(var(--hudby-text-bright-rgb))}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .si-story-setup .si-help-heading label{font-size:12px;font-weight:600}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .si-story-length .si-help-heading{flex:1}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .si-story-length .si-help-heading>.scc-help{margin-left:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .costbox{gap:3px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .costbox .si-cost-label{white-space:normal}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip button,:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link,:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-nav-row{transition-property:background-color,color,border-color!important;transition-duration:100ms!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-content .composer__body{box-shadow:0 1px 4px rgb(0 0 0/.08)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-content .composer__body:focus-within{box-shadow:0 0 0 2px var(--si-focus-ring)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-prompt-suggestions[open]>.pre{box-shadow:0 4px 16px rgb(0 0 0/.18)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec .lab>span.scc-help{padding:0!important;line-height:1!important;flex:none}
+@media(prefers-reduced-motion:reduce){:is(.image-studio--reference,.video-studio--reference) .studio .body :is(.scc-help,.si-nav-row,.si-inspector-link,.si-composer-toolstrip button){transition:none!important}}
