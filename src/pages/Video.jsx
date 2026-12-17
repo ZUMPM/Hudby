@@ -581,7 +581,6 @@ export default function Video() {
     setSoundDirection("");
     setParentGenerationId("");
     setConsentConfirmed(false);
-    setAvatarVoiceId("");
     setProviderAdvancedOptions("{}");
     setSeed("");
     setCreativity("");
