@@ -6,6 +6,9 @@ import {
   getPerSecondRateCents,
   getUpscaleRates,
   getVideoStudioCatalog,
+  sanitizeVideoProviderOptions,
+  buildVideoProviderOptions,
+  resetVideoStudioCatalogCache,
   getVideoOutputExpiry,
   getVideoOutputAvailabilityTimestamp,
   deleteVideoUpload,
@@ -30,6 +33,7 @@ Deno.test("video pricing helpers preserve cents and reject ambiguous SKUs", () =
 });
 
 Deno.test("video catalog exposes only workflows with matching modalities and verified pricing", async () => {
+  resetVideoStudioCatalogCache();
   const base = {
     supported_durations: [5],
     supported_resolutions: ["720p"],
@@ -84,6 +88,55 @@ Deno.test("video catalog exposes only workflows with matching modalities and ver
   assertEquals(catalog.tool_models.avatar.length, 0, "ambiguous avatar image pricing must not be exposed");
   assertEquals(catalog.tool_models.continuation.map((model: any) => model.id), ["google/gemini-omni-1.1-flash"]);
   assertEquals(catalog.analysis_models.map((model: any) => model.id), ["provider/video-analysis"]);
+});
+
+Deno.test("video model discovery preserves typed capabilities and provider passthrough rules", async () => {
+  resetVideoStudioCatalogCache();
+  const model = {
+    id: "heygen/avatar-iv",
+    input_modalities: [{ type: "text" }, { type: "image" }, { type: "audio" }],
+    output_modalities: [{
+      type: "video",
+      supported_parameters: {
+        duration: { type: "enum", values: [5, 10] },
+        resolution: { type: "enum", values: ["720p", "1080p"] },
+        aspect_ratio: { type: "enum", values: ["16:9", "9:16"] },
+        seed: { type: "integer" },
+      },
+    }],
+    supported_frame_images: ["first_frame"],
+    supported_durations: [],
+    supported_resolutions: [],
+    supported_aspect_ratios: [],
+    allowed_passthrough_parameters: ["voice_id", "voice_settings", "motion_prompt"],
+    pricing_skus: { per_video_second: 0.05 },
+    generate_audio: false,
+  };
+  const metadata = [{ id: "heygen/avatar-iv", architecture: { input_modalities: ["image"], output_modalities: ["video"] } }];
+  const openRouter = async (path: string) => new Response(JSON.stringify({
+    data: path === "/videos/models" ? [model] : path === "/models?output_modalities=video" ? metadata : [],
+  }), { status: 200, headers: { "Content-Type": "application/json" } }));
+  const catalog = await getVideoStudioCatalog(openRouter, () => [], new Set());
+  const discovered = catalog.tool_models.avatar.find((item: any) => item.id === "heygen/avatar-iv");
+  assert(discovered, "HeyGen avatar should be discovered from typed input descriptors");
+  assertEquals(discovered.input_modalities, ["text", "image", "audio"]);
+  assertEquals(discovered.supported_durations, [5, 10]);
+  assertEquals(discovered.supported_resolutions, ["720p", "1080p"]);
+  assertEquals(discovered.supported_aspect_ratios, ["16:9", "9:16"]);
+  assertEquals(discovered.hudby_seed_enabled, true);
+  assertEquals(discovered.hudby_provider_slug, "heygen");
+  assertEquals(discovered.hudby_allowed_passthrough_parameters, ["voice_id", "voice_settings", "motion_prompt"]);
+  const providerOptions = sanitizeVideoProviderOptions(discovered, {
+    voice_id: "voice-123",
+    voice_settings: { speed: 1.05 },
+    motion_prompt: "Natural head movement",
+  });
+  assertEquals(buildVideoProviderOptions(discovered, providerOptions), {
+    options: { heygen: providerOptions },
+  });
+  let unsupportedRejected = false;
+  try { sanitizeVideoProviderOptions(discovered, { voice_id: "voice-123", arbitrary_key: true }); } catch { unsupportedRejected = true; }
+  assert(unsupportedRejected, "unsupported passthrough keys must be rejected instead of silently dropped");
 });
 
 Deno.test("video bucket is created private and existing public buckets are rejected", async () => {

@@ -26,6 +26,11 @@ export const VIDEO_STUDIO_TOOLS = [
 
 export const VIDEO_STUDIO_TOOL_MAP = Object.fromEntries(VIDEO_STUDIO_TOOLS.map((tool) => [tool.id, tool]));
 
+export function getVideoStudioFrameRoles(model) {
+  const supported = Array.isArray(model?.supported_frame_images) ? model.supported_frame_images : [];
+  return ["first_frame", "last_frame"].filter((role) => supported.includes(role));
+}
+
 export function getVideoStudioModelPool(tool, catalog) {
   if (!tool || !catalog) return [];
   const key = tool.analysis ? "analysis" : tool.modelPool;
@@ -44,7 +49,7 @@ export function getVideoStudioModelPool(tool, catalog) {
   const capability = capabilityByTool[tool.id];
   return models.filter((model) => {
     if (capability && !model.hudby_capabilities?.includes(capability)) return false;
-    if (tool.mode === "frames" && (!model.hudby_frame_images_enabled || !model.supported_frame_images?.length)) return false;
+    if (tool.mode === "frames" && (!model.hudby_frame_images_enabled || getVideoStudioFrameRoles(model).length === 0)) return false;
     if (tool.mode === "references" && !model.supports_references) return false;
     return true;
   });

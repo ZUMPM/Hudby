@@ -23,6 +23,7 @@ import {
   VIDEO_STUDIO_WORKSPACES,
   estimateScriptDurationSeconds,
   getVideoStudioModelPool,
+  getVideoStudioFrameRoles,
 } from "@/lib/videoStudioTools";
 import "./Video.css";
 import "./StudioWorkspace.css";
@@ -43,14 +44,15 @@ const invokeVideo = async (body) => {
 };
 
 
-function modelPrice(model, duration, resolution, multiplier, generateAudio = false, aspectRatio = "16:9", imageCount = 0) {
+function modelPrice(model, duration, resolution, multiplier, generateAudio = false, aspectRatio = "16:9", imageCount = 0, quality = "") {
   const options = model?.hudby_pricing_options;
   if (!Array.isArray(options)) return null;
   const option = options.find((item) =>
     Number(item.duration) === Number(duration) &&
     String(item.resolution) === String(resolution) &&
     String(item.aspect_ratio) === String(aspectRatio) &&
-    Boolean(item.generate_audio) === Boolean(generateAudio)
+    Boolean(item.generate_audio) === Boolean(generateAudio) &&
+    String(item.quality || "") === String(quality || "")
   );
   if (!option) return null;
   const imageFee = Number(model?.hudby_input_image_cost_cents);
@@ -106,6 +108,10 @@ export default function Video() {
   const [targetLanguage, setTargetLanguage] = useState("Spanish");
   const [upscaleFactor, setUpscaleFactor] = useState("2");
   const [consentConfirmed, setConsentConfirmed] = useState(false);
+  const [avatarVoiceId, setAvatarVoiceId] = useState("");
+  const [avatarAdvancedOptions, setAvatarAdvancedOptions] = useState("{}");
+  const [seed, setSeed] = useState("");
+  const [quality, setQuality] = useState("");
   const [analysisResult, setAnalysisResult] = useState("");
   const videoFileRef = useRef(null);
   const [generations, setGenerations] = useState([]);
@@ -140,6 +146,22 @@ export default function Video() {
   const modelCatalog = { generation: models, ...toolModels, analysis: analysisModels };
   const availableModels = useMemo(() => getVideoStudioModelPool(activeTool, modelCatalog), [activeTool, models, toolModels, analysisModels]);
   const selectedModel = availableModels.find((item) => item.id === modelId) || null;
+  const frameSlotRoles = getVideoStudioFrameRoles(selectedModel);
+  const allowedAvatarOptions = new Set(Array.isArray(selectedModel?.hudby_allowed_passthrough_parameters) ? selectedModel.hudby_allowed_passthrough_parameters : []);
+  let avatarProviderOptions = {};
+  let avatarProviderOptionsValid = true;
+  let avatarProviderOptionsError = "";
+  try {
+    const parsed = JSON.parse(avatarAdvancedOptions || "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Advanced provider options must be a JSON object.");
+    avatarProviderOptions = { ...parsed };
+    if (avatarVoiceId.trim()) avatarProviderOptions.voice_id = avatarVoiceId.trim();
+    const unsupported = Object.keys(avatarProviderOptions).filter((key) => !allowedAvatarOptions.has(key));
+    if (unsupported.length) throw new Error("Unsupported options for this model: " + unsupported.join(", "));
+  } catch (error) {
+    avatarProviderOptionsValid = false;
+    avatarProviderOptionsError = error?.message || "Check the advanced provider options JSON.";
+  }
   const activeGeneration = activeId === "new" ? null : generations.find((item) => item.id === activeId) || null;
   const videoResultModelId = activeGeneration?.actual_model || activeGeneration?.model || "";
   const videoResultModelRecord = [...models, ...Object.values(toolModels).flat(), ...analysisModels].find((item) => item.id === videoResultModelId) || null;
@@ -164,6 +186,12 @@ export default function Video() {
   const supportedResolutions = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration).map((option) => option.resolution))];
   const selectedResolution = resolution || supportedResolutions[0] || "";
   const supportedRatios = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration && String(option.resolution) === String(selectedResolution)).map((option) => option.aspect_ratio))];
+  const supportedQualities = [...new Set(pricedOptions.filter((option) =>
+    Number(option.duration) === selectedDuration &&
+    String(option.resolution) === String(selectedResolution) &&
+    String(option.aspect_ratio) === String(aspectRatio || supportedRatios[0] || "")
+  ).map((option) => option.quality).filter(Boolean))];
+  const selectedQuality = supportedQualities.includes(quality) ? quality : supportedQualities[0] || "";
   const audioPricingModes = new Set((selectedModel?.hudby_pricing_options || []).map((option) => Boolean(option.generate_audio)));
   const audioToggleAvailable = selectedModel?.generate_audio === true && audioPricingModes.has(true) && audioPricingModes.has(false);
   const audioControlNote = selectedModel?.generate_audio !== true
@@ -194,8 +222,8 @@ export default function Video() {
         ? ((rate * seconds + imageFee) * Number(multiplier || 10)) / 100
         : null;
     }
-    return selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, selectedResolution, multiplier, pricingAudioMode, aspectRatio, mode === "text" ? 0 : images.length) : null;
-  }, [selectedModel, activeTool, estimateDuration, selectedResolution, multiplier, pricingAudioMode, aspectRatio, mode, images.length, videoUpload, upscaleFactor, prompt]);
+    return selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, selectedResolution, multiplier, pricingAudioMode, aspectRatio, mode === "text" ? 0 : images.length, selectedQuality) : null;
+  }, [selectedModel, activeTool, estimateDuration, selectedResolution, multiplier, pricingAudioMode, aspectRatio, mode, images.length, videoUpload, upscaleFactor, prompt, selectedQuality]);
 
   const loadHistory = useCallback(async () => {
     const data = await invokeVideo({ action: "list" });
@@ -246,6 +274,10 @@ export default function Video() {
   }, [activeToolId, availableModels, modelId]);
 
   useEffect(() => {
+    if (!selectedModel?.hudby_seed_enabled) setSeed("");
+  }, [selectedModel?.id, selectedModel?.hudby_seed_enabled]);
+
+  useEffect(() => {
     if (!selectedModel || activeTool.analysis || activeTool.requiresVideoUpload || activeTool.modelPool === "avatar") return;
     const audioPriced = (selectedModel.hudby_pricing_options || []).some((option) => option.generate_audio === true);
     const initialAudio = selectedModel.generate_audio === true && audioPriced;
@@ -258,11 +290,14 @@ export default function Video() {
     const initialDuration = availableDurations.includes(3) ? 3 : availableDurations[0];
     const availableResolutions = [...new Set(options.filter((option) => Number(option.duration) === initialDuration).map((option) => option.resolution))];
     const initialResolution = availableResolutions[0];
-    const availableRatios = [...new Set(options.filter((option) => Number(option.duration) === initialDuration && option.resolution === initialResolution).map((option) => option.aspect_ratio))];
+    const availableQualities = [...new Set(options.filter((option) => Number(option.duration) === initialDuration && option.resolution === initialResolution).map((option) => option.quality).filter(Boolean))];
+    const initialQuality = availableQualities[0] || "";
+    const availableRatios = [...new Set(options.filter((option) => Number(option.duration) === initialDuration && option.resolution === initialResolution && String(option.quality || "") === initialQuality).map((option) => option.aspect_ratio))];
     setDuration(initialDuration ? String(initialDuration) : "");
     setDurationDraft(initialDuration ? String(initialDuration) : "");
     setResolution(initialResolution || "");
     setAspectRatio(availableRatios[0] || "");
+    setQuality(initialQuality);
     if (activeTool.mode) setMode(activeTool.mode);
   }, [modelId, selectedModel?.id, activeToolId, activeTool.mode]);
 
@@ -274,7 +309,10 @@ export default function Video() {
     const nextDuration = durations.includes(Number(duration)) ? Number(duration) : durations[0];
     const resolutions = [...new Set(options.filter((option) => Number(option.duration) === nextDuration).map((option) => option.resolution))];
     const nextResolution = resolutions.includes(resolution) ? resolution : resolutions[0];
-    const ratios = [...new Set(options.filter((option) => Number(option.duration) === nextDuration && option.resolution === nextResolution).map((option) => option.aspect_ratio))];
+    const nextQualities = [...new Set(options.filter((option) => Number(option.duration) === nextDuration && option.resolution === nextResolution).map((option) => option.quality).filter(Boolean))];
+    const nextQuality = nextQualities.includes(quality) ? quality : nextQualities[0] || "";
+    const ratios = [...new Set(options.filter((option) => Number(option.duration) === nextDuration && option.resolution === nextResolution && String(option.quality || "") === nextQuality).map((option) => option.aspect_ratio))];
+    if (nextQuality !== quality) setQuality(nextQuality);
     if (nextDuration && String(nextDuration) !== String(duration)) setDuration(String(nextDuration));
     if (nextResolution && nextResolution !== resolution) setResolution(nextResolution);
     if (!ratios.includes(aspectRatio)) setAspectRatio(ratios[0] || "");
@@ -373,7 +411,7 @@ export default function Video() {
 
   const onSelectImages = async (event) => {
     const selectedFiles = Array.from(event.target.files || []);
-    const limit = Number(activeTool.maxImages || (mode === "frames" ? ((selectedModel?.supported_frame_images || []).includes("last_frame") ? 2 : 1) : 3));
+    const limit = mode === "frames" ? Math.min(Number(activeTool.maxImages || 2), getVideoStudioFrameRoles(selectedModel).length) : Number(activeTool.maxImages || 3);
     const files = selectedFiles.slice(0, limit);
     if (selectedFiles.length > limit || files.some((file) => !["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 4 * 1024 * 1024) {
       toast.error("Use up to " + limit + " image files, 2 MB each and 4 MB total.");
@@ -450,6 +488,9 @@ export default function Video() {
     setPrompt("");
     setParentGenerationId("");
     setConsentConfirmed(false);
+    setAvatarVoiceId("");
+    setAvatarAdvancedOptions("{}");
+    setSeed("");
     setAnalysisResult("");
     setShowAdvanced(false);
     requestIdRef.current = null;
@@ -568,6 +609,7 @@ export default function Video() {
 
   const createVideo = async () => {
     if (!selectedModel) return toast.error("No verified model is available for this tool.");
+    if (seed.trim() !== "" && (!Number.isSafeInteger(Number(seed)) || Number(seed) < 0)) return toast.error("Seed must be a non-negative whole number.");
     if ((activeTool.modelPool === "generation" || activeTool.requiresParent) && !durationDraftValid) return;
     const promptRequired = !activeTool.analysis && !activeTool.language && activeTool.id !== "video-upscaling";
     if (promptRequired && !prompt.trim()) return toast.error("Enter a prompt or script before continuing.");
@@ -576,22 +618,18 @@ export default function Video() {
     if (activeTool.requiresConsent && !consentConfirmed) return toast.error("Confirm that you have permission to use this person's likeness and voice.");
     if (activeTool.language && !targetLanguage.trim()) return toast.error("Enter a target language.");
     if (activeTool.mode !== "text" && activeTool.requiresImages && !images.length) return toast.error("Add the required reference image.");
-    if (activeTool.mode === "frames" && (!(selectedModel.supported_frame_images || []).length || !selectedModel.hudby_frame_images_enabled)) return toast.error("Frame-image pricing or support is not verified for this model.");
+    if (activeTool.modelPool === "avatar" && !avatarProviderOptionsValid) return toast.error(avatarProviderOptionsError);
+    if (activeTool.mode === "frames" && (!frameSlotRoles.length || !selectedModel.hudby_frame_images_enabled || images.length > frameSlotRoles.length)) return toast.error("The selected model does not support the supplied first/last frame combination.");
     if (activeTool.mode === "references" && !selectedModel.supports_references) return toast.error("Reference-to-video inputs are not verified for this model.");
     if (activeTool.forceAudio && selectedModel.generate_audio !== true) return toast.error("No selected model supports native video audio.");
     if (estimatedCost === null) return toast.error("A reliable estimate is unavailable for these settings. Choose another model or adjust the inputs.");
 
     setSubmitting(true);
     try {
-      const supportedFrameRoles = selectedModel.supported_frame_images || [];
       const imagePayload = images.map((image, index) => ({
         type: "image_url",
         image_url: { url: image.data },
-        ...(activeTool.mode === "frames" ? {
-          frame_type: activeTool.frameRole || (index === 0
-            ? (supportedFrameRoles.includes("first_frame") ? "first_frame" : "last_frame")
-            : "last_frame")
-        } : {}),
+        ...(activeTool.mode === "frames" ? { frame_type: frameSlotRoles[index] } : {}),
       }));
       const request = {
         action: activeTool.analysis ? "analyze" : "create",
@@ -600,6 +638,9 @@ export default function Video() {
         prompt: prompt.trim(),
       };
       if (activeTool.requiresVideoUpload && videoUpload) request.video_input_path = videoUpload.path;
+      if (activeTool.modelPool === "avatar") request.provider_options = avatarProviderOptions;
+      if (selectedModel.hudby_seed_enabled && seed.trim() !== "") request.seed = Number(seed);
+      if (selectedQuality) request.quality = selectedQuality;
       if (activeTool.modelPool === "generation" || activeTool.requiresParent) {
         if (activeTool.requiresParent) request.parent_generation_id = parentGenerationId;
         // OpenRouter's POST /videos request requires the selected generation
@@ -734,7 +775,8 @@ export default function Video() {
     !(activeTool.mode !== "text" && activeTool.requiresImages && !images.length) &&
     !(activeTool.modelPool === "avatar" && estimateScriptDurationSeconds(prompt) > 180) &&
     !(activeTool.id !== "video-upscaling" && !activeTool.analysis && !activeTool.language && !prompt.trim()) &&
-    estimatedCost !== null && durationDraftValid;
+    estimatedCost !== null && durationDraftValid &&
+    (activeTool.modelPool !== "avatar" || avatarProviderOptionsValid);
 
   const completed = Boolean(activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status));
   useEffect(() => {
@@ -889,9 +931,9 @@ export default function Video() {
               </div>
               <div className="cbox">
                 {activeTool.requiresImages && <div className="slots">
-                  {Array.from({ length: Number(activeTool.maxImages || 3) }).map((_, index) => {
+                  {Array.from({ length: activeTool.mode === "frames" ? Math.min(Number(activeTool.maxImages || 2), frameSlotRoles.length) : Number(activeTool.maxImages || 3) }).map((_, index) => {
                     const image = images[index];
-                    const label = activeTool.mode === "frames" ? (index === 0 ? "First frame" : "Last frame") : "Reference " + (index + 1);
+                    const label = activeTool.mode === "frames" ? (frameSlotRoles[index] === "first_frame" ? "First frame" : "Last frame") : "Reference " + (index + 1);
                     return <div key={index} className={"slot " + (image ? "has" : "")}>
                       {image
                         ? <><img src={image.data} alt={label} /><span className="nm">{image.name}</span><button type="button" className="sx" aria-label={"Remove " + label} onClick={() => removeImage(index)}><X size={11} /></button></>
@@ -976,6 +1018,20 @@ export default function Video() {
                   </select>
                 </section>}
                 {activeTool.requiresConsent && <section className="sec"><div className="lab">Likeness permission</div><p className="hint">Confirm permission to use the person's likeness and voice before generating.</p></section>}
+                {activeTool.modelPool === "avatar" && selectedModel && <section className="sec" data-sec="avatar-options">
+                  <div className="lab">Voice and motion <span>HeyGen</span></div>
+                  {allowedAvatarOptions.has("voice_id") && <>
+                    <label className="hint" htmlFor="video-avatar-voice-id">Voice ID (optional)</label>
+                    <input id="video-avatar-voice-id" className="fld" value={avatarVoiceId} onChange={(event) => setAvatarVoiceId(event.target.value)} placeholder="Paste a HeyGen voice ID" maxLength={160} />
+                    <p className="hint">Use a voice ID from your HeyGen voice library. Leave blank to use the provider's default voice where available.</p>
+                  </>}
+                  {selectedModel.hudby_allowed_passthrough_parameters?.length > 0 && <>
+                    <div className="lab" style={{ marginTop: 12 }}>Advanced provider options</div>
+                    <textarea className="fld" rows={4} value={avatarAdvancedOptions} onChange={(event) => setAvatarAdvancedOptions(event.target.value)} spellCheck={false} aria-label="Advanced HeyGen provider options" placeholder='{"motion_prompt":"Natural, subtle head movement"}' />
+                    <p className={avatarProviderOptionsValid ? "hint" : "hint is-invalid"}>{avatarProviderOptionsValid ? "Optional JSON. Supported keys: " + selectedModel.hudby_allowed_passthrough_parameters.join(", ") + "." : avatarProviderOptionsError}</p>
+                  </>}
+                </section>}
+
                 {activeTool.language && <section className="sec" data-sec="language">
                   <div className="lab">Target language</div>
                   <select className="fld" value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)}>{["Spanish", "French", "German", "Japanese", "Portuguese", "Hindi", "Korean", "Arabic"].map((language) => <option key={language} value={language}>{language}</option>)}</select>
@@ -1049,6 +1105,17 @@ export default function Video() {
                     return <button key={ratio} type="button" className={"rt " + (aspectRatio === ratio ? "on" : "")} aria-pressed={aspectRatio === ratio} onClick={() => setAspectRatio(ratio)}><i style={{ width: shape[0], height: shape[1] }} />{ratio}</button>;
                   })}</div>
                   {supportedDurations.length === 0 && <p className="hint">The selected model has no verified duration and resolution combinations.</p>}
+                </section>}
+                {supportedQualities.length > 1 && <section className="sec" data-sec="quality">
+                  <div className="lab">Quality <span>{selectedQuality || "Default"}</span></div>
+                  <div className="seg" role="group" aria-label="Video quality">
+                    {supportedQualities.map((value) => <button key={value} type="button" className={selectedQuality === value ? "on" : ""} aria-pressed={selectedQuality === value} onClick={() => setQuality(value)}>{value}</button>)}
+                  </div>
+                </section>}
+                {selectedModel?.hudby_seed_enabled && <section className="sec" data-sec="seed">
+                  <div className="lab">Seed <span>Optional</span></div>
+                  <input className="fld" type="number" min="0" step="1" inputMode="numeric" value={seed} onChange={(event) => setSeed(event.target.value)} placeholder="Random seed" disabled={submitting} />
+                  <p className="hint">Use the same seed and settings to make repeated outputs more consistent. Provider determinism is not guaranteed.</p>
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec video-studio__additional-settings" data-sec="additional-settings">
                   <div className="sw">

@@ -61,6 +61,10 @@ const VERIFIED_VIDEO_WORKFLOWS: Record<string, any> = {
 
 let catalogCache: { expiresAt: number; value: any } | null = null;
 
+export function resetVideoStudioCatalogCache() {
+  catalogCache = null;
+}
+
 function getModalities(model: any, kind: "input" | "output") {
   const key = kind === "input" ? "input_modalities" : "output_modalities";
   const architectureValue = model?.architecture?.[key];
@@ -73,6 +77,54 @@ function getModalities(model: any, kind: "input" | "output") {
     String(typeof item === "string" ? item : item?.type || "").toLowerCase()
   ).filter(Boolean))];
 }
+
+function getVideoDescriptors(model: any, metadata: any, kind: "input" | "output") {
+  const key = `${kind}_modalities`;
+  const direct = model?.[key];
+  if (Array.isArray(direct) && direct.length) return direct;
+  const architecture = metadata?.architecture?.[key];
+  if (Array.isArray(architecture) && architecture.length) return architecture;
+  const fallback = metadata?.[key];
+  return Array.isArray(fallback) ? fallback : [];
+}
+
+function getVideoProviderSlug(modelId: string) {
+  const id = String(modelId || "").toLowerCase();
+  if (id.startsWith("heygen/")) return "heygen";
+  if (id.startsWith("google/veo-")) return "google-vertex";
+  if (id.startsWith("bytedance/seedance-")) return "seed";
+  if (id.startsWith("byteplus/seedance-")) return "byteplus";
+  return null;
+}
+
+export function sanitizeVideoProviderOptions(model: any, supplied: unknown) {
+  if (supplied === undefined || supplied === null) return {};
+  if (typeof supplied !== "object" || Array.isArray(supplied)) {
+    throw new Error("Advanced provider options must be a JSON object.");
+  }
+  const allowed = new Set(Array.isArray(model?.hudby_allowed_passthrough_parameters)
+    ? model.hudby_allowed_passthrough_parameters
+    : Array.isArray(model?.allowed_passthrough_parameters) ? model.allowed_passthrough_parameters : []);
+  const options = supplied as Record<string, unknown>;
+  const unsupported = Object.keys(options).filter((key) => !allowed.has(key) || ["__proto__", "prototype", "constructor"].includes(key));
+  if (unsupported.length) {
+    throw new Error(`This model does not support these provider options: ${unsupported.join(", ")}.`);
+  }
+  let serialized = "";
+  try { serialized = JSON.stringify(options); } catch { throw new Error("Advanced provider options must contain valid JSON values."); }
+  if (!serialized || serialized.length > 8000) throw new Error("Advanced provider options must be smaller than 8 KB.");
+  return JSON.parse(serialized);
+}
+
+export function buildVideoProviderOptions(model: any, options: Record<string, unknown>) {
+  const providerSlugValue = model?.hudby_provider_slug || getVideoProviderSlug(model?.id || "");
+  if (typeof providerSlugValue !== "string" || !providerSlugValue) return null;
+  const providerSlug = providerSlugValue;
+  // Google Veo is the only documented video provider that wraps passthrough values in parameters.
+  const values = providerSlug === "google-vertex" ? { parameters: options } : options;
+  return { options: { [providerSlug]: values } };
+}
+
 function centsFromSku(key: string, value: number) {
   const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, "");
   return Math.max(1, Math.ceil(normalized.startsWith("cents") ? value : value * 100));
@@ -132,12 +184,32 @@ export async function getVideoStudioCatalog(
     .filter((model: any) => !isExcludedVideoModelVariant(model) && !isExcludedVideoModelVariant(outputById.get(model?.id)))
     .map((model: any) => {
     const metadata: any = outputById.get(model.id) || {};
-    // Use both sources: /videos/models is authoritative for video API inputs,
-    // while /models provides normalized architecture metadata when available.
-    const input = [...new Set([...getModalities(metadata, "input"), ...getModalities(model, "input")])];
-    const output = [...new Set([...getModalities(metadata, "output"), ...getModalities(model, "output")])];
+    // The dedicated video catalogue is authoritative when it supplies typed descriptors.
+    const inputDescriptors = getVideoDescriptors(model, metadata, "input");
+    const outputDescriptors = getVideoDescriptors(model, metadata, "output");
+    const input = getModalities({ input_modalities: inputDescriptors }, "input");
+    const output = getModalities({ output_modalities: outputDescriptors }, "output");
+    const videoOutput = outputDescriptors.find((item: any) => (typeof item === "string" ? item : item?.type) === "video");
+    const supportedParameters = videoOutput?.supported_parameters && typeof videoOutput.supported_parameters === "object"
+      ? videoOutput.supported_parameters : {};
+    const values = (field: string, parameter: string) => {
+      const direct = model?.[field];
+      if (Array.isArray(direct) && direct.length) return direct;
+      const advertised = supportedParameters?.[parameter]?.values;
+      return Array.isArray(advertised) ? advertised : [];
+    };
+    const inputImage = inputDescriptors.find((item: any) => (typeof item === "string" ? item : item?.type) === "image");
+    const roleValues = inputImage?.supported_inputs?.role?.values;
+    const directFrameRoles = values("supported_frame_images", "frame_type");
+    const frameRoles = directFrameRoles.length ? directFrameRoles : Array.isArray(roleValues) ? roleValues : [];
+    const supportedDurations = values("supported_durations", "duration");
+    const supportedResolutions = values("supported_resolutions", "resolution");
+    const supportedAspectRatios = values("supported_aspect_ratios", "aspect_ratio");
+    const supportedQualities = values("supported_qualities", "quality");
+    const supportedTasks = Array.isArray(model?.supported_tasks) ? model.supported_tasks : [];
+    const seedEnabled = model?.seed === true || Boolean(supportedParameters?.seed);
     const override = VERIFIED_VIDEO_WORKFLOWS[model.id];
-    const pricingOptions = getModelPricingOptions(model);
+    const pricingOptions = getModelPricingOptions({ ...model, supported_durations: supportedDurations, supported_resolutions: supportedResolutions, supported_aspect_ratios: supportedAspectRatios });
     const imageEntries = Object.entries(model?.pricing_skus || {}).filter(([key, value]) =>
       Number(value) > 0 && /reference.?image|input.?image|per.?image/i.test(key)
     );
@@ -147,16 +219,27 @@ export async function getVideoStudioCatalog(
     const capabilities: string[] = [];
     if (input.includes("text") && output.includes("video")) capabilities.push("text_to_video", "cinematic_video", "animation");
     if (input.includes("image") && output.includes("video")) capabilities.push("image_to_video", "character_animation");
-    if (Array.isArray(model.supported_frame_images) && model.supported_frame_images.length && input.includes("image")) capabilities.push("first_last_frame");
+    if (frameRoles.length && input.includes("image")) capabilities.push("first_last_frame");
     if (model.generate_audio === true) capabilities.push("video_with_audio");
     if (override && output.includes("video") && input.includes(override.requires)) capabilities.push(...override.capabilities);
     return {
       ...model,
+      supported_durations: supportedDurations,
+      supported_resolutions: supportedResolutions,
+      supported_aspect_ratios: supportedAspectRatios,
+      supported_frame_images: frameRoles,
+      supported_qualities: supportedQualities,
       input_modalities: input,
       output_modalities: output,
+      hudby_input_modality_descriptors: inputDescriptors,
+      hudby_output_supported_parameters: supportedParameters,
+      hudby_supported_tasks: supportedTasks,
+      hudby_allowed_passthrough_parameters: Array.isArray(model?.allowed_passthrough_parameters) ? model.allowed_passthrough_parameters : [],
+      hudby_seed_enabled: seedEnabled,
+      hudby_provider_slug: getVideoProviderSlug(model.id),
       hudby_capabilities: [...new Set(capabilities)],
       supports_references: input.includes("image") && imageCost !== null,
-      hudby_frame_images_enabled: Array.isArray(model.supported_frame_images) && model.supported_frame_images.length > 0 && input.includes("image") && imageCost !== null,
+      hudby_frame_images_enabled: frameRoles.length > 0 && input.includes("image") && imageCost !== null,
       hudby_input_image_cost_cents: imageCost,
       hudby_pricing_options: pricingOptions,
       hudby_per_second_price_cents: getPerSecondRateCents(model),

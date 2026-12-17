@@ -11,6 +11,8 @@ import {
   getVideoOutputExpiry,
   getVideoOutputAvailabilityTimestamp,
   getVideoStudioCatalog,
+  sanitizeVideoProviderOptions,
+  buildVideoProviderOptions,
 } from "./helpers.ts";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
@@ -150,9 +152,10 @@ function videoOutputDimensions(model: any, resolution: string, aspectRatio: stri
   return { width, height };
 }
 
-function estimateProviderCents(model: any, duration: number, resolution: string, generateAudio = false, aspectRatio = "16:9") {
+function estimateProviderCents(model: any, duration: number, resolution: string, generateAudio = false, aspectRatio = "16:9", quality = "") {
   const skus = model?.pricing_skus && typeof model.pricing_skus === "object" ? model.pricing_skus : {};
   const normalizedResolution = String(resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const normalizedQuality = String(quality || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const entries = Object.entries(skus)
     .map(([key, raw]) => ({ key, value: Number(raw), normalized: key.toLowerCase().replace(/[^a-z0-9]/g, "") }))
     .filter((item) => Number.isFinite(item.value) && item.value > 0);
@@ -176,6 +179,11 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
   else if (normalizedResolution && candidates.some((item) => /(?:480p|720p|768p|1080p|1k|2k|4k)/.test(item.normalized))) {
     candidates = candidates.filter((item) => !/(?:480p|720p|768p|1080p|1k|2k|4k)/.test(item.normalized));
   }
+  const qualityMatches = normalizedQuality ? candidates.filter((item) => item.normalized.includes(normalizedQuality)) : [];
+  if (qualityMatches.length) candidates = qualityMatches;
+  else if (candidates.some((item) => /(?:low|medium|high|quality)/.test(item.normalized))) {
+    candidates = candidates.filter((item) => !/(?:low|medium|high|quality)/.test(item.normalized));
+  }
   if (!candidates.length) return null;
 
   const seedanceModel = /^bytedance\/seedance-/.test(String(model?.id || "").toLowerCase());
@@ -183,7 +191,8 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
     (isAudioSpecific(item) ? 2 : 0) +
     (normalizedResolution && item.normalized.includes(normalizedResolution) ? 2 : 0) +
     (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") || item.normalized.includes("videooutputsecond") ? (seedanceModel ? 1 : 2) : 0) +
-    (item.normalized.includes("videotokens") || item.normalized.includes("pervideotoken") ? (seedanceModel ? 2 : 1) : 0);
+    (item.normalized.includes("videotokens") || item.normalized.includes("pervideotoken") ? (seedanceModel ? 2 : 1) : 0) +
+    (normalizedQuality && item.normalized.includes(normalizedQuality) ? 2 : 0);
   const bestScore = Math.max(...candidates.map(specificity));
   const best = candidates.filter((item) => specificity(item) === bestScore);
   if (best.length !== 1) return null;
@@ -234,14 +243,19 @@ function getModelPricingOptions(model: any) {
   const resolutions = Array.isArray(model?.supported_resolutions) ? model.supported_resolutions : [];
   const aspectRatios = Array.isArray(model?.supported_aspect_ratios) ? model.supported_aspect_ratios : ["16:9"];
   const audioModes = getModelPricingAudioModes(model);
-  const options: Array<{ duration: number; resolution: string; aspect_ratio: string; generate_audio: boolean; provider_cost_cents: number }> = [];
+  const qualities: Array<string | null> = Array.isArray(model?.supported_qualities) && model.supported_qualities.length
+    ? model.supported_qualities.map((value: unknown) => String(value))
+    : [null];
+  const options: Array<{ duration: number; resolution: string; aspect_ratio: string; generate_audio: boolean; quality: string | null; provider_cost_cents: number }> = [];
   for (const duration of durations) {
     for (const resolution of resolutions) {
       for (const aspectRatio of aspectRatios) {
         for (const generateAudio of audioModes) {
-          const providerCostCents = estimateProviderCents(model, Number(duration), String(resolution), generateAudio, String(aspectRatio));
-          if (providerCostCents !== null) {
-            options.push({ duration: Number(duration), resolution: String(resolution), aspect_ratio: String(aspectRatio), generate_audio: generateAudio, provider_cost_cents: providerCostCents });
+          for (const quality of qualities) {
+            const providerCostCents = estimateProviderCents(model, Number(duration), String(resolution), generateAudio, String(aspectRatio), quality || "");
+            if (providerCostCents !== null) {
+              options.push({ duration: Number(duration), resolution: String(resolution), aspect_ratio: String(aspectRatio), generate_audio: generateAudio, quality, provider_cost_cents: providerCostCents });
+            }
           }
         }
       }
@@ -384,6 +398,18 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
   if (requiredCapability && !model.hudby_capabilities?.includes(requiredCapability)) {
     return json({ error: "The selected provider model has not verified support for this video tool." }, 400);
   }
+
+  let normalizedProviderOptions: Record<string, unknown> = {};
+  if (isAvatar) {
+    try {
+      normalizedProviderOptions = sanitizeVideoProviderOptions(model, body.provider_options);
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "The provider options are invalid." }, 400);
+    }
+    if (Object.keys(normalizedProviderOptions).length && !buildVideoProviderOptions(model, normalizedProviderOptions)) {
+      return json({ error: "The selected model's provider-specific options cannot be routed safely." }, 400);
+    }
+  }
   const suppliedRequestId = String(body.request_id || "");
   const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(suppliedRequestId) ? suppliedRequestId : crypto.randomUUID();
   const { data: existing, error: existingError } = await db.from("video_generations").select("*")
@@ -397,7 +423,8 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
       (existing.settings?.parent_generation_id || null) === (body.parent_generation_id || null) &&
       String(existing.settings?.target_language || "") === String(body.target_language || "").trim() &&
       Number(existing.settings?.upscale_factor || 0) === Number(body.upscale_factor || 0) &&
-      Number(existing.settings?.duration || 0) === Number(body.duration || 0);
+      Number(existing.settings?.duration || 0) === Number(body.duration || 0) &&
+      JSON.stringify(existing.settings?.provider_options || {}) === JSON.stringify(normalizedProviderOptions);
     return sameRequest
       ? json({ generation: existing }, 200)
       : json({ error: "This request ID was already used for a different video operation. Start a new request." }, 409);
@@ -437,11 +464,7 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
     providerCents = Math.ceil(rate * durationSeconds + imageCost);
     settings.duration = durationSeconds;
     settings.input_storage_paths = paths;
-    const supplied = body.provider_options && typeof body.provider_options === "object" ? body.provider_options : {};
-    const allowed = new Set(Array.isArray(model.allowed_passthrough_parameters) ? model.allowed_passthrough_parameters : []);
-    settings.provider_options = Object.fromEntries(Object.entries(supplied).filter(([key, value]) =>
-      allowed.has(key) && (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
-    ));
+    settings.provider_options = normalizedProviderOptions;
   } else if (isContinuation) {
     const parentId = String(body.parent_generation_id || "");
     if (!parentId) return json({ error: "Choose a completed video to continue." }, 400);
@@ -453,9 +476,14 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
     durationSeconds = Number(body.duration);
     const resolution = String(body.resolution || "");
     const aspectRatio = String(body.aspect_ratio || "");
+    const quality = String(body.quality || "");
+    if (quality && !(Array.isArray(model.supported_qualities) && model.supported_qualities.includes(quality))) {
+      return json({ error: "This model does not support the selected continuation quality tier." }, 400);
+    }
     const supported = getModelPricingOptions(model).find((option) =>
       option.duration === durationSeconds && option.resolution === resolution &&
-      option.aspect_ratio === aspectRatio && option.generate_audio === (body.generate_audio === true)
+      option.aspect_ratio === aspectRatio && option.generate_audio === (body.generate_audio === true) &&
+      String(option.quality || "") === quality
     );
     if (!Number.isInteger(durationSeconds) || !supported) return json({ error: "Choose a supported continuation duration, resolution and aspect ratio." }, 400);
     providerCents = Number(supported.provider_cost_cents);
@@ -464,6 +492,7 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
     settings.duration = durationSeconds;
     settings.resolution = resolution;
     settings.aspect_ratio = aspectRatio;
+    if (quality) settings.quality = quality;
     settings.generate_audio = body.generate_audio === true && model.generate_audio === true;
   } else {
     const videoPath = body.video_input_path;
@@ -557,22 +586,26 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
 
   const payload: Record<string, unknown> = { model: modelId, prompt: finalPrompt || "Upscale source video while preserving detail." };
   if (isAvatar) {
+    // Avatar IV derives speech duration from the script (or supplied audio).
+    // Its documented request example omits the generic video duration/audio flags.
     payload.input_references = [avatarImageReference];
-    payload.duration = durationSeconds;
-    if (model.generate_audio === true) payload.generate_audio = true;
     const options = settings.provider_options as Record<string, unknown>;
     if (Object.keys(options || {}).length) {
-      const providerSlug = String(modelId.split("/")[0] || "heygen");
-      payload.provider = { options: { [providerSlug]: { parameters: options } } };
+      const providerOptions = buildVideoProviderOptions(model, options);
+      if (!providerOptions) throw new Error("The selected model's provider-specific options cannot be routed safely.");
+      payload.provider = providerOptions;
     }
   } else if (isContinuation && parent) {
     payload.previous_job_id = parent.openrouter_job_id;
+    if (model.hudby_supported_tasks?.includes("extend")) payload.task = "extend";
     payload.duration = durationSeconds;
     if (settings.resolution) payload.resolution = settings.resolution;
     if (settings.aspect_ratio) payload.aspect_ratio = settings.aspect_ratio;
+    if (settings.quality) payload.quality = settings.quality;
     if (settings.generate_audio === true && model.generate_audio === true) payload.generate_audio = true;
   } else {
     payload.input_references = [{ type: "video_url", video_url: { url: videoMetadata.signed_url } }];
+    if (!isUpscale && model.hudby_supported_tasks?.includes("edit")) payload.task = "edit";
     if (isUpscale) payload.upscale_factor = settings.upscale_factor;
   }
 
@@ -881,12 +914,20 @@ Deno.serve(async (req: Request) => {
       const duration = Number(body.duration);
       const resolution = String(body.resolution || "");
       const aspectRatio = String(body.aspect_ratio || "");
+      const quality = String(body.quality || "");
+      const requestedSeed = body.seed === undefined || body.seed === null || body.seed === "" ? null : Number(body.seed);
       if (!modelId || !prompt) return json({ error: "Choose a model and enter a video prompt." }, 400);
       if (!Number.isInteger(duration) || duration < 1 || duration > 30) return json({ error: "Choose a supported video duration." }, 400);
 
       const catalog = await getVideoStudioCatalog(openRouter, getModelPricingOptions, FAILED_VIDEO_MODELS);
       const model = catalog.models.find((item: any) => item.id === modelId);
       if (!model) return json({ error: "This video model is not enabled for standard generation because its live input capability or pricing could not be verified." }, 400);
+      if (requestedSeed !== null && (!model.hudby_seed_enabled || !Number.isSafeInteger(requestedSeed) || requestedSeed < 0)) {
+        return json({ error: "This model does not support the supplied seed. Choose a supported model or remove the seed." }, 400);
+      }
+      if (quality && !(Array.isArray(model.supported_qualities) && model.supported_qualities.includes(quality))) {
+        return json({ error: "This model does not support the selected quality tier." }, 400);
+      }
 
       if (Array.isArray(model.supported_durations) && !model.supported_durations.includes(duration)) {
         return json({ error: "This model does not support the selected duration." }, 400);
@@ -908,6 +949,12 @@ Deno.serve(async (req: Request) => {
       }
       if (mode === "frames" && frameImages.some((item: any) => !supportedFrameRoles.includes(item?.frame_type))) {
         return json({ error: "The selected model does not support one of the supplied frame roles." }, 400);
+      }
+      if (mode === "frames") {
+        const frameRoles = frameImages.map((item: any) => item?.frame_type);
+        if (new Set(frameRoles).size !== frameRoles.length) {
+          return json({ error: "A first or last frame can only be supplied once." }, 400);
+        }
       }
       if (mode === "references" && (!supportsReferences || hasUnpricedImageSku(model))) {
         return json({ error: "Reference-to-video inputs are not enabled for this model because its input capability or pricing could not be verified." }, 400);
@@ -933,8 +980,10 @@ Deno.serve(async (req: Request) => {
           existingGeneration.mode === mode && Number(existingGeneration.settings?.duration) === duration &&
           String(existingGeneration.settings?.resolution || "") === resolution &&
           String(existingGeneration.settings?.aspect_ratio || "") === aspectRatio &&
+          String(existingGeneration.settings?.quality || "") === quality &&
           String(existingGeneration.settings?.tool || "text-to-video") === String(body.tool || "text-to-video") &&
           Boolean(existingGeneration.settings?.generate_audio) === Boolean(model.generate_audio === true && body.generate_audio === true) &&
+          Number(existingGeneration.settings?.seed ?? null) === Number(requestedSeed ?? null) &&
           JSON.stringify(existingGeneration.settings?.request_input_storage_paths || []) === JSON.stringify(inputStoragePaths);
         return sameRequest
           ? json({ generation: existingGeneration }, 200)
@@ -988,6 +1037,8 @@ Deno.serve(async (req: Request) => {
 
       const settings = {
         tool, duration, resolution, aspect_ratio: aspectRatio, generate_audio: requestedAudio,
+        ...(quality ? { quality } : {}),
+        ...(requestedSeed !== null ? { seed: requestedSeed } : {}),
         input_storage_paths: inputStoragePaths, request_input_storage_paths: inputStoragePaths,
       };
       const { error: insertError } = await db.from("video_generations").insert({
@@ -1024,7 +1075,9 @@ Deno.serve(async (req: Request) => {
         duration,
         ...(resolution ? { resolution } : {}),
         ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
+        ...(quality ? { quality } : {}),
         ...(model.generate_audio === true ? { generate_audio: requestedAudio } : {}),
+        ...(requestedSeed !== null ? { seed: requestedSeed } : {}),
       };
       if (mode === "frames") payload.frame_images = verifiedFrameImages;
       if (mode === "references") payload.input_references = verifiedInputReferences;
