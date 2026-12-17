@@ -525,6 +525,11 @@ export const VIDEO_AUDIO_MAX_BYTES = 20 * 1024 * 1024;
 export const VIDEO_AUDIO_MAX_DURATION_SECONDS = 180;
 export const VIDEO_AUDIO_MIME_TYPES = ["audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"];
 
+export function estimateScriptDurationSeconds(script: unknown): number {
+  const words = String(script || "").trim().split(/\s+/).filter(Boolean).length;
+  return words ? Math.max(3, Math.ceil(words / 2.5)) : 0;
+}
+
 export function parseWavDuration(bytes: Uint8Array) {
   if (bytes.length < 44) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

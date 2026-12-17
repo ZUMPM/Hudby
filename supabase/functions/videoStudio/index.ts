@@ -15,6 +15,7 @@ import {
   buildVideoProviderOptions,
   getStoredAudioMetadata,
   getStoredVideoImageMetadata,
+  estimateScriptDurationSeconds,
   VIDEO_REFERENCE_IMAGES_MAX_TOTAL_BYTES,
 } from "./helpers.ts";
 
@@ -417,6 +418,9 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
   const effectiveCreativity = isUpscale
     ? requestedCreativity ?? (supportedCreativity.includes(0) ? 0 : supportedCreativity.includes(1) ? 1 : null)
     : null;
+  const idempotentDuration = isAvatar && !isLipSync
+    ? estimateScriptDurationSeconds(promptInput)
+    : isLipSync ? null : Number(body.duration || 0);
   const requiredCapabilityByTool: Record<string, string> = {
     "video-to-video": "video_to_video",
     "ai-video-editor": "ai_video_editor",
@@ -469,7 +473,7 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
       String(existing.settings?.target_language || "") === String(body.target_language || "").trim() &&
       Number(existing.settings?.upscale_factor || 0) === Number(body.upscale_factor || 0) &&
       Number(existing.settings?.creativity ?? null) === Number(effectiveCreativity ?? null) &&
-      Number(existing.settings?.duration || 0) === Number(body.duration || 0) &&
+      (isLipSync || Number(existing.settings?.duration || 0) === Number(idempotentDuration || 0)) &&
       String(existing.settings?.resolution || "") === String(body.resolution || "") &&
       String(existing.settings?.aspect_ratio || "") === String(body.aspect_ratio || "") &&
       Boolean(existing.settings?.generate_audio) === (body.generate_audio === true) &&
@@ -534,7 +538,7 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
         return json({ error: error instanceof Error ? error.message : "The uploaded audio could not be validated." }, 400);
       }
     } else {
-      durationSeconds = Number(body.duration);
+      durationSeconds = estimateScriptDurationSeconds(promptInput);
     }
     if ((!isLipSync && !Number.isInteger(durationSeconds)) || !Number.isFinite(durationSeconds) || durationSeconds < 3 || durationSeconds > 180) {
       return json({ error: isLipSync ? "The audio must be between 3 and 180 seconds." : "The avatar script must produce an estimated video between 3 and 180 seconds." }, 400);

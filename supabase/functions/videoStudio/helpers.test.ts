@@ -12,6 +12,7 @@ import {
   parseWavDuration,
   getStoredAudioMetadata,
   getStoredVideoImageMetadata,
+  estimateScriptDurationSeconds,
   getVideoOutputExpiry,
   getVideoOutputAvailabilityTimestamp,
   deleteVideoUpload,
@@ -198,6 +199,14 @@ Deno.test("video model discovery preserves typed capabilities and provider passt
   let unsupportedRejected = false;
   try { sanitizeVideoProviderOptions(discovered, { voice_id: "voice-123", arbitrary_key: true }); } catch { unsupportedRejected = true; }
   assert(unsupportedRejected, "unsupported passthrough keys must be rejected instead of silently dropped");
+});
+
+Deno.test("avatar script duration is estimated server-side with the same word-rate rule as the UI", () => {
+  assertEquals(estimateScriptDurationSeconds(""), 0);
+  assertEquals(estimateScriptDurationSeconds("Hello"), 3);
+  assertEquals(estimateScriptDurationSeconds("one two three four five six seven eight"), 4);
+  assertEquals(estimateScriptDurationSeconds(Array(450).fill("word").join(" ")), 180);
+  assertEquals(estimateScriptDurationSeconds(Array(451).fill("word").join(" ")), 181);
 });
 
 Deno.test("WAV audio duration is parsed from server-readable PCM headers", () => {
