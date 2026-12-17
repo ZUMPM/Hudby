@@ -927,10 +927,17 @@ export default function Video() {
     if (!toolSearch.trim()) return tool.workspace === activeWorkspace;
     return (tool.label + " " + tool.description + " " + tool.workspace).toLowerCase().includes(toolSearch.trim().toLowerCase());
   });
+  const selectedParentGeneration = generations.find((item) =>
+    item.id === parentGenerationId && item.status === "completed" && item.model === modelId && Boolean(item.openrouter_job_id)
+  );
+  useEffect(() => {
+    if (parentGenerationId && !selectedParentGeneration) setParentGenerationId("");
+  }, [parentGenerationId, modelId, generations]);
+
   const canSubmit = !loading && !submitting && Boolean(selectedModel) &&
     !(activeTool.requiresVideoUpload && (!videoUpload || videoUploading)) &&
     !(activeTool.requiresAudioUpload && (!audioUpload || audioUploading)) &&
-    !(activeTool.requiresParent && !parentGenerationId) &&
+    !(activeTool.requiresParent && !selectedParentGeneration) &&
     !(activeTool.requiresConsent && !consentConfirmed) &&
     !(activeTool.language && !targetLanguage.trim()) &&
     !(activeTool.mode !== "text" && activeTool.requiresImages && !images.length) &&
@@ -1145,7 +1152,7 @@ export default function Video() {
                   <div className="sum">
                     {canSubmit
                       ? <>{selectedModel && <span className="sc">{selectedModel.name}</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && duration && <span className="sc">{duration}s</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && resolution && <span className="sc">{resolution}</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && aspectRatio && <span className="sc">{aspectRatio}</span>}{selectedModel?.generate_audio && <span className="sc">{generateAudio ? "Audio on" : "Audio off"}</span>}</>
-                      : <span className="why">{loading ? "Loading verified models…" : !selectedModel ? "No verified model is available for this workflow." : activeTool.requiresVideoUpload && !videoUpload ? "Upload a video to continue." : activeTool.requiresImages && !images.length ? "Add a reference image to continue." : activeTool.requiresParent && !parentGenerationId ? "Choose a completed video to continue." : activeTool.requiresConsent && !consentConfirmed ? "Confirm permission to continue." : activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && prompt.trim() && estimateScriptDurationSeconds(prompt) < 3 ? "Add enough script for at least 3 seconds of speech." : "Add a prompt to continue."}</span>}
+                      : <span className="why">{loading ? "Loading verified models…" : !selectedModel ? "No verified model is available for this workflow." : activeTool.requiresVideoUpload && !videoUpload ? "Upload a video to continue." : activeTool.requiresImages && !images.length ? "Add a reference image to continue." : activeTool.requiresParent && !selectedParentGeneration ? "Choose a completed video from this model to continue." : activeTool.requiresConsent && !consentConfirmed ? "Confirm permission to continue." : activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && prompt.trim() && estimateScriptDurationSeconds(prompt) < 3 ? "Add enough script for at least 3 seconds of speech." : "Add a prompt to continue."}</span>}
                   </div>
                   {activeTool.id !== "video-upscaling" && <span className="cnt">{prompt.length.toLocaleString()} / 5,000</span>}
                   <button type="button" className="gen" onClick={createVideo} disabled={!canSubmit} title="Generate (⌘ + Enter)">{submitting ? "Processing…" : activeTool.buttonLabel || "Generate video"}<span className="gc2"><Sparkles size={13} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}</span></button>
@@ -1193,7 +1200,7 @@ export default function Video() {
                   <div className="lab">Previous video</div>
                   <select className="fld" value={parentGenerationId} onChange={(event) => setParentGenerationId(event.target.value)} aria-label="Choose a completed video to extend">
                     <option value="">Choose a completed video…</option>
-                    {generations.filter((item) => item.status === "completed" && item.model === modelId).map((item) => <option key={item.id} value={item.id}>{item.prompt?.slice(0, 75) || item.id}</option>)}
+                    {generations.filter((item) => item.status === "completed" && item.model === modelId && item.openrouter_job_id).map((item) => <option key={item.id} value={item.id}>{item.prompt?.slice(0, 75) || item.id}</option>)}
                   </select>
                 </section>}
                 {activeTool.requiresConsent && <section className="sec"><div className="lab">Likeness permission</div><p className="hint">Confirm permission to use the person's likeness and voice before generating.</p></section>}
