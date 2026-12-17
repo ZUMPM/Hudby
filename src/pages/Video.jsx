@@ -1,6 +1,6 @@
 import StudioWorkflowPanel from "@/components/hudby/StudioWorkflowPanel";
 import StudioEditorLauncher from "@/components/hudby/StudioEditorLauncher";
-import { HelpTip, StoryBeats, SoundtrackInput } from "@/components/hudby/StudioCreativeControls";
+import { HelpTip, StoryBeats, SoundtrackInput, AudioAttachment } from "@/components/hudby/StudioCreativeControls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
@@ -136,6 +136,8 @@ export default function Video() {
   const [analysisResult, setAnalysisResult] = useState("");
   const videoFileRef = useRef(null);
   const audioFileRef = useRef(null);
+  const audioRequestRef=useRef(0);
+  useEffect(()=>()=>{audioRequestRef.current++;},[]);
   const [generations, setGenerations] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [expiredOutput, setExpiredOutput] = useState(null);
@@ -145,6 +147,9 @@ export default function Video() {
   const [storyBeats,setStoryBeats]=useState(["","",""]);
   const [dialogueDirection,setDialogueDirection]=useState("");
   const [soundtrack,setSoundtrack]=useState(null);
+  const [resultSoundtracks,setResultSoundtracks]=useState({});
+  const activeSoundtrack=activeId&&activeId!=="new"?(resultSoundtracks[activeId]||null):soundtrack;
+  const updateSoundtrack=(track)=>{if(activeId&&activeId!=="new")setResultSoundtracks(current=>{const next={...current};if(track)next[activeId]=track;else delete next[activeId];return next;});else setSoundtrack(track);};
   const [modelLoadError,setModelLoadError]=useState("");
   const [modelRefreshing,setModelRefreshing]=useState(false);
   const [speechScript, setSpeechScript] = useState("");
@@ -563,6 +568,7 @@ export default function Video() {
   };
 
   const selectTool = async (tool) => {
+    if (audioUploading || videoUploading || submittingRef.current) return;
     if (tool.enabled === false) {
       toast.info(tool.disabledReason || "This workflow is not available yet.");
       return;
@@ -595,7 +601,6 @@ export default function Video() {
     setSoundDirection("");
     setDialogueDirection("");
     setStoryBeats(["","",""]);
-    setSoundtrack(null);
     setParentGenerationId("");
     setConsentConfirmed(false);
     setProviderAdvancedOptions("{}");
@@ -739,6 +744,7 @@ export default function Video() {
       toast.error("Use a PCM WAV audio file no larger than 20 MB.");
       return;
     }
+    const request=++audioRequestRef.current;
     setAudioUploading(true);
     let preview = "";
     let uploadPath = "";
@@ -747,8 +753,10 @@ export default function Video() {
       const durationSeconds = await new Promise((resolve, reject) => {
         const audio = new Audio();
         audio.preload = "metadata";
-        audio.onloadedmetadata = () => resolve(audio.duration);
-        audio.onerror = () => reject(new Error("The WAV audio metadata could not be read."));
+        const finish=(error,value)=>{clearTimeout(timeout);audio.onloadedmetadata=null;audio.onerror=null;audio.removeAttribute("src");audio.load();error?reject(error):resolve(value);};
+        const timeout=setTimeout(()=>finish(new Error("The WAV audio metadata timed out.")),10000);
+        audio.onloadedmetadata = () => finish(null,audio.duration);
+        audio.onerror = () => finish(new Error("The WAV audio metadata could not be read."));
         audio.src = preview;
       });
       if (!Number.isFinite(durationSeconds) || durationSeconds < 3 || durationSeconds > 180) {
@@ -762,16 +770,19 @@ export default function Video() {
         upsert: false,
       });
       if (uploadError) throw uploadError;
+      if(request!==audioRequestRef.current){await supabase.storage.from("chat-attachments").remove([uploadPath]).catch(()=>{});URL.revokeObjectURL(preview);return;}
       if (audioUpload?.path) await supabase.storage.from("chat-attachments").remove([audioUpload.path]);
       if (audioUpload?.previewUrl) URL.revokeObjectURL(audioUpload.previewUrl);
-      setAudioUpload({ path: uploadPath, name: file.name, size: file.size, type: audioMime, duration_seconds: durationSeconds, previewUrl: preview });
+      const attached={path:uploadPath,name:file.name,size:file.size,type:audioMime,duration_seconds:durationSeconds,previewUrl:preview};
+      audioUploadRef.current=attached;
+      setAudioUpload(attached);
       toast.success("Audio uploaded securely.");
     } catch (error) {
       if (uploadPath) await supabase.storage.from("chat-attachments").remove([uploadPath]).catch(() => {});
       if (preview) URL.revokeObjectURL(preview);
-      toast.error(error.message || "Could not upload the audio.");
+      if(request===audioRequestRef.current)toast.error(error.message || "Could not upload the audio.");
     } finally {
-      setAudioUploading(false);
+      if(request===audioRequestRef.current)setAudioUploading(false);
     }
   };
 
@@ -894,6 +905,10 @@ export default function Video() {
       const created = data.generation;
       requestIdRef.current = null;
       setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
+      if (activeSoundtrack && (activeTool.modelPool==="generation" || activeTool.requiresParent)) {
+        setResultSoundtracks(current=>({...current,[created.id]:activeSoundtrack}));
+        setSoundtrack(null);
+      }
       setActiveId(created.id);
       if (created.mode === "analysis") setAnalysisResult(String(created.settings?.analysis_result || ""));
       setPrompt("");
@@ -917,6 +932,7 @@ export default function Video() {
     try {
       await invokeVideo({ action: "delete", id: generation.id });
       setGenerations((current) => current.filter((item) => item.id !== generation.id));
+      setResultSoundtracks(current=>{const next={...current};delete next[generation.id];return next;});
       if (activeId === generation.id) { setActiveId("new"); setPreviewUrl(""); }
       toast.success("Generation removed from history.");
     } catch (error) { toast.error(error.message || "Could not remove generation."); }
@@ -1035,7 +1051,7 @@ export default function Video() {
 
         <div className="body">
           <nav className="card tools" aria-label="Video workflows" data-component="ToolList">
-            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting} onSelect={selectTool} kind="video" toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(tool=>[tool.id,getVideoStudioModelPool(tool,modelCatalog).length]))} countsLoading={loading||modelRefreshing} onLibrary={openWorkspace} />
+            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting||audioUploading||videoUploading} onSelect={selectTool} kind="video" toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(tool=>[tool.id,getVideoStudioModelPool(tool,modelCatalog).length]))} countsLoading={loading||modelRefreshing} onLibrary={openWorkspace} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
@@ -1140,6 +1156,8 @@ export default function Video() {
                   })}
                   <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={onSelectImages} className="hidden" />
                 </div>}
+                {(activeTool.modelPool==="generation"||activeTool.requiresParent)&&<div className="scc-composer-assets"><SoundtrackInput key={"composer-"+(activeId||"draft")} compact track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/><HelpTip text="Soundtrack is attached for local editing; it is not a native AI reference."/></div>}
+                {activeTool.requiresAudioUpload&&<div className="scc-composer-assets">{audioUpload?<AudioAttachment track={audioUpload} role="AI voice reference" compact disabled={submitting||audioUploading} onRemove={removeAudioUpload}/>:<button type="button" className="scc-add" disabled={submitting||audioUploading} onClick={()=>audioFileRef.current?.click()}>{audioUploading?<Loader2 size={14} className="animate-spin"/>:<Mic size={14}/>} {audioUploading?"Uploading…":"Add WAV voice track"}</button>}</div>}
                 {activeTool.id !== "video-upscaling" && <textarea className="pr" id="video-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); createVideo(); } }} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} aria-label={activeTool.promptLabel || "Video prompt"} />}
                 {activeTool.requiresConsent && <label className="cons"><input type="checkbox" checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} /><span>I have permission to use this person's likeness and voice, and the uploaded image and script do not violate their rights.</span></label>}
                 <div className="crow">
@@ -1177,7 +1195,7 @@ export default function Video() {
                   <div className="sum">
                     {canSubmit
                       ? <>{selectedModel && <span className="sc">{selectedModel.name}</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && duration && <span className="sc">{duration}s</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && resolution && <span className="sc">{resolution}</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && aspectRatio && <span className="sc">{aspectRatio}</span>}{selectedModel?.generate_audio && <span className="sc">{generateAudio ? "Audio on" : "Audio off"}</span>}</>
-                      : <span className="why">{loading ? "Loading verified models…" : !selectedModel ? "No verified model is available for this workflow." : activeTool.requiresVideoUpload && !videoUpload ? "Upload a video to continue." : activeTool.requiresImages && !images.length ? "Add a reference image to continue." : activeTool.requiresParent && !selectedParentGeneration ? "Choose a completed video from this model to continue." : activeTool.requiresConsent && !consentConfirmed ? "Confirm permission to continue." : activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && prompt.trim() && estimateScriptDurationSeconds(prompt) < 3 ? "Add enough script for at least 3 seconds of speech." : "Add a prompt to continue."}</span>}
+                      : <span className="why">{loading ? "Loading verified models…" : !selectedModel ? "No verified model is available for this workflow." : activeTool.requiresVideoUpload && !videoUpload ? "Upload a video to continue." : activeTool.requiresImages && !images.length ? "Add a reference image to continue." : activeTool.requiresAudioUpload && !audioUpload ? "Attach a WAV voice track." : activeTool.requiresParent && !selectedParentGeneration ? "Choose a completed video from this model to continue." : activeTool.requiresConsent && !consentConfirmed ? "Confirm permission to continue." : activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && prompt.trim() && estimateScriptDurationSeconds(prompt) < 3 ? "Add enough script for at least 3 seconds of speech." : "Add a prompt to continue."}</span>}
                   </div>
                   {activeTool.id !== "video-upscaling" && <span className="cnt">{prompt.length.toLocaleString()} / 5,000</span>}
                   <button type="button" className="gen" onClick={createVideo} disabled={!canSubmit} title="Generate (⌘ + Enter)">{submitting ? "Processing…" : activeTool.buttonLabel || "Generate video"}<span className="gc2"><Sparkles size={13} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}</span></button>
@@ -1260,11 +1278,9 @@ export default function Video() {
                     <b>{audioUploading ? "Uploading audio…" : "Upload a WAV audio track"}</b>
                     <small>PCM WAV · private upload · duration verified on the server</small>
                   </button> : <div className="source-preview">
-                    <audio src={audioUpload.previewUrl} controls />
-                    <div className="hint">{audioUpload.name} · {Math.round(audioUpload.duration_seconds)}s · {Math.round(audioUpload.size / (1024 * 1024) * 10) / 10} MB</div>
-                    <button type="button" className="ab" onClick={removeAudioUpload} disabled={submitting}>Remove audio track</button>
+                    <AudioAttachment track={audioUpload} role="AI voice reference" disabled={submitting||audioUploading} onRemove={removeAudioUpload}/>
                   </div>}
-                  <input ref={audioFileRef} type="file" accept="audio/wav,audio/x-wav,audio/wave,audio/vnd.wave,.wav" onChange={uploadAudioFile} className="hidden" />
+                  
                 </section>}
                 {activeTool.requiresParent && <section className="sec" data-sec="parent-video">
                   <div className="lab">Previous video</div>
@@ -1377,7 +1393,7 @@ export default function Video() {
                     <button type="button" role="switch" className={"tg " + (generateAudio && selectedModel?.generate_audio === true ? "on" : "")} aria-checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable || activeTool.forceAudio || submitting} onClick={() => setGenerateAudio((value) => !value)} />
                   </div>
                   {activeTool.modelPool==="generation"&&selectedModel?.generate_audio===true&&(generateAudio||activeTool.forceAudio)&&<div className="scc-native-audio"><label htmlFor="video-sound-direction">Sound direction <HelpTip text="Describe ambience, sound effects or music for native audio generation."/></label><textarea id="video-sound-direction" className="fld" rows={2} value={soundDirection} onChange={e=>setSoundDirection(e.target.value)} placeholder="Rain, quiet footsteps, soft ambience…" maxLength={400} disabled={submitting}/><label htmlFor="video-dialogue-direction">Dialogue / voice <HelpTip text="Guide the spoken words, language or voice. Exact speech and timing depend on the selected model."/></label><textarea id="video-dialogue-direction" className="fld" rows={3} value={dialogueDirection} onChange={e=>setDialogueDirection(e.target.value)} placeholder="Character says… (optional)" maxLength={800} disabled={submitting}/></div>}
-                  <SoundtrackInput track={soundtrack} onChange={setSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/>
+                  <SoundtrackInput key={"settings-"+(activeId||"draft")} track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/>
                 </section>}
               </> : <>
                 <div className="lh"><b>Your videos</b><span>{generations.length} saved</span></div>
@@ -1397,7 +1413,8 @@ export default function Video() {
         </div>
       </div>
 
-      {editorIntent && <StudioEditorLauncher kind="video" intent={editorIntent} track={editorIntent.edit==="Audio"?soundtrack:null} current={previewUrl&&!activeOutputExpired?{url:previewUrl,name:activeGeneration?.prompt||"Generated video"}:videoUpload?.previewUrl?{url:videoUpload.previewUrl,name:videoUpload.name}:null} onClose={()=>setEditorIntent(null)} onSaved={()=>{setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"video",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
+      <input ref={audioFileRef} type="file" accept="audio/wav,audio/x-wav,audio/wave,audio/vnd.wave,.wav" onChange={uploadAudioFile} style={{display:"none"}} disabled={audioUploading||submitting}/>
+      {editorIntent && <StudioEditorLauncher kind="video" intent={editorIntent} track={activeSoundtrack} current={previewUrl&&!activeOutputExpired?{url:previewUrl,name:activeGeneration?.prompt||"Generated video"}:videoUpload?.previewUrl?{url:videoUpload.previewUrl,name:videoUpload.name}:null} onClose={()=>setEditorIntent(null)} onSaved={()=>{setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"video",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
     </div>
   );
 }

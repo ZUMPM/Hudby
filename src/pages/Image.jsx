@@ -175,6 +175,7 @@ export default function ImageStudio() {
   const [visionModelId, setVisionModelId] = useState("");
   const [visionLoading, setVisionLoading] = useState(false);
   const [visionLoaded, setVisionLoaded] = useState(false);
+  const [visionError,setVisionError]=useState("");
   const [analysisResult, setAnalysisResult] = useState(null);
   const [analysisPendingId, setAnalysisPendingId] = useState(null);
   const [pendingRequestId, setPendingRequestId] = useState(null);
@@ -265,6 +266,7 @@ export default function ImageStudio() {
   }, []);
 
   const loadVisionModels = useCallback(async () => {
+    setVisionError("");
     setVisionLoading(true);
     try {
       const data = await invokeImage({ action: "vision_models" });
@@ -272,6 +274,7 @@ export default function ImageStudio() {
       setVisionModels(available);
       setVisionModelId((current) => current && available.some((item) => item.id === current) ? current : available[0]?.id || "");
     } catch (error) {
+      setVisionError(error.message || "Could not load image-analysis models.");
       toast.error(error.message || "Could not load image-analysis models.");
     } finally {
       setVisionLoading(false);
@@ -911,7 +914,7 @@ export default function ImageStudio() {
               setPrompt("");
               if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
               setAnalysisResult(null);
-            }} kind="image" toolIcons={IMAGE_TOOL_ICONS} onLibrary={openWorkspace} />
+            }} kind="image" toolIcons={IMAGE_TOOL_ICONS} modelCounts={Object.fromEntries(imageToolGroups.flatMap(group=>group.tools.map(tool=>[tool.id,group.workspace==="ANALYZE"?(visionLoaded&&!visionError?visionModels.length:undefined):group.workspace==="EDIT"?models.filter(item=>item.supported_parameters?.input_references?.type==="range").length:models.length])))} countsLoading={loading||visionLoading} onLibrary={openWorkspace} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
@@ -1129,7 +1132,8 @@ export default function ImageStudio() {
                   <div className="lab">Model <span>{isAnalyze ? (visionLoading ? "Loading…" : visionModels.length + " via OpenRouter") : availableImageModels.length + " via OpenRouter"}</span></div>
                   {!isAnalyze
                     ? <ModelPicker kind="image" models={availableImageModels} value={modelId} onChange={setModelId} disabled={loading || loadingEndpoints} loading={loading} error={modelsError} onRetry={() => loadModels().catch((error) => toast.error(error.message || "Could not reload image models."))} preferAbove />
-                    : <ModelPicker kind="image" models={visionModels} value={visionModelId} onChange={setVisionModelId} disabled={visionLoading || !visionModels.length} loading={visionLoading} preferAbove />}
+                    : <ModelPicker kind="image" models={visionModels} value={visionModelId} onChange={setVisionModelId} disabled={visionLoading || !visionModels.length} loading={visionLoading} error={visionError} onRetry={loadVisionModels} preferAbove />}
+                  {isAnalyze&&visionLoaded&&!visionLoading&&!visionModels.length&&<div className="scc-model-empty"><span>{visionError?"Analysis models could not load.":"No compatible analysis model is available."}</span><button type="button" className="scc-add" onClick={loadVisionModels}>Refresh models</button></div>}
                 </section>
                 {!isAnalyze && <section className="sec" data-sec="visual-style"><details className="scc-disclosure" style={{marginTop:0}}><summary>Art direction <span>{imageStyle?"Selected":"Optional"}</span></summary><div className="scc-disclosure-body"><StylePicker value={imageStyle} onChange={setImageStyle} disabled={submitting}/></div></details></section>}
                 {!isAnalyze && <section className="sec" data-sec="output-settings">

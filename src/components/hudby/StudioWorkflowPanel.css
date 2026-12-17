@@ -61,3 +61,22 @@
 .swp-intent{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border:1px solid rgb(var(--hudby-accent-rgb)/.3);background:rgb(var(--hudby-accent-rgb)/.06);border-radius:12px;padding:16px;margin-bottom:16px}.swp-intent-copy{flex:1;min-width:180px}.swp-intent h2{font-size:16px;font-weight:650;margin:5px 0;color:rgb(var(--hudby-text-bright-rgb))}.swp-intent p{font-size:11px;line-height:1.5;color:rgb(var(--hudby-muted-rgb))}.swp-intent-actions{display:flex;gap:6px;flex-wrap:wrap}.swp-intent-actions button{display:flex;align-items:center;gap:6px;border:1px solid rgb(var(--hudby-border-rgb));background:rgb(var(--hudby-surface-2-rgb));border-radius:7px;padding:8px 11px;font-size:11px;color:rgb(var(--hudby-text-rgb))}.swp-intent-actions button:first-child{border-color:rgb(var(--hudby-accent-rgb)/.45);background:rgb(var(--hudby-accent-rgb)/.14)}
 
 .swp .swp-model-count,.swp-popover .swp-model-count{flex:none;display:inline-flex;min-width:20px;justify-content:center;padding:2px 4px;border-radius:4px;background:rgb(var(--hudby-surface-3-rgb));color:rgb(var(--hudby-muted-rgb));font-size:9px;font-variant-numeric:tabular-nums;font-weight:500}
+
+.swp{padding:12px 10px 10px;gap:12px}
+.swp-picker{padding:9px;min-height:52px}
+.swp-tabs button{min-height:36px;padding:7px 2px;gap:4px}
+.swp-scroll{gap:16px;overscroll-behavior:contain}
+.swp-section{gap:5px}
+.swp-section-title{padding:2px 1px;margin-bottom:3px}
+.swp-row{min-height:43px;padding:7px;gap:8px;background:rgb(var(--hudby-surface-2-rgb)/.52)}
+.swp-row .swp-mark{background:transparent;border-color:transparent;width:25px;height:25px;flex-basis:25px}
+.swp-copy strong{font-size:11.5px;line-height:1.35}
+.swp-copy small{font-size:10px;line-height:1.35}
+.swp-template{padding:5px;gap:5px;border-radius:9px}
+.swp-thumb,.swp-thumb.is-video{padding:0;aspect-ratio:4/3;min-height:72px}
+.swp-template-art{width:100%;height:100%;display:block}
+.swp-template-name{line-height:1.35;font-size:10.5px}
+.swp-footer button{justify-content:center;min-height:36px}
+.swp-footer button svg:last-child{margin-left:auto}
+@media(min-width:921px){.swp-tabs button{flex-direction:row;gap:4px;font-size:9.5px}.swp-tabs button svg{width:13px;height:13px;flex:none}}
+@media(max-width:920px){.swp{max-height:390px}.swp-scroll{max-height:240px}}

@@ -20,8 +20,8 @@ export function splitClip(segments, index, time) {
   return [...segments.slice(0,index), { start: clip.start, end: time }, { start: time, end: clip.end }, ...segments.slice(index+1)];
 }
 export function formatTime(value) {
-  const seconds = Math.max(0, Number(value) || 0);
-  return String(Math.floor(seconds / 60)).padStart(2,"0") + ":" + (seconds % 60).toFixed(1).padStart(4,"0");
+  const tenths = Number.isFinite(Number(value)) ? Math.max(0, Math.round(Number(value)*10)) : 0;
+  return String(Math.floor(tenths/600)).padStart(2,"0")+":"+String(Math.floor(tenths%600/10)).padStart(2,"0")+"."+String(tenths%10);
 }
 export function drawImageEdit(canvas, image, s, limit = 4096) {
   const sideways = s.rotation % 180 !== 0;
