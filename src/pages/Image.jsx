@@ -28,6 +28,7 @@ import { fetchCreativeMedia } from "@/lib/creativeProjects";
 import StudioSettingsSkeleton from "@/components/hudby/StudioSettingsSkeleton";
 import "./Image.css";
 import "./StudioWorkspace.css";
+import "./StudioPolish.css";
 
 const invokeImage = async (body) => {
   const { data, error } = await supabase.functions.invoke("imageStudio", { body });
@@ -1086,13 +1087,13 @@ export default function ImageStudio() {
             <div className="composer" data-component="PromptBar" data-has-image-actions={activeImages.length > 0 && Boolean(activeGeneration) ? "true" : "false"}>
               <div className="composer__body" id="image-studio-composer-body">
                 <StudioComposerActions activePanel={inspector} onCharacters={()=>openInspector("characters")} disabled={submitting||referenceBusy} onUpload={effectiveMaxReferences>references.length?()=>{setShowReferences(true);fileRef.current?.click();}:null} onLibrary={effectiveMaxReferences>references.length?()=>openInspector("references"):null} onSettings={()=>openInspector("main")}/>
-                  <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
+                  <details className="si-prompt-suggestions"><summary>{isAnalyze?"Example questions":"Prompt ideas"}</summary><div className="pre">
                     {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
-                    {!isAnalyze && <button type="button" className="pp" onClick={() => improvePrompt("detail")}><WandSparkles size={12} />Improve prompt</button>}
-                  </div>
+                  </div></details>
+                  {!isAnalyze && <div className="si-prompt-improve"><button type="button" className="pp" onClick={() => improvePrompt("detail")} disabled={submitting}><WandSparkles size={13} />Improve prompt</button></div>}
               <div className="cbox">
                 {showReferences && (isAnalyze || maxReferences > 0) && <div className="slots">
-                  {Array.from({ length: isAnalyze ? 1 : Math.max(1, Math.min(4, effectiveMaxReferences || maxReferences)) }).map((_, index) => {
+                  {Array.from({ length: isAnalyze ? 1 : Math.max(1, Math.min(4, effectiveMaxReferences || maxReferences, references.length+1)) }).map((_, index) => {
                     const item = references[index];
                     const label = isAnalyze ? "Image to analyze" : activeWorkspace === "EDIT" ? "Source image" : "Reference " + (index + 1);
                     return <div key={index} className={"slot " + (item ? "has" : "")}>
@@ -1110,7 +1111,7 @@ export default function ImageStudio() {
                 </div>}
                 {markupReference && (!supportsMarkup || isAnalyze) && <div className="image-studio__notice"><AlertCircle size={13} /><span className="flex-1">This model or workflow does not support markup overlays.</span><button type="button" onClick={removeMarkup} className="underline">Remove</button></div>}
                 {!isAnalyze&&imageStyle&&<div className="scc-composer-assets"><SelectedStyle value={imageStyle} custom={customStyle} onClear={()=>setImageStyle("")} disabled={submitting}/></div>}
-                <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the subject, composition, camera, lighting, materials and visual style…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
+                <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the image you want to create…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
               </div>
                 <div className="crow">
                 {activeImages.length > 0 && activeGeneration && (
@@ -1176,7 +1177,7 @@ export default function ImageStudio() {
             </div>
             <div ref={inspectorScroll} className="sb" data-studio-inspector={settingsTab==="settings"?inspector:"history"}>
               {settingsTab === "settings" && (isAnalyze ? visionLoading : loading) ? <StudioSettingsSkeleton /> : settingsTab === "settings" ? <>
-                <StudioInspectorNav value={inspector} onChange={openInspector} options={inspectorOptions}/>
+                <StudioInspectorNav value={inspector} onChange={openInspector} options={inspectorOptions} headingOnly/>
                 {inspector==="save-element"&&elementSource&&<ElementSaveForm key={elementSource.url} defaultName={selectedTool==="character"?"My character":""} lockType={selectedTool==="character"} getSource={()=>fetchCreativeMedia(elementSource.url,elementSource.name,"image")} onCancel={()=>{setElementSource(null);openInspector("main");}} onSaved={()=>{setElementSource(null);openInspector("main");toast.success("Saved to your private Elements.");}}/>}
                 {inspector==="characters"&&<StudioCharacterGallery busy={referenceBusy||submitting} canAttach={!loading&&!loadingEndpoints&&effectiveMaxReferences>references.length} unavailableReason={references.length>=effectiveMaxReferences&&references.length?"Remove a reference to make room for a character.":"Choose a model that accepts image references."} onAttach={attachLibraryReference} getCurrentSource={activeImage?.url&&!activeImageExpired&&["image/png","image/jpeg","image/webp"].includes(activeImage?.media_type)?()=>fetchCreativeMedia(activeImage.url,"Character portrait","image"):null}/>}
                 {inspector==="references"&&<div className="si-reference-panel"><StudioMediaPicker kind="image" onBack={()=>openInspector("main")} onSelect={attachLibraryReference} busy={referenceBusy} actionLabel="Use as reference" referencesOnly/></div>}
@@ -1217,6 +1218,7 @@ export default function ImageStudio() {
                     {/* Provider routing and data-policy controls intentionally stay on automatic defaults in Image Studio. */}
                   </div>
                 </details>}
+                <StudioInspectorNav value={inspector} onChange={openInspector} options={inspectorOptions} linksOnly/>
               </> : <>
                 <div className="lh"><b>Your images</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}

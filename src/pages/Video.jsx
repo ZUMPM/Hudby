@@ -39,6 +39,7 @@ import {
 } from "@/lib/videoStudioTools";
 import "./Video.css";
 import "./StudioWorkspace.css";
+import "./StudioPolish.css";
 
 const VIDEO_TOOL_ICONS = {
   "text-to-video": Film, "image-to-video": ImagePlus, "first-last-frame": Images, "product-video": Package,
@@ -1290,16 +1291,16 @@ export default function Video() {
             </div>
 
             <StudioPromptBar id="video-studio-prompt-content" expanded={composerExpanded} onToggle={() => setComposerExpanded((value) => !value)}>
-            <div className="composer" data-component="PromptBar">
+            <div className="composer" data-component="PromptBar" data-story-overview={storyPanel?"true":"false"}>
               <div className="composer__body" id="video-studio-composer-body">
                 <StudioComposerActions activePanel={inspector} onCharacters={()=>openInspector("characters")} sceneLabel={plannedSeconds?"Scenes · "+plannedSeconds+"s":"Scenes"} disabled={submitting||referenceBusy||imageUploading||audioUploading||videoUploading} onUpload={referenceCapable?()=>fileRef.current?.click():null} onLibrary={referenceCapable?()=>openInspector("references"):null} onScenes={sceneCapable?()=>openInspector("scenes"):null} onSound={avatarMode?()=>openInspector("voice"):sceneCapable||activeTool.requiresParent?()=>openInspector("sound"):null} onSettings={()=>openInspector("main")}/>
-              {!storyPanel&&<div className="pre"><span className="prel">{activeTool.analysis ? "Try asking" : "Quick add"}</span>
+              {!storyPanel&&<details className="si-prompt-suggestions"><summary>{activeTool.analysis?"Example questions":"Prompt ideas"}</summary><div className="pre">
                 {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[,\s]+$/, "") + ", " + value : value)}>{!activeTool.analysis && <Plus size={12} />}{value}</button>)}
-              </div>}
+              </div></details>}
               <div className="cbox">
                 {!storyPanel&&<>{activeTool.requiresImages && <div className="slots">
                   {activeTool.mode !== "frames" && <p className="hint">Up to {imageInputLimit} reference images · 2 MB each.</p>}
-                  {Array.from({ length: imageSlotCount }).map((_, index) => {
+                  {Array.from({ length: activeTool.mode==="frames"?imageSlotCount:Math.min(imageSlotCount,images.length+1) }).map((_, index) => {
                     const image = images[index];
                     const label = activeTool.mode === "frames" ? (frameSlotRoles[index] === "first_frame" ? "First frame" : "Last frame") : avatarMode?"Character portrait":"Reference " + (index + 1);
                     return <div key={index} className={"slot " + (image ? "has" : "")}>
@@ -1370,7 +1371,7 @@ export default function Video() {
             </div>
             <div ref={inspectorScroll} className="sb" data-avatar-workflow={avatarMode?"true":"false"} data-studio-inspector={settingsTab==="settings"?inspector:"history"}>
               {settingsTab === "settings" && loading ? <StudioSettingsSkeleton /> : settingsTab === "settings" ? <>
-                <StudioInspectorNav value={inspector} onChange={openInspector} options={inspectorOptions}/>
+                <StudioInspectorNav value={inspector} onChange={openInspector} options={inspectorOptions} headingOnly/>
                 {inspector==="characters"&&<StudioCharacterGallery busy={referenceBusy||imageUploading||submitting||audioUploading||videoUploading} canAttach={referenceCapable} unavailableReason={activeTool.mode==="text"?"Use an image-based workflow to animate a saved character.":images.length>=imageInputLimit?"Remove a reference before choosing another character.":"Choose a compatible model to use a portrait."} onAttach={attachLibraryReference} onSwitch={activeTool.mode==="text"&&getVideoStudioModelPool(VIDEO_STUDIO_TOOL_MAP["image-to-video"],modelCatalog).length?async()=>{if((prompt.trim()||images.length)&&!window.confirm("Switch workflow? Your current prompt and attachments will be cleared."))return;await selectTool(VIDEO_STUDIO_TOOL_MAP["image-to-video"]);setInspector("characters");}:null} getCurrentSource={images[0]?.path?async()=>(await openStudioMedia({type:"upload",path:images[0].path,title:images[0].name},"image")).source:null}/>}
                 {inspector==="references"&&<div className="si-reference-panel"><StudioMediaPicker kind="image" onBack={()=>openInspector("main")} onSelect={attachLibraryReference} busy={referenceBusy} actionLabel="Use as reference" referencesOnly/></div>}
                 <section className="sec" data-sec="model">
@@ -1562,6 +1563,7 @@ export default function Video() {
                   </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec studio-mix-section" data-sec="audio-mix"><SoundtrackInput key={"settings-"+(activeId||"draft")} track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/>
                 </section>}
+                <StudioInspectorNav value={inspector} onChange={openInspector} options={inspectorOptions} linksOnly/>
               </> : <>
                 <div className="lh"><b>Your videos</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}
