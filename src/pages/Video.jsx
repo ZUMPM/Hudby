@@ -916,7 +916,7 @@ export default function Video() {
         setResultSoundtracks(current=>({...current,[created.id]:activeSoundtrack}));
         setSoundtrack(null);
       }
-      if(selectedScene&&activeTool.id==="text-to-video")setScenes(current=>current.map(s=>s.id===selectedScene?{...s,generationId:created.id}:s));
+      if(selectedScene&&activeTool.id==="text-to-video")setScenes(current=>current.map(s=>s.id===selectedScene?{...s,generationId:created.id,prompt:prompt.trim(),seconds:Number(request.duration)}:s));
       setSelectedScene(null);
       setActiveId(created.id);
       if (created.mode === "analysis") setAnalysisResult(String(created.settings?.analysis_result || ""));
@@ -1060,7 +1060,7 @@ export default function Video() {
 
         <div className="body">
           <nav className="card tools" aria-label="Video workflows" data-component="ToolList">
-            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting||audioUploading||videoUploading} onSelect={selectTool} kind="video" toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(tool=>[tool.id,getVideoStudioModelPool(tool,modelCatalog).length]))} countsLoading={loading||modelRefreshing} styleProps={activeTool.modelPool==="generation"?{value:visualStyle,custom:customStyle,onChange:setVisualStyle,onCustom:setCustomStyle}:null} onLibrary={openWorkspace} />
+            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting||audioUploading||videoUploading} onSelect={selectTool} kind="video" toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(tool=>[tool.id,getVideoStudioModelPool(tool,modelCatalog).length]))} countsLoading={loading||modelRefreshing} styleProps={activeTool.modelPool==="generation"?{value:visualStyle,custom:customStyle,onChange:style=>{setVisualStyle(style);setComposerExpanded(true);},onCustom:setCustomStyle}:null} onLibrary={openWorkspace} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
@@ -1381,7 +1381,7 @@ export default function Video() {
                     return <button key={ratio} type="button" className={"rt " + (aspectRatio === ratio ? "on" : "")} aria-pressed={aspectRatio === ratio} onClick={() => setAspectRatio(ratio)}><i style={{ width: shape[0], height: shape[1] }} />{ratio}</button>;
                   })}</div>
                   {supportedDurations.length === 0 && <p className="hint">The selected model has no verified duration and resolution combinations.</p>}
-                  {activeTool.id==="text-to-video"&&<ScenePlanner supported={supportedDurations.filter(d=>pricedOptions.some(option=>Number(option.duration)===d&&option.resolution===selectedResolution&&option.aspect_ratio===aspectRatio&&String(option.quality||"")===String(selectedQuality||"")))} currentDuration={duration} scenes={scenes} onScenes={next=>{setScenes(next);if(!next.some(s=>s.id===selectedScene))setSelectedScene(null);}} selected={selectedScene} disabled={submitting||busy||modelRefreshing} generations={generations} onSelect={scene=>{setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/>}
+                  {activeTool.id==="text-to-video"&&<ScenePlanner supported={supportedDurations.filter(d=>pricedOptions.some(option=>Number(option.duration)===d&&String(option.resolution)===String(selectedResolution)&&String(option.aspect_ratio)===String(aspectRatio||supportedRatios[0]||"")&&String(option.quality||"")===String(selectedQuality||"")))} currentDuration={duration} priceForScene={seconds=>modelPrice(selectedModel,seconds,selectedResolution,multiplier,pricingAudioMode,aspectRatio||supportedRatios[0],0,selectedQuality)} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{setScenes(next);if(!next.some(s=>s.id===selectedScene))setSelectedScene(null);}} selected={selectedScene} disabled={submitting||busy||modelRefreshing} generations={generations} onSelect={scene=>{setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/>}
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && supportedQualities.length > 1 && <section className="sec" data-sec="quality">
                   <div className="lab">Quality <span>{selectedQuality || "Default"}</span></div>
