@@ -4,7 +4,7 @@ import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import DotGrid from "@/components/DotGrid";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
+  AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check, Film, Presentation,
   Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2, Pause, Play,
   Podcast, RefreshCw, Search, Sparkles, Trash2, Upload, Users, Wand2, X,
 } from "lucide-react";
@@ -141,6 +141,54 @@ function captionRows(result) {
     text: String(item.text || item.transcript || ""),
     speaker: item.speaker_label ?? item.speaker_id ?? item.speaker ?? null,
   })).filter((item) => item.text.trim());
+}
+
+async function convertAudioBlobToPcmWav(blob) {
+  const AudioContextClass = window.AudioContext;
+  if (!AudioContextClass) throw new Error("Audio conversion is not supported in this browser.");
+  const context = new AudioContextClass();
+  try {
+    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+    const targetRate = 24000;
+    const frameCount = Math.ceil(decoded.duration * targetRate);
+    const dataBytes = frameCount * 2;
+    const wav = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(wav);
+    const writeText = (offset, value) => {
+      for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+    };
+    writeText(0, "RIFF");
+    view.setUint32(4, 36 + dataBytes, true);
+    writeText(8, "WAVE");
+    writeText(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, targetRate, true);
+    view.setUint32(28, targetRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeText(36, "data");
+    view.setUint32(40, dataBytes, true);
+    const channels = Array.from({ length: decoded.numberOfChannels }, (_, channel) => decoded.getChannelData(channel));
+    for (let frame = 0; frame < frameCount; frame++) {
+      const sourcePosition = frame * decoded.sampleRate / targetRate;
+      const sourceIndex = Math.floor(sourcePosition);
+      const fraction = sourcePosition - sourceIndex;
+      let sample = 0;
+      for (const channel of channels) {
+        const first = channel[Math.min(sourceIndex, channel.length - 1)] || 0;
+        const second = channel[Math.min(sourceIndex + 1, channel.length - 1)] || 0;
+        sample += first + (second - first) * fraction;
+      }
+      sample /= Math.max(1, channels.length);
+      const clipped = Math.max(-1, Math.min(1, sample));
+      view.setInt16(44 + frame * 2, clipped < 0 ? clipped * 0x8000 : clipped * 0x7fff, true);
+    }
+    return new File([wav], "hudby-narration.wav", { type: "audio/wav" });
+  } finally {
+    await context.close().catch(() => {});
+  }
 }
 
 const categories = [
@@ -1125,6 +1173,29 @@ export default function VoiceAudio() {
     }
   };
 
+  const sendAudioToVideo = async (toolId) => {
+    if (!previewUrl || !activeGeneration || !isAudioOutput || !["talking-photo", "video-presenter"].includes(toolId)) return;
+    try {
+      const response = await fetch(previewUrl);
+      if (!response.ok) throw new Error("The generated narration could not be read.");
+      const wavFile = await convertAudioBlobToPcmWav(await response.blob());
+      if (wavFile.size > 20 * 1024 * 1024) throw new Error("This narration is too large to use in Video Studio. Shorten the script and generate it again.");
+      navigate("/video", {
+        state: {
+          hudbyHandoff: {
+            target: "video",
+            kind: "audio",
+            toolId,
+            file: wavFile,
+            script: String(activeGeneration.prompt || prompt || "").slice(0, 5000),
+          },
+        },
+      });
+    } catch (error) {
+      toast.error(error?.message || "Could not prepare this narration for Video Studio.");
+    }
+  };
+
   const downloadAudio = () => {
     if (!previewUrl || !activeGeneration) return;
     const extension = String(activeGeneration.output_mime_type || "audio/mpeg").split("/")[1] || "mp3";
@@ -1210,7 +1281,7 @@ export default function VoiceAudio() {
 
                 {understandingResult?.generationId===activeId && <article className="gcard fresh"><div className="gb"><div className="gh"><div className="gm"><b>{toolId==="audio-summary"?"Audio summary":"Audio analysis"}</b><small>{statusLabels[understandingResult.status]||understandingResult.status}</small></div></div><div className="gf"><button type="button" className="ab" onClick={copyUnderstanding} disabled={!understandingResult.result}><Check size={13}/>Copy</button><button type="button" className="ab" onClick={downloadUnderstanding} disabled={!understandingResult.result}><ArrowDownToLine size={13}/>TXT</button></div>{understandingResult.result?<div className="tx"><p><span>{understandingResult.result}</span></p></div>:<div className="none">{understandingResult.error||"No analysis text was returned."}</div>}<small className="hint">Audio and analysis text remain in this session only and are not stored in HUDBY history.</small></div></article>}
 
-                {activeGeneration && isAudioOutput && <article className="gcard fresh"><div className="gmed">{(activeGeneration.settings?.long_form||activeGeneration.settings?.scripted_background)&&["processing","finalizing"].includes(activeGeneration.status)?<div className="voice-audio__long-form-progress"><div className="voice-audio__progress-track"><span style={{width:Math.min(100,Number(activeGeneration.settings.completed_chunks||0)/Math.max(1,Number(activeGeneration.settings.chunk_count||1))*100)+"%"}}/></div><small>{Number(activeGeneration.settings.completed_chunks||0)} of {Number(activeGeneration.settings.chunk_count||0)} audio segments completed. HUDBY assembles the final file automatically.</small></div>:previewLoading?<div className="none"><Loader2 size={16} className="spin"/>Loading secure audio preview…</div>:previewUrl?<audio className="voice-audio__player" controls src={previewUrl}/>:<div className="none"><AlertCircle size={15}/>{activeGeneration.error_message||"This output is unavailable or has expired."}</div>}</div><div className="gb"><div className="gh"><div className="gm"><b>{toolName(activeGeneration.tool)}</b><small>{statusLabels[activeGeneration.status]||activeGeneration.status}</small></div><span className="exp">{activeGeneration.expires_at?formatRemaining(activeGeneration.expires_at,now):"Temporary output"}</span></div>{activeGeneration.expires_at&&<TemporaryOutputNotice expiresAt={activeGeneration.expires_at} isBillingPending={activeGeneration.status==="completed_settlement_pending"} onExpired={()=>{previewRequestRef.current+=1;setPreviewLoading(false);setPreviewUrl((current)=>{if(current)URL.revokeObjectURL(current);return "";});setGenerations((current)=>current.map((row)=>row.id===activeGeneration.id?{...row,status:row.status==="completed_settlement_pending"?row.status:"expired",error_message:"This temporary audio has expired and cannot be recovered."}:row));}}/>}{["podcast","conversation"].includes(activeGeneration.tool)&&generatedScriptGenerationId===activeGeneration.id&&generatedScript&&<div className="script"><div className="gh"><b>{generatedScriptTitle||"Generated dialogue"}</b><button type="button" className="ab" onClick={async()=>{try{await navigator.clipboard.writeText(generatedScript);toast.success("Script copied.");}catch{toast.error("Clipboard access is unavailable in this browser.");}}}><Check size={13}/>Copy script</button></div><pre>{generatedScript}</pre></div>}<div className="gf">{activeGeneration.status==="completed_settlement_pending"&&activeGeneration.openrouter_generation_id&&<button type="button" className="ab" onClick={()=>reconcile(activeGeneration)}><RefreshCw size={13}/>Reconcile billing</button>}{previewUrl&&<button type="button" className="ab" onClick={downloadAudio}><ArrowDownToLine size={13}/>Download</button>}{!["submitting","processing","finalizing","submission_unknown","completed_settlement_pending"].includes(activeGeneration.status)&&<button type="button" className="ab" onClick={()=>removeGeneration(activeGeneration)}><Trash2 size={13}/>Delete</button>}<button type="button" className="ab" onClick={()=>setActiveId(null)}><X size={13}/>Close</button></div><div className="output-meta"><span>Actual charge: {activeGeneration.customer_charge_cents==null?"Pending":formatCredits(activeGeneration.customer_charge_cents)+" credits"}</span><span>{statusLabels[activeGeneration.status]||activeGeneration.status}</span></div></div></article>}
+                {activeGeneration && isAudioOutput && <article className="gcard fresh"><div className="gmed">{(activeGeneration.settings?.long_form||activeGeneration.settings?.scripted_background)&&["processing","finalizing"].includes(activeGeneration.status)?<div className="voice-audio__long-form-progress"><div className="voice-audio__progress-track"><span style={{width:Math.min(100,Number(activeGeneration.settings.completed_chunks||0)/Math.max(1,Number(activeGeneration.settings.chunk_count||1))*100)+"%"}}/></div><small>{Number(activeGeneration.settings.completed_chunks||0)} of {Number(activeGeneration.settings.chunk_count||0)} audio segments completed. HUDBY assembles the final file automatically.</small></div>:previewLoading?<div className="none"><Loader2 size={16} className="spin"/>Loading secure audio preview…</div>:previewUrl?<audio className="voice-audio__player" controls src={previewUrl}/>:<div className="none"><AlertCircle size={15}/>{activeGeneration.error_message||"This output is unavailable or has expired."}</div>}</div><div className="gb"><div className="gh"><div className="gm"><b>{toolName(activeGeneration.tool)}</b><small>{statusLabels[activeGeneration.status]||activeGeneration.status}</small></div><span className="exp">{activeGeneration.expires_at?formatRemaining(activeGeneration.expires_at,now):"Temporary output"}</span></div>{activeGeneration.expires_at&&<TemporaryOutputNotice expiresAt={activeGeneration.expires_at} isBillingPending={activeGeneration.status==="completed_settlement_pending"} onExpired={()=>{previewRequestRef.current+=1;setPreviewLoading(false);setPreviewUrl((current)=>{if(current)URL.revokeObjectURL(current);return "";});setGenerations((current)=>current.map((row)=>row.id===activeGeneration.id?{...row,status:row.status==="completed_settlement_pending"?row.status:"expired",error_message:"This temporary audio has expired and cannot be recovered."}:row));}}/>}{["podcast","conversation"].includes(activeGeneration.tool)&&generatedScriptGenerationId===activeGeneration.id&&generatedScript&&<div className="script"><div className="gh"><b>{generatedScriptTitle||"Generated dialogue"}</b><button type="button" className="ab" onClick={async()=>{try{await navigator.clipboard.writeText(generatedScript);toast.success("Script copied.");}catch{toast.error("Clipboard access is unavailable in this browser.");}}}><Check size={13}/>Copy script</button></div><pre>{generatedScript}</pre></div>}<div className="gf">{activeGeneration.status==="completed_settlement_pending"&&activeGeneration.openrouter_generation_id&&<button type="button" className="ab" onClick={()=>reconcile(activeGeneration)}><RefreshCw size={13}/>Reconcile billing</button>}{previewUrl&&<button type="button" className="ab" onClick={downloadAudio}><ArrowDownToLine size={13}/>Download</button>}{previewUrl && ["text-to-speech","voice-generator","voiceover","voice-emotion","narrator"].includes(activeGeneration.tool) && <><button type="button" className="ab" onClick={() => sendAudioToVideo("talking-photo")}><Film size={13}/>Use in Talking Photo</button><button type="button" className="ab" onClick={() => sendAudioToVideo("video-presenter")}><Presentation size={13}/>Use in Presenter</button></>}{!["submitting","processing","finalizing","submission_unknown","completed_settlement_pending"].includes(activeGeneration.status)&&<button type="button" className="ab" onClick={()=>removeGeneration(activeGeneration)}><Trash2 size={13}/>Delete</button>}<button type="button" className="ab" onClick={()=>setActiveId(null)}><X size={13}/>Close</button></div><div className="output-meta"><span>Actual charge: {activeGeneration.customer_charge_cents==null?"Pending":formatCredits(activeGeneration.customer_charge_cents)+" credits"}</span><span>{statusLabels[activeGeneration.status]||activeGeneration.status}</span></div></div></article>}
               </div>
             </div>
 

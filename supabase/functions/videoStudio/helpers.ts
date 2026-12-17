@@ -51,15 +51,31 @@ export function getVideoOutputAvailabilityTimestamp(generation: any, now = Date.
   return new Date(now).toISOString();
 }
 
+const VERIFIED_VIDEO_SOURCE_DURATION_LIMITS: Record<string, number> = {
+  "x-ai/grok-imagine-video": 8.7,
+};
+
+const VERIFIED_VIDEO_REFERENCE_LIMITS: Record<string, number> = {
+  "alibaba/happywan": 50,
+  "alibaba/happywan-prime": 50,
+  "bytedance/seedance-2.5": 50,
+  "black-forest-labs/flux-3-1-video": 8,
+  "x-ai/grok-imagine-video": 7,
+};
+
 const VERIFIED_VIDEO_WORKFLOWS: Record<string, any> = {
   "black-forest-labs/flux-video-edit": { pool: "editing", capabilities: ["video_to_video", "ai_video_editor", "video_effects", "style_transfer"], requires: "video", max_input_bytes: 50 * 1024 * 1024, max_duration_seconds: 15 },
   "runway/aleph-2": { pool: "editing", capabilities: ["video_to_video", "ai_video_editor", "video_effects", "style_transfer"], requires: "video" },
   "black-forest-labs/flux-video-upscale": { pool: "upscale", capabilities: ["video_upscaling"], requires: "video" },
-  "heygen/avatar-iv": { pool: "avatar", capabilities: ["talking_photo", "lip_sync", "video_presenter"], requires: "image" },
+  "heygen/avatar-iv": { pool: "avatar", capabilities: ["talking_photo", "lip_sync", "video_presenter"], requires: "image", requires_audio_reference: true },
   "google/gemini-omni-1.1-flash": { pool: "continuation", capabilities: ["video_extension"], requires: "video", supports_previous_job_id: true },
 };
 
 let catalogCache: { expiresAt: number; value: any } | null = null;
+
+export function resetVideoStudioCatalogCache() {
+  catalogCache = null;
+}
 
 function getModalities(model: any, kind: "input" | "output") {
   const key = kind === "input" ? "input_modalities" : "output_modalities";
@@ -73,6 +89,65 @@ function getModalities(model: any, kind: "input" | "output") {
     String(typeof item === "string" ? item : item?.type || "").toLowerCase()
   ).filter(Boolean))];
 }
+
+function getVideoDescriptors(model: any, metadata: any, kind: "input" | "output") {
+  const key = `${kind}_modalities`;
+  const direct = model?.[key];
+  const architecture = metadata?.architecture?.[key];
+  const fallback = Array.isArray(architecture) && architecture.length ? architecture : metadata?.[key];
+  if (!Array.isArray(direct) || !direct.length) return Array.isArray(fallback) ? fallback : [];
+  if (!Array.isArray(fallback) || !fallback.length) return direct;
+  // Keep the dedicated video catalogue's modality set, but enrich string-only
+  // entries with typed descriptors from the general catalogue when available.
+  return direct.map((item: any) => {
+    const type = typeof item === "string" ? item : item?.type;
+    const fallbackItem = fallback.find((candidate: any) => (typeof candidate === "string" ? candidate : candidate?.type) === type);
+    if (!fallbackItem || typeof fallbackItem === "string") return item;
+    if (typeof item === "string") return fallbackItem;
+    return { ...fallbackItem, ...item, supported_parameters: item?.supported_parameters || fallbackItem?.supported_parameters };
+  });
+}
+
+function getVideoProviderSlug(modelId: string) {
+  const id = String(modelId || "").toLowerCase();
+  if (id.startsWith("heygen/")) return "heygen";
+  if (id.startsWith("google/veo-")) return "google-vertex";
+  if (id.startsWith("bytedance/seedance-")) return "seed";
+  if (id.startsWith("alibaba/")) return "alibaba";
+  if (id.startsWith("black-forest-labs/")) return "black-forest-labs";
+  if (id.startsWith("minimax/")) return "minimax";
+  if (id.startsWith("runway/")) return "runway";
+  return null;
+}
+
+export function sanitizeVideoProviderOptions(model: any, supplied: unknown) {
+  if (supplied === undefined || supplied === null) return {};
+  if (typeof supplied !== "object" || Array.isArray(supplied)) {
+    throw new Error("Advanced provider options must be a JSON object.");
+  }
+  const allowed = new Set(Array.isArray(model?.hudby_allowed_passthrough_parameters)
+    ? model.hudby_allowed_passthrough_parameters
+    : Array.isArray(model?.allowed_passthrough_parameters) ? model.allowed_passthrough_parameters : []);
+  const options = supplied as Record<string, unknown>;
+  const unsupported = Object.keys(options).filter((key) => !allowed.has(key) || ["__proto__", "prototype", "constructor"].includes(key));
+  if (unsupported.length) {
+    throw new Error(`This model does not support these provider options: ${unsupported.join(", ")}.`);
+  }
+  let serialized = "";
+  try { serialized = JSON.stringify(options); } catch { throw new Error("Advanced provider options must contain valid JSON values."); }
+  if (!serialized || serialized.length > 8000) throw new Error("Advanced provider options must be smaller than 8 KB.");
+  return JSON.parse(serialized);
+}
+
+export function buildVideoProviderOptions(model: any, options: Record<string, unknown>) {
+  const providerSlugValue = model?.hudby_provider_slug || getVideoProviderSlug(model?.id || "");
+  if (typeof providerSlugValue !== "string" || !providerSlugValue) return null;
+  const providerSlug = providerSlugValue;
+  // Google Veo is the only documented video provider that wraps passthrough values in parameters.
+  const values = providerSlug === "google-vertex" ? { parameters: options } : options;
+  return { options: { [providerSlug]: values } };
+}
+
 function centsFromSku(key: string, value: number) {
   const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, "");
   return Math.max(1, Math.ceil(normalized.startsWith("cents") ? value : value * 100));
@@ -132,37 +207,91 @@ export async function getVideoStudioCatalog(
     .filter((model: any) => !isExcludedVideoModelVariant(model) && !isExcludedVideoModelVariant(outputById.get(model?.id)))
     .map((model: any) => {
     const metadata: any = outputById.get(model.id) || {};
-    // Use both sources: /videos/models is authoritative for video API inputs,
-    // while /models provides normalized architecture metadata when available.
-    const input = [...new Set([...getModalities(metadata, "input"), ...getModalities(model, "input")])];
-    const output = [...new Set([...getModalities(metadata, "output"), ...getModalities(model, "output")])];
+    // The dedicated video catalogue is authoritative when it supplies typed descriptors.
+    const inputDescriptors = getVideoDescriptors(model, metadata, "input");
+    const outputDescriptors = getVideoDescriptors(model, metadata, "output");
+    const input = getModalities({ input_modalities: inputDescriptors }, "input");
+    const output = getModalities({ output_modalities: outputDescriptors }, "output");
+    const videoOutput = outputDescriptors.find((item: any) => (typeof item === "string" ? item : item?.type) === "video");
+    const supportedParameters = videoOutput?.supported_parameters && typeof videoOutput.supported_parameters === "object"
+      ? videoOutput.supported_parameters : {};
+    const values = (field: string, parameter: string) => {
+      const direct = model?.[field];
+      if (Array.isArray(direct) && direct.length) return direct;
+      const advertised = supportedParameters?.[parameter]?.values;
+      return Array.isArray(advertised) ? advertised : [];
+    };
+    const inputImage = inputDescriptors.find((item: any) => (typeof item === "string" ? item : item?.type) === "image");
+    const roleValues = inputImage?.supported_inputs?.role?.values;
+    const directFrameRoles = values("supported_frame_images", "frame_type");
+    const frameRoles = directFrameRoles.length ? directFrameRoles : Array.isArray(roleValues) ? roleValues : [];
+    const supportedDurations = values("supported_durations", "duration");
+    const supportedResolutions = values("supported_resolutions", "resolution");
+    const supportedAspectRatios = values("supported_aspect_ratios", "aspect_ratio");
+    const supportedQualities = values("supported_qualities", "quality");
+    const supportedTasks = Array.isArray(model?.supported_tasks) ? model.supported_tasks : [];
+    const seedEnabled = model?.seed === true || (model?.seed !== false && Boolean(supportedParameters?.seed));
     const override = VERIFIED_VIDEO_WORKFLOWS[model.id];
-    const pricingOptions = getModelPricingOptions(model);
+    const pricingOptions = getModelPricingOptions({ ...model, supported_durations: supportedDurations, supported_resolutions: supportedResolutions, supported_aspect_ratios: supportedAspectRatios });
+    const hasReferencePricing = pricingOptions.some((option: any) =>
+      option.reference_provider_cost_cents !== null && Number.isFinite(Number(option.reference_provider_cost_cents))
+    );
     const imageEntries = Object.entries(model?.pricing_skus || {}).filter(([key, value]) =>
       Number(value) > 0 && /reference.?image|input.?image|per.?image/i.test(key)
     );
-    const imageCost = imageEntries.length === 0 ? 0 : imageEntries.length === 1
-      ? centsFromSku(String(imageEntries[0][0]), Number(imageEntries[0][1]))
+    const avatarImageEntries = String(model?.id || "").startsWith("heygen/")
+      ? imageEntries.filter(([key]) => /^cents.?per.?image$|^per.?image$/i.test(String(key)))
+      : [];
+    const selectedImageEntries = avatarImageEntries.length === 1 ? avatarImageEntries : imageEntries;
+    const imageCost = selectedImageEntries.length === 0 ? 0 : selectedImageEntries.length === 1
+      ? centsFromSku(String(selectedImageEntries[0][0]), Number(selectedImageEntries[0][1]))
       : null;
     const capabilities: string[] = [];
     if (input.includes("text") && output.includes("video")) capabilities.push("text_to_video", "cinematic_video", "animation");
     if (input.includes("image") && output.includes("video")) capabilities.push("image_to_video", "character_animation");
-    if (Array.isArray(model.supported_frame_images) && model.supported_frame_images.length && input.includes("image")) capabilities.push("first_last_frame");
+    if (frameRoles.length && input.includes("image")) capabilities.push("first_last_frame");
     if (model.generate_audio === true) capabilities.push("video_with_audio");
+    if (supportedTasks.includes("edit") && input.includes("video") && output.includes("video")) {
+      capabilities.push("video_to_video", "ai_video_editor", "video_effects", "style_transfer");
+    }
+    const upscaleRates = getUpscaleRates(model);
+    const hasUpscalePrice = Number.isFinite(upscaleRates.precise) ||
+      (Array.isArray(model.creativity) && model.creativity.map(Number).includes(1) && Number.isFinite(upscaleRates.creative));
+    if (model.upscale_factor && hasUpscalePrice && input.includes("video") && output.includes("video")) {
+      capabilities.push("video_upscaling");
+    }
     if (override && output.includes("video") && input.includes(override.requires)) capabilities.push(...override.capabilities);
     return {
       ...model,
+      supported_durations: supportedDurations,
+      supported_resolutions: supportedResolutions,
+      supported_aspect_ratios: supportedAspectRatios,
+      supported_frame_images: frameRoles,
+      supported_qualities: supportedQualities,
+      hudby_supported_creativity: Array.isArray(model?.creativity) ? model.creativity : [],
       input_modalities: input,
       output_modalities: output,
+      hudby_input_modality_descriptors: inputDescriptors,
+      hudby_required_input_modalities: Array.isArray(model?.required_input_modalities) ? model.required_input_modalities : [],
+      hudby_max_reference_images: Math.max(1, Math.min(50, Number(
+        model?.max_reference_images || model?.max_input_images || inputImage?.supported_inputs?.max_items ||
+        VERIFIED_VIDEO_REFERENCE_LIMITS[model.id] || 3
+      ))),
+      hudby_output_supported_parameters: supportedParameters,
+      hudby_supported_tasks: supportedTasks,
+      hudby_allowed_passthrough_parameters: Array.isArray(model?.allowed_passthrough_parameters) ? model.allowed_passthrough_parameters : [],
+      hudby_supports_audio_reference: override?.requires_audio_reference === true || input.includes("audio"),
+      hudby_seed_enabled: seedEnabled,
+      hudby_provider_slug: getVideoProviderSlug(model.id),
       hudby_capabilities: [...new Set(capabilities)],
-      supports_references: input.includes("image") && imageCost !== null,
-      hudby_frame_images_enabled: Array.isArray(model.supported_frame_images) && model.supported_frame_images.length > 0 && input.includes("image") && imageCost !== null,
+      supports_references: input.includes("image") && imageCost !== null && (hasReferencePricing || override?.pool === "avatar"),
+      hudby_frame_images_enabled: frameRoles.length > 0 && input.includes("image") && imageCost !== null && hasReferencePricing,
       hudby_input_image_cost_cents: imageCost,
       hudby_pricing_options: pricingOptions,
       hudby_per_second_price_cents: getPerSecondRateCents(model),
       hudby_upscale_rates: getUpscaleRates(model),
       hudby_max_input_bytes: override?.max_input_bytes || VIDEO_BUCKET_MAX_BYTES,
-      hudby_max_duration_seconds: override?.max_duration_seconds || null,
+      hudby_max_duration_seconds: override?.max_duration_seconds || VERIFIED_VIDEO_SOURCE_DURATION_LIMITS[model.id] || null,
       hudby_supports_previous_job_id: override?.supports_previous_job_id === true,
     };
   }).filter((model: any) => !String(model?.id || "").toLowerCase().endsWith(":free") && !isExcludedVideoModelVariant(model) && !failedModels.has(model.id));
@@ -175,16 +304,21 @@ export async function getVideoStudioCatalog(
     model.hudby_pricing_options.length > 0
   );
   const editing = allVideoModels.filter((model: any) =>
-    VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "editing" &&
-    model.input_modalities.includes("video") && model.hudby_per_second_price_cents !== null
+    (VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "editing" || model.hudby_supported_tasks.includes("edit")) &&
+    model.input_modalities.includes("video") && model.output_modalities.includes("video") &&
+    model.hudby_per_second_price_cents !== null
   );
   const upscale = allVideoModels.filter((model: any) =>
-    VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "upscale" &&
-    model.input_modalities.includes("video") && Number.isFinite(model.hudby_upscale_rates.precise) && model.upscale_factor
+    (VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "upscale" || model.upscale_factor) &&
+    model.input_modalities.includes("video") && model.output_modalities.includes("video") &&
+    (Number.isFinite(model.hudby_upscale_rates.precise) ||
+      (Array.isArray(model.creativity) && model.creativity.map(Number).includes(1) && Number.isFinite(model.hudby_upscale_rates.creative))) &&
+    model.upscale_factor
   );
   const avatar = allVideoModels.filter((model: any) =>
     VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "avatar" &&
-    model.input_modalities.includes("image") && model.hudby_per_second_price_cents !== null && model.hudby_input_image_cost_cents !== null
+    model.input_modalities.includes("image") && model.hudby_supports_audio_reference === true &&
+    model.hudby_per_second_price_cents !== null && model.hudby_input_image_cost_cents !== null
   );
   const continuation = allVideoModels.filter((model: any) =>
     model.hudby_supports_previous_job_id && model.hudby_pricing_options.length > 0
@@ -361,6 +495,96 @@ export async function getStoredVideoMetadata(db: any, userId: string, path: unkn
   if (header.length < 12 || String.fromCharCode(...header.slice(4, 8)) !== "ftyp") throw new Error("Only standard MP4 video files are supported.");
   const metadata = await inspectMp4(signed.signedUrl, contentLength);
   return { path, signed_url: signed.signedUrl, size_bytes: contentLength, mime_type: "video/mp4", ...metadata };
+}
+
+
+export const VIDEO_REFERENCE_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+export const VIDEO_REFERENCE_IMAGES_MAX_TOTAL_BYTES = 40 * 1024 * 1024;
+export const VIDEO_REFERENCE_IMAGE_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+export async function getStoredVideoImageMetadata(db: any, userId: string, path: unknown) {
+  const folder = `${userId}/video-studio`;
+  if (typeof path !== "string" || !path.startsWith(`${folder}/`) || path.includes("..")) {
+    throw new Error("The uploaded image does not belong to your account.");
+  }
+  const fileName = path.slice(folder.length + 1);
+  if (!fileName || fileName.includes("/")) throw new Error("The uploaded image path is invalid.");
+  const { data: files, error } = await db.storage.from("chat-attachments").list(folder, { search: fileName, limit: 20 });
+  if (error) throw error;
+  const file = (files || []).find((item: any) => item.name === fileName);
+  if (!file) throw new Error("The uploaded image could not be found. Upload it again.");
+  const size = Number(file.metadata?.size || 0);
+  const mime = String(file.metadata?.mimetype || file.metadata?.contentType || "").toLowerCase();
+  if (!size || size > VIDEO_REFERENCE_IMAGE_MAX_BYTES || !VIDEO_REFERENCE_IMAGE_MIME_TYPES.includes(mime)) {
+    throw new Error("Reference images must be PNG, JPG or WebP files no larger than 2 MB each.");
+  }
+  const { data: signed, error: signedError } = await db.storage.from("chat-attachments").createSignedUrl(path, 86400);
+  if (signedError || !signed?.signedUrl) throw signedError || new Error("The image could not be securely accessed.");
+  return { path, signed_url: signed.signedUrl, size_bytes: size, mime_type: mime };
+}
+
+export const VIDEO_AUDIO_MAX_BYTES = 20 * 1024 * 1024;
+export const VIDEO_AUDIO_MAX_DURATION_SECONDS = 180;
+export const VIDEO_AUDIO_MIME_TYPES = ["audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"];
+
+export function estimateScriptDurationSeconds(script: unknown): number {
+  const words = String(script || "").trim().split(/\s+/).filter(Boolean).length;
+  return words ? Math.max(3, Math.ceil(words / 2.5)) : 0;
+}
+
+export function parseWavDuration(bytes: Uint8Array) {
+  if (bytes.length < 44) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const readTag = (offset: number) => String.fromCharCode(...bytes.slice(offset, offset + 4));
+  if (readTag(0) !== "RIFF" || readTag(8) !== "WAVE") return null;
+  let format = 0, channels = 0, sampleRate = 0, byteRate = 0, dataSize = 0;
+  let offset = 12;
+  while (offset + 8 <= bytes.length) {
+    const tag = readTag(offset);
+    const chunkSize = view.getUint32(offset + 4, true);
+    const chunkStart = offset + 8;
+    if (chunkSize > bytes.length - chunkStart) return null;
+    if (tag === "fmt " && chunkSize >= 16) {
+      format = view.getUint16(chunkStart, true);
+      channels = view.getUint16(chunkStart + 2, true);
+      sampleRate = view.getUint32(chunkStart + 4, true);
+      byteRate = view.getUint32(chunkStart + 8, true);
+    } else if (tag === "data") {
+      dataSize = chunkSize;
+    }
+    offset = chunkStart + chunkSize + (chunkSize % 2);
+  }
+  if (![1, 3].includes(format) || channels < 1 || sampleRate < 8000 || byteRate <= 0 || dataSize <= 0) return null;
+  const duration = dataSize / byteRate;
+  return Number.isFinite(duration) && duration > 0 ? duration : null;
+}
+
+export async function getStoredAudioMetadata(db: any, userId: string, path: unknown) {
+  const folder = `${userId}/video-studio/audio`;
+  if (typeof path !== "string" || !path.startsWith(`${folder}/`) || path.includes("..")) {
+    throw new Error("The uploaded audio does not belong to your account.");
+  }
+  const fileName = path.slice(folder.length + 1);
+  if (!fileName || fileName.includes("/")) throw new Error("The uploaded audio path is invalid.");
+  const { data: files, error } = await db.storage.from("chat-attachments").list(folder, { search: fileName, limit: 20 });
+  if (error) throw error;
+  const file = (files || []).find((item: any) => item.name === fileName);
+  if (!file) throw new Error("The uploaded audio could not be found. Upload it again.");
+  const size = Number(file.metadata?.size || 0);
+  const mime = String(file.metadata?.mimetype || file.metadata?.contentType || "").toLowerCase();
+  if (!size || size > VIDEO_AUDIO_MAX_BYTES || !VIDEO_AUDIO_MIME_TYPES.includes(mime)) {
+    throw new Error("Use an uncompressed WAV audio file no larger than 20 MB.");
+  }
+  const { data: blob, error: downloadError } = await db.storage.from("chat-attachments").download(path);
+  if (downloadError || !blob) throw downloadError || new Error("The uploaded audio could not be inspected.");
+  if (blob.size <= 0 || blob.size > VIDEO_AUDIO_MAX_BYTES) throw new Error("The uploaded audio exceeds the 20 MB limit.");
+  const durationSeconds = parseWavDuration(new Uint8Array(await blob.arrayBuffer()));
+  if (!durationSeconds || durationSeconds < 3 || durationSeconds > VIDEO_AUDIO_MAX_DURATION_SECONDS) {
+    throw new Error("The audio must be a valid PCM WAV between 3 and 180 seconds.");
+  }
+  const { data: signed, error: signedError } = await db.storage.from("chat-attachments").createSignedUrl(path, 86400);
+  if (signedError || !signed?.signedUrl) throw signedError || new Error("The audio could not be securely accessed.");
+  return { path, signed_url: signed.signedUrl, size_bytes: blob.size, mime_type: mime, duration_seconds: durationSeconds };
 }
 
 export async function archiveVideoOutput(db: any, generation: any, openRouter: (path: string, init?: RequestInit) => Promise<Response>) {

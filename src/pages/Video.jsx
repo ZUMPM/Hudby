@@ -1,3 +1,9 @@
+import StudioWorkflowPanel, { StudioToolSwitcher } from "@/components/hudby/StudioWorkflowPanel";
+import StudioEditorLauncher from "@/components/hudby/StudioEditorLauncher";
+import { HelpTip, StoryBeats, SoundtrackInput, AudioAttachment } from "@/components/hudby/StudioCreativeControls";
+import { SelectedStyle } from "@/components/hudby/GenerationStyleGallery";
+import { styleDirection } from "@/lib/generationStyles";
+import ScenePlanner from "@/components/hudby/ScenePlanner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
@@ -5,7 +11,7 @@ import DotGrid from "@/components/DotGrid";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, Captions, ChevronDown, Clock3, Mic, Music2,
-  Film, Loader2, Plus, Copy, ChevronUp,
+  Film, Clapperboard, Loader2, Plus, Copy, ChevronUp,
   Sparkles, Trash2, Upload, X, ImagePlus, Images, Package, MessageCircle, Presentation, Scissors, Palette, Languages, Mic2, ArrowUpRight, ScanEye, FileText,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +29,7 @@ import {
   VIDEO_STUDIO_WORKSPACES,
   estimateScriptDurationSeconds,
   getVideoStudioModelPool,
+  getVideoStudioFrameRoles,
 } from "@/lib/videoStudioTools";
 import "./Video.css";
 import "./StudioWorkspace.css";
@@ -35,6 +42,19 @@ const VIDEO_TOOL_ICONS = {
   "video-summarizer": FileText, "video-description": FileText, "scene-analyzer": ScanEye,
 };
 
+function buildVideoCreativePrompt(prompt, settings) {
+  const details = [
+    settings.shotComposition && `Shot composition: ${settings.shotComposition}.`,
+    settings.cameraMovement && `Camera movement: ${settings.cameraMovement}.`,
+    settings.lightingStyle && `Lighting: ${settings.lightingStyle}.`,
+    settings.visualStyle && `Visual style: ${settings.visualStyle}.`,
+    settings.soundDirection && `Sound direction: ${settings.soundDirection}.`,
+    settings.dialogueDirection && `Spoken dialogue: ${settings.dialogueDirection}.`,
+    settings.storyBeats?.some(beat=>beat.trim()) && "Story order (within this clip):\n"+settings.storyBeats.filter(beat=>beat.trim()).map((beat,index)=> (index+1)+". "+beat.trim()).join("\n"),
+  ].filter(Boolean);
+  return [String(prompt || "").trim(), details.length ? "Creative direction:\n" + details.join("\n") : ""].filter(Boolean).join("\n\n");
+}
+
 const invokeVideo = async (body) => {
   const { data, error } = await supabase.functions.invoke("videoStudio", { body });
   if (error) throw new Error(error.message || "Video service request failed.");
@@ -43,19 +63,22 @@ const invokeVideo = async (body) => {
 };
 
 
-function modelPrice(model, duration, resolution, multiplier, generateAudio = false, aspectRatio = "16:9", imageCount = 0) {
+function modelPrice(model, duration, resolution, multiplier, generateAudio = false, aspectRatio = "16:9", imageCount = 0, quality = "") {
   const options = model?.hudby_pricing_options;
   if (!Array.isArray(options)) return null;
   const option = options.find((item) =>
     Number(item.duration) === Number(duration) &&
     String(item.resolution) === String(resolution) &&
     String(item.aspect_ratio) === String(aspectRatio) &&
-    Boolean(item.generate_audio) === Boolean(generateAudio)
+    Boolean(item.generate_audio) === Boolean(generateAudio) &&
+    String(item.quality || "") === String(quality || "")
   );
   if (!option) return null;
   const imageFee = Number(model?.hudby_input_image_cost_cents);
-  if (imageCount > 0 && (model?.hudby_frame_images_enabled === false || !Number.isFinite(imageFee))) return null;
-  const providerCents = Number(option.provider_cost_cents) + (Number.isFinite(imageFee) ? imageFee * imageCount : 0);
+  const outputCostCents = imageCount > 0 ? option.reference_provider_cost_cents : option.provider_cost_cents;
+  if (outputCostCents === null || outputCostCents === undefined || !Number.isFinite(Number(outputCostCents))) return null;
+  if (imageCount > 0 && (model?.supports_references !== true || !Number.isFinite(imageFee))) return null;
+  const providerCents = Number(outputCostCents) + (Number.isFinite(imageFee) ? imageFee * imageCount : 0);
   // Provider prices and reservation values are stored in cents. Hudby displays
   // credits at $1 = 1 credit; the 25% safety buffer is reservation-only.
   return (providerCents * Number(multiplier || 10)) / 100;
@@ -102,16 +125,52 @@ export default function Video() {
   const [videoUpload, setVideoUpload] = useState(null);
   const [videoUploading, setVideoUploading] = useState(false);
   const [videoUploadProgress, setVideoUploadProgress] = useState(0);
+  const [audioUpload, setAudioUpload] = useState(null);
+  const [audioUploading, setAudioUploading] = useState(false);
   const [parentGenerationId, setParentGenerationId] = useState("");
   const [targetLanguage, setTargetLanguage] = useState("Spanish");
   const [upscaleFactor, setUpscaleFactor] = useState("2");
   const [consentConfirmed, setConsentConfirmed] = useState(false);
+
+  const [providerAdvancedOptions, setProviderAdvancedOptions] = useState("{}");
+  const [seed, setSeed] = useState("");
+  const [quality, setQuality] = useState("");
+  const [creativity, setCreativity] = useState("");
   const [analysisResult, setAnalysisResult] = useState("");
   const videoFileRef = useRef(null);
+  const audioFileRef = useRef(null);
+  const audioRequestRef=useRef(0);
+  useEffect(()=>()=>{audioRequestRef.current++;},[]);
   const [generations, setGenerations] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [expiredOutput, setExpiredOutput] = useState(null);
   const [prompt, setPrompt] = useState("");
+  const [editorIntent,setEditorIntent]=useState(null);
+  const [editorSuspended,setEditorSuspended]=useState(false);
+  const openWorkspace=(options)=>{if(options.edit||options.template)setEditorIntent(options);else navigate("/library?"+new URLSearchParams(options).toString());};
+  const [storyBeats,setStoryBeats]=useState(["","",""]);
+  const [dialogueDirection,setDialogueDirection]=useState("");
+  const [soundtrack,setSoundtrack]=useState(null);
+  const [resultSoundtracks,setResultSoundtracks]=useState({});
+  const activeSoundtrack=activeId&&activeId!=="new"?(resultSoundtracks[activeId]||null):soundtrack;
+  const updateSoundtrack=(track)=>{if(activeId&&activeId!=="new")setResultSoundtracks(current=>{const next={...current};if(track)next[activeId]=track;else delete next[activeId];return next;});else setSoundtrack(track);};
+  const [modelLoadError,setModelLoadError]=useState("");
+  const [modelRefreshing,setModelRefreshing]=useState(false);
+  const [speechScript, setSpeechScript] = useState("");
+  const [avatarMotionPrompt, setAvatarMotionPrompt] = useState("");
+  const [avatarExpressiveness, setAvatarExpressiveness] = useState("medium");
+  const [avatarRemoveBackground, setAvatarRemoveBackground] = useState(false);
+  const [cameraMovement, setCameraMovement] = useState("");
+  const [shotComposition, setShotComposition] = useState("");
+  const [lightingStyle, setLightingStyle] = useState("");
+  const [visualStyle, setVisualStyle] = useState("");
+  const [customStyle,setCustomStyle]=useState("");
+  const [scenes,setScenes]=useState([]);
+  const [selectedScene,setSelectedScene]=useState(null);
+  const [requestedPlanLength,setRequestedPlanLength]=useState(null);
+  const [clipLayout,setClipLayout]=useState("single");
+  const openLongPlan=(seconds)=>{setRequestedPlanLength({seconds,revision:crypto.randomUUID()});setSettingsTab("settings");};
+  const [soundDirection, setSoundDirection] = useState("");
   const [composerExpanded, setComposerExpanded] = useState(true);
   const [mode, setMode] = useState("text");
   const [duration, setDuration] = useState("");
@@ -126,7 +185,6 @@ export default function Video() {
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [extractingCaptions, setExtractingCaptions] = useState(false);
-  const [toolSearch, setToolSearch] = useState("");
   const [settingsTab, setSettingsTab] = useState("settings");
   const fileRef = useRef(null);
   const previewRequestRef = useRef(0);
@@ -134,18 +192,60 @@ export default function Video() {
   const handoffProcessedRef = useRef(false);
   const requestIdRef = useRef(null);
   const videoUploadRef = useRef(null);
+  const audioUploadRef = useRef(null);
+  const submittingRef = useRef(false);
   const imagesRef = useRef([]);
 
   const activeTool = VIDEO_STUDIO_TOOL_MAP[activeToolId] || VIDEO_STUDIO_TOOLS[0];
   const modelCatalog = { generation: models, ...toolModels, analysis: analysisModels };
   const availableModels = useMemo(() => getVideoStudioModelPool(activeTool, modelCatalog), [activeTool, models, toolModels, analysisModels]);
   const selectedModel = availableModels.find((item) => item.id === modelId) || null;
+  const nativeVoiceAvailable=activeTool.modelPool==="generation"&&activeTool.mode!=="frames"&&selectedModel?.hudby_native_voice_reference_enabled===true;
+  const nativeVoiceAttached=!!audioUpload&&activeTool.modelPool==="generation";
+  const uploadMaxBytes = activeTool.analysis ? 25 * 1024 * 1024 : Number(selectedModel?.hudby_max_input_bytes || 100 * 1024 * 1024);
+  const audioMaxBytes = 20 * 1024 * 1024;
+  const uploadMaxSeconds = activeTool.analysis ? 60 : (Number(selectedModel?.hudby_max_duration_seconds || 0) || null);
+  const frameSlotRoles = getVideoStudioFrameRoles(selectedModel);
+  const imageInputLimit = activeTool.mode === "frames"
+    ? Math.min(Number(activeTool.maxImages || 2), frameSlotRoles.length)
+    : activeTool.modelPool === "avatar"
+      ? Number(activeTool.maxImages || 1)
+      : Math.min(Number(selectedModel?.hudby_max_reference_images || activeTool.maxImages || 3), 50);
+  const imageSlotCount = activeTool.mode === "frames" ? imageInputLimit : Math.min(imageInputLimit, images.length + 1);
+  const supportedCreativity = (Array.isArray(selectedModel?.hudby_supported_creativity) ? selectedModel.hudby_supported_creativity : [])
+    .map(Number)
+    .filter((value) => (value === 0 && Number.isFinite(selectedModel?.hudby_upscale_rates?.precise)) || (value === 1 && Number.isFinite(selectedModel?.hudby_upscale_rates?.creative)));
+  const selectedCreativity = supportedCreativity.includes(Number(creativity)) ? Number(creativity) : supportedCreativity[0] ?? null;
+  const allowedProviderOptions = new Set(Array.isArray(selectedModel?.hudby_allowed_passthrough_parameters) ? selectedModel.hudby_allowed_passthrough_parameters : []);
+  let providerOptions = {};
+  let providerOptionsValid = true;
+  let providerOptionsError = "";
+  try {
+    const parsed = JSON.parse(providerAdvancedOptions || "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Advanced provider options must be a JSON object.");
+    providerOptions = { ...parsed };
+    if (activeTool.modelPool === "avatar") {
+      if (avatarMotionPrompt.trim() && allowedProviderOptions.has("motion_prompt")) providerOptions.motion_prompt = avatarMotionPrompt.trim();
+      if (allowedProviderOptions.has("expressiveness")) providerOptions.expressiveness = avatarExpressiveness;
+      if (allowedProviderOptions.has("remove_background")) providerOptions.remove_background = avatarRemoveBackground;
+    }
+    const unsupported = Object.keys(providerOptions).filter((key) => !allowedProviderOptions.has(key));
+    if (unsupported.length) throw new Error("Unsupported options for this model: " + unsupported.join(", "));
+    if (JSON.stringify(providerOptions).length > 8000) throw new Error("Advanced provider options must be 8 KB or smaller.");
+  } catch (error) {
+    providerOptionsValid = false;
+    providerOptionsError = error?.message || "Check the advanced provider options JSON.";
+  }
   const activeGeneration = activeId === "new" ? null : generations.find((item) => item.id === activeId) || null;
   const videoResultModelId = activeGeneration?.actual_model || activeGeneration?.model || "";
   const videoResultModelRecord = [...models, ...Object.values(toolModels).flat(), ...analysisModels].find((item) => item.id === videoResultModelId) || null;
   const videoResultProvider = String(videoResultModelRecord?.provider || videoResultModelId.split("/")[0] || "AI").toLowerCase();
   const pricingAudioMode = selectedModel?.generate_audio === true ? Boolean(generateAudio) : Boolean(selectedModel?.hudby_audio_pricing_mode);
-  const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) => Boolean(option.generate_audio) === pricingAudioMode) || [];
+  const hasImageReferences = images.length > 0 && (activeTool.mode === "references" || activeTool.mode === "frames");
+  const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) =>
+    Boolean(option.generate_audio) === pricingAudioMode &&
+    (hasImageReferences ? option.reference_provider_cost_cents !== null : option.provider_cost_cents !== null)
+  ) || [];
   const supportedDurations = [...new Set(pricedOptions.map((option) => Number(option.duration)))].sort((a, b) => a - b);
   const durationControlActive = activeTool.modelPool === "generation" || activeTool.requiresParent;
   const durationDraftNumber = durationDraft.trim() === "" ? NaN : Number(durationDraft);
@@ -164,6 +264,12 @@ export default function Video() {
   const supportedResolutions = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration).map((option) => option.resolution))];
   const selectedResolution = resolution || supportedResolutions[0] || "";
   const supportedRatios = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration && String(option.resolution) === String(selectedResolution)).map((option) => option.aspect_ratio))];
+  const supportedQualities = [...new Set(pricedOptions.filter((option) =>
+    Number(option.duration) === selectedDuration &&
+    String(option.resolution) === String(selectedResolution) &&
+    String(option.aspect_ratio) === String(aspectRatio || supportedRatios[0] || "")
+  ).map((option) => option.quality).filter(Boolean))];
+  const selectedQuality = supportedQualities.includes(quality) ? quality : supportedQualities[0] || "";
   const audioPricingModes = new Set((selectedModel?.hudby_pricing_options || []).map((option) => Boolean(option.generate_audio)));
   const audioToggleAvailable = selectedModel?.generate_audio === true && audioPricingModes.has(true) && audioPricingModes.has(false);
   const audioControlNote = selectedModel?.generate_audio !== true
@@ -181,7 +287,7 @@ export default function Video() {
       return videoUpload && Number.isFinite(rate) && rate > 0 ? (rate * Number(videoUpload.duration_seconds) * Number(multiplier || 10)) / 100 : null;
     }
     if (activeTool.modelPool === "upscale") {
-      const rate = Number(selectedModel.hudby_upscale_rates?.precise);
+      const rate = Number(selectedModel.hudby_upscale_rates?.[selectedCreativity === 1 ? "creative" : "precise"]);
       const factor = Number(upscaleFactor);
       const mp = videoUpload ? (Number(videoUpload.width) * Number(videoUpload.height) * factor * factor) / 1000000 : 0;
       return videoUpload && Number.isFinite(rate) && rate > 0 && Number.isFinite(mp) ? (rate * mp * Number(videoUpload.duration_seconds) * Number(multiplier || 10)) / 100 : null;
@@ -189,13 +295,14 @@ export default function Video() {
     if (activeTool.modelPool === "avatar") {
       const rate = Number(selectedModel.hudby_per_second_price_cents);
       const imageFee = Number(selectedModel.hudby_input_image_cost_cents || 0);
-      const seconds = estimateScriptDurationSeconds(prompt);
+      const seconds = activeTool.requiresAudioUpload ? Number(audioUpload?.duration_seconds) : estimateScriptDurationSeconds(prompt);
       return Number.isFinite(rate) && rate > 0 && Number.isFinite(imageFee) && seconds
         ? ((rate * seconds + imageFee) * Number(multiplier || 10)) / 100
         : null;
     }
-    return selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, selectedResolution, multiplier, pricingAudioMode, aspectRatio, mode === "text" ? 0 : images.length) : null;
-  }, [selectedModel, activeTool, estimateDuration, selectedResolution, multiplier, pricingAudioMode, aspectRatio, mode, images.length, videoUpload, upscaleFactor, prompt]);
+    if(nativeVoiceAttached){if(!nativeVoiceAvailable||!generateAudio)return null;const option=selectedModel.hudby_pricing_options?.find(o=>Number(o.duration)===Number(estimateDuration)&&String(o.resolution)===String(selectedResolution)&&String(o.aspect_ratio)===String(aspectRatio)&&o.generate_audio===true&&String(o.quality||"")===String(selectedQuality||""));if(option?.provider_cost_cents==null||option?.reference_provider_cost_cents==null)return null;return (Math.max(Number(option.provider_cost_cents),Number(option.reference_provider_cost_cents))+Number(selectedModel.hudby_input_image_cost_cents||0)*images.length)*Number(multiplier||10)/100;}
+    return selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, selectedResolution, multiplier, pricingAudioMode, aspectRatio, mode === "text" ? 0 : images.length, selectedQuality) : null;
+  }, [selectedModel, activeTool, estimateDuration, selectedResolution, multiplier, pricingAudioMode, aspectRatio, mode, images.length, videoUpload, audioUpload?.duration_seconds, upscaleFactor, prompt, selectedQuality, selectedCreativity,nativeVoiceAttached,nativeVoiceAvailable,generateAudio]);
 
   const loadHistory = useCallback(async () => {
     const data = await invokeVideo({ action: "list" });
@@ -204,6 +311,8 @@ export default function Video() {
   }, []);
 
   const loadModels = useCallback(async () => {
+    setModelLoadError("");setModelRefreshing(true);
+    try {
     const data = await invokeVideo({ action: "models" });
     const decorate = (item) => {
       const provider = String(item.id || "").split("/")[0];
@@ -230,13 +339,14 @@ export default function Video() {
     setAnalysisModels((data.analysis_models || []).map(decorate));
     setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
     const preferred = ["google/veo-3.1-fast", "alibaba/wan-2.7"].find((id) => available.some((item) => item.id === id));
-    setModelId((current) => current && available.some((item) => item.id === current) ? current : preferred || available[0]?.id || "");
+    setModelId((current) => current || preferred || available[0]?.id || "");
     return available;
+    } catch(error){setModelLoadError(error.message||"Could not load video models.");throw error;} finally {setModelRefreshing(false);}
   }, []);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([loadModels(), loadHistory()]).catch((error) => toast.error(error.message || "Could not load the video studio."))
+    Promise.allSettled([loadModels(), loadHistory()]).then(results=>{if(!mounted)return;for(const result of results)if(result.status==="rejected")toast.error(result.reason?.message||"Could not load the video studio.");})
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, [loadModels, loadHistory]);
@@ -244,6 +354,28 @@ export default function Video() {
   useEffect(() => {
     if (!availableModels.some((item) => item.id === modelId)) setModelId(availableModels[0]?.id || "");
   }, [activeToolId, availableModels, modelId]);
+
+  useEffect(() => {
+    if (!selectedModel?.hudby_seed_enabled) setSeed("");
+  }, [selectedModel?.id, selectedModel?.hudby_seed_enabled]);
+
+  useEffect(() => {
+    setProviderAdvancedOptions("{}");
+
+  }, [selectedModel?.id]);
+
+  useEffect(() => {
+    setCreativity("");
+  }, [selectedModel?.id]);
+
+  useEffect(() => {
+    if (!selectedModel?.upscale_factor) return;
+    const min = Number(selectedModel.upscale_factor.min ?? 1);
+    const max = Number(selectedModel.upscale_factor.max ?? 4);
+    const current = Number(upscaleFactor);
+    const next = Math.min(max, Math.max(min, Number.isFinite(current) ? current : min));
+    setUpscaleFactor(String(next));
+  }, [selectedModel?.id]);
 
   useEffect(() => {
     if (!selectedModel || activeTool.analysis || activeTool.requiresVideoUpload || activeTool.modelPool === "avatar") return;
@@ -258,11 +390,14 @@ export default function Video() {
     const initialDuration = availableDurations.includes(3) ? 3 : availableDurations[0];
     const availableResolutions = [...new Set(options.filter((option) => Number(option.duration) === initialDuration).map((option) => option.resolution))];
     const initialResolution = availableResolutions[0];
-    const availableRatios = [...new Set(options.filter((option) => Number(option.duration) === initialDuration && option.resolution === initialResolution).map((option) => option.aspect_ratio))];
+    const availableQualities = [...new Set(options.filter((option) => Number(option.duration) === initialDuration && option.resolution === initialResolution).map((option) => option.quality).filter(Boolean))];
+    const initialQuality = availableQualities[0] || "";
+    const availableRatios = [...new Set(options.filter((option) => Number(option.duration) === initialDuration && option.resolution === initialResolution && String(option.quality || "") === initialQuality).map((option) => option.aspect_ratio))];
     setDuration(initialDuration ? String(initialDuration) : "");
     setDurationDraft(initialDuration ? String(initialDuration) : "");
     setResolution(initialResolution || "");
     setAspectRatio(availableRatios[0] || "");
+    setQuality(initialQuality);
     if (activeTool.mode) setMode(activeTool.mode);
   }, [modelId, selectedModel?.id, activeToolId, activeTool.mode]);
 
@@ -274,7 +409,10 @@ export default function Video() {
     const nextDuration = durations.includes(Number(duration)) ? Number(duration) : durations[0];
     const resolutions = [...new Set(options.filter((option) => Number(option.duration) === nextDuration).map((option) => option.resolution))];
     const nextResolution = resolutions.includes(resolution) ? resolution : resolutions[0];
-    const ratios = [...new Set(options.filter((option) => Number(option.duration) === nextDuration && option.resolution === nextResolution).map((option) => option.aspect_ratio))];
+    const nextQualities = [...new Set(options.filter((option) => Number(option.duration) === nextDuration && option.resolution === nextResolution).map((option) => option.quality).filter(Boolean))];
+    const nextQuality = nextQualities.includes(quality) ? quality : nextQualities[0] || "";
+    const ratios = [...new Set(options.filter((option) => Number(option.duration) === nextDuration && option.resolution === nextResolution && String(option.quality || "") === nextQuality).map((option) => option.aspect_ratio))];
+    if (nextQuality !== quality) setQuality(nextQuality);
     if (nextDuration && String(nextDuration) !== String(duration)) setDuration(String(nextDuration));
     if (nextResolution && nextResolution !== resolution) setResolution(nextResolution);
     if (!ratios.includes(aspectRatio)) setAspectRatio(ratios[0] || "");
@@ -337,12 +475,23 @@ export default function Video() {
     imagesRef.current = images;
   }, [images]);
 
+  useEffect(() => {
+    audioUploadRef.current = audioUpload;
+  }, [audioUpload]);
+
   useEffect(() => () => {
     const current = videoUploadRef.current;
     if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
-    if (current?.path) invokeVideo({ action: "delete_upload", path: current.path }).catch(() => {});
-    const imagePaths = imagesRef.current.map((image) => image.path).filter(Boolean);
-    if (imagePaths.length) supabase.storage.from("chat-attachments").remove(imagePaths).catch(() => {});
+    const currentAudio = audioUploadRef.current;
+    if (currentAudio?.previewUrl) URL.revokeObjectURL(currentAudio.previewUrl);
+    // Once submission starts, the backend/provider may still be reading these files.
+    // Leave their storage paths intact; the generation cleanup path owns them now.
+    if (!submittingRef.current) {
+      if (current?.path) invokeVideo({ action: "delete_upload", path: current.path }).catch(() => {});
+      const imagePaths = imagesRef.current.map((image) => image.path).filter(Boolean);
+      if (imagePaths.length) supabase.storage.from("chat-attachments").remove(imagePaths).catch(() => {});
+      if (currentAudio?.path) supabase.storage.from("chat-attachments").remove([currentAudio.path]).catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
@@ -373,10 +522,17 @@ export default function Video() {
 
   const onSelectImages = async (event) => {
     const selectedFiles = Array.from(event.target.files || []);
-    const limit = Number(activeTool.maxImages || (mode === "frames" ? ((selectedModel?.supported_frame_images || []).includes("last_frame") ? 2 : 1) : 3));
-    const files = selectedFiles.slice(0, limit);
-    if (selectedFiles.length > limit || files.some((file) => !["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 4 * 1024 * 1024) {
-      toast.error("Use up to " + limit + " image files, 2 MB each and 4 MB total.");
+    const limit = mode === "frames"
+      ? Math.min(Number(activeTool.maxImages || 2), getVideoStudioFrameRoles(selectedModel).length)
+      : activeTool.modelPool === "avatar"
+        ? Number(activeTool.maxImages || 1)
+        : Math.min(Number(selectedModel?.hudby_max_reference_images || activeTool.maxImages || 3), 50);
+    const remaining = Math.max(0, limit - images.length);
+    const files = selectedFiles.slice(0, remaining);
+    const existingBytes = images.reduce((total, image) => total + Number(image.size || 0), 0);
+    const nextBytes = files.reduce((total, file) => total + file.size, 0);
+    if (selectedFiles.length > remaining || files.some((file) => !["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) || existingBytes + nextBytes > 40 * 1024 * 1024) {
+      toast.error("Add up to " + remaining + " more images. Each must be 2 MB or less, with 40 MB total per generation.");
       event.target.value = "";
       return;
     }
@@ -396,11 +552,9 @@ export default function Video() {
         uploadedPaths.push(path);
         const { data: signedData, error: signedError } = await supabase.storage.from("chat-attachments").createSignedUrl(path, 3600);
         if (signedError || !signedData?.signedUrl) throw signedError || new Error("Could not create a secure image URL.");
-        next.push({ name: file.name, data: signedData.signedUrl, path, type: file.type });
+        next.push({ name: file.name, data: signedData.signedUrl, path, type: file.type, size: file.size });
       }
-      const oldPaths = images.map((image) => image.path).filter(Boolean);
-      setImages(next);
-      if (oldPaths.length) await supabase.storage.from("chat-attachments").remove(oldPaths);
+      setImages((current) => [...current, ...next].slice(0, limit));
     } catch (error) {
       if (uploadedPaths.length) await supabase.storage.from("chat-attachments").remove(uploadedPaths);
       toast.error(error.message || "Could not upload reference images.");
@@ -427,6 +581,7 @@ export default function Video() {
   };
 
   const selectTool = async (tool) => {
+    if (audioUploading || videoUploading || submittingRef.current) return;
     if (tool.enabled === false) {
       toast.info(tool.disabledReason || "This workflow is not available yet.");
       return;
@@ -448,12 +603,28 @@ export default function Video() {
     setSettingsTab("settings");
     setMode(tool.mode || "text");
     setPrompt("");
+    setSpeechScript("");
+    setAvatarMotionPrompt("");
+    setAvatarExpressiveness("medium");
+    setAvatarRemoveBackground(false);
+    setCameraMovement("");
+    setShotComposition("");
+    setLightingStyle("");
+    if(tool.modelPool!=="generation")setVisualStyle("");
+    setSelectedScene(null);
+    setSoundDirection("");
+    setDialogueDirection("");
+    setStoryBeats(["","",""]);
     setParentGenerationId("");
     setConsentConfirmed(false);
+    setProviderAdvancedOptions("{}");
+    setSeed("");
+    setCreativity("");
     setAnalysisResult("");
     setShowAdvanced(false);
     requestIdRef.current = null;
     await clearImages();
+    await clearAudioUpload();
     const pool = getVideoStudioModelPool(tool, modelCatalog);
     setModelId(pool[0]?.id || "");
   };
@@ -464,7 +635,7 @@ export default function Video() {
       handoffProcessedRef.current = false;
       return;
     }
-    if (handoff.target !== "video" || handoff.kind !== "image") {
+    if (handoff.target !== "video" || !["image", "audio"].includes(handoff.kind)) {
       handoffProcessedRef.current = false;
       return;
     }
@@ -472,21 +643,21 @@ export default function Video() {
 
     const tool = VIDEO_STUDIO_TOOLS.find((item) => item.id === handoff.toolId);
     const file = handoff.file;
-    if (!tool || tool.id !== "image-to-video" || tool.enabled === false || !(typeof File !== "undefined" && file instanceof File)) {
+    const validImage = handoff.kind === "image" && tool?.id === "image-to-video" &&
+      ["image/png", "image/jpeg", "image/webp"].includes(file?.type) && file?.size <= 2 * 1024 * 1024;
+    const validAudio = handoff.kind === "audio" && ["talking-photo", "video-presenter"].includes(tool?.id) &&
+      tool?.requiresAudioUpload && file?.type === "audio/wav" && file?.size > 0 && file?.size <= 20 * 1024 * 1024;
+    if (!tool || tool.enabled === false || !(typeof File !== "undefined" && file instanceof File) || (!validImage && !validAudio)) {
       handoffProcessedRef.current = true;
-      toast.error(tool?.disabledReason || "This image handoff is not supported.");
-      navigate(location.pathname, { replace: true, state: null });
-      return;
-    }
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-      handoffProcessedRef.current = true;
-      toast.error("This image does not meet Video Studio's existing reference upload requirements.");
+      toast.error(handoff.kind === "audio"
+        ? "This narration handoff is not a supported PCM WAV file."
+        : tool?.disabledReason || "This image handoff is not supported.");
       navigate(location.pathname, { replace: true, state: null });
       return;
     }
     if (!getVideoStudioModelPool(tool, modelCatalog).length) {
       handoffProcessedRef.current = true;
-      toast.error("No verified image-to-video model is currently available.");
+      toast.error("No verified model is currently available for this workflow.");
       navigate(location.pathname, { replace: true, state: null });
       return;
     }
@@ -496,7 +667,7 @@ export default function Video() {
     setActiveId("new");
     selectTool(tool).catch((error) => {
       pendingHandoffRef.current = null;
-      toast.error(error.message || "Could not prepare the image-to-video handoff.");
+      toast.error(error.message || "Could not prepare the media handoff.");
       navigate(location.pathname, { replace: true, state: null });
     });
   }, [location.state, location.pathname, navigate, loading, modelCatalog, selectTool]);
@@ -505,19 +676,27 @@ export default function Video() {
     const handoff = pendingHandoffRef.current;
     if (!handoff || activeToolId !== handoff.toolId) return;
     pendingHandoffRef.current = null;
-    setPrompt("");
-    void onSelectImages({ target: { files: [handoff.file], value: "" } });
     navigate(location.pathname, { replace: true, state: null });
-    toast.info("Image added as a temporary Video Studio reference. Add a motion prompt to continue.");
+    if (handoff.kind === "image") {
+      setPrompt("");
+      void onSelectImages({ target: { files: [handoff.file], value: "" } });
+      toast.info("Image added as a temporary Video Studio reference. Add a motion prompt to continue.");
+    } else {
+      setSpeechScript(String(handoff.script || "").slice(0, 5000));
+      setPrompt(String(handoff.motionPrompt || "").slice(0, 1000));
+      void uploadAudioFile({ file: handoff.file, target: { value: "" } });
+      toast.info("Narration attached. Add a portrait and motion direction to finish your presenter video.");
+    }
   }, [activeToolId, location.pathname, navigate, onSelectImages]);
 
-  const uploadVideoFile = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  const uploadVideoFile = async (event, limits=null) => {
+    const file = event instanceof File ? event : event.target?.files?.[0];
+    if(event?.target)event.target.value = "";
     if (!file) return;
-    if (file.type !== "video/mp4" || file.size <= 0 || file.size > 100 * 1024 * 1024) {
-      toast.error("Choose an MP4 video no larger than 100 MB.");
-      return;
+    const maxBytes=limits?.bytes??uploadMaxBytes,maxSeconds=limits?.seconds??uploadMaxSeconds;
+    if (file.type !== "video/mp4" || file.size <= 0 || file.size > maxBytes) {
+      toast.error("Choose an MP4 video no larger than " + Math.round(maxBytes / (1024 * 1024)) + " MB.");
+      return false;
     }
     setVideoUploading(true);
     setVideoUploadProgress(0);
@@ -533,6 +712,9 @@ export default function Video() {
         element.src = preview;
       });
       if (!metadata.duration_seconds || !metadata.width || !metadata.height) throw new Error("The video metadata is incomplete.");
+      if (maxSeconds && metadata.duration_seconds > maxSeconds) {
+        throw new Error("This workflow accepts source videos up to " + maxSeconds + " seconds.");
+      }
       const prepared = await invokeVideo({ action: "prepare_upload", kind: "video", content_type: file.type, file_size: file.size });
       const upload = prepared.upload;
       uploadPath = upload.path;
@@ -543,17 +725,29 @@ export default function Video() {
       setVideoUploadProgress(100);
       if (videoUpload?.path) await invokeVideo({ action: "delete_upload", path: videoUpload.path }).catch(() => {});
       if (videoUpload?.previewUrl) URL.revokeObjectURL(videoUpload.previewUrl);
-      setVideoUpload({ path: upload.path, name: file.name, size: file.size, previewUrl: preview, ...metadata });
-      toast.success("Video uploaded securely.");
+      const attachedVideo={path:upload.path,name:file.name,size:file.size,previewUrl:preview,...metadata};videoUploadRef.current=attachedVideo;setVideoUpload(attachedVideo);
+      toast.success("Video uploaded securely.");return true;
     } catch (error) {
       if (uploadPath) await invokeVideo({ action: "delete_upload", path: uploadPath }).catch(() => {});
       if (preview) URL.revokeObjectURL(preview);
-      toast.error(error.message || "Could not upload the video.");
+      toast.error(error.message || "Could not upload the video.");return false;
     } finally {
       setVideoUploading(false);
     }
   };
 
+  const editWithAI=async(toolId,source)=>{
+    const tool=VIDEO_STUDIO_TOOL_MAP[toolId],pool=tool?getVideoStudioModelPool(tool,modelCatalog):[];
+    if(!tool||!pool.length||(!tool.requiresVideoUpload&&tool.id!=="text-to-video"))throw new Error("No verified model is available for this workflow.");
+    if(audioUploading||videoUploading||submittingRef.current||busy)throw new Error("Wait for the current operation to finish.");
+    if(tool.requiresVideoUpload){
+      if(!source?.blob?.size||source.blob.type!=="video/mp4")throw new Error("This AI tool requires an MP4 source.");
+      const model=pool[0];
+      const attached=await uploadVideoFile(new File([source.blob],"editor-source.mp4",{type:"video/mp4"}),{bytes:Number(model.hudby_max_input_bytes||100*1024*1024),seconds:Number(model.hudby_max_duration_seconds||0)||null});
+      if(!attached)throw new Error("Could not prepare the source. Your editor remains open.");
+    }
+    await selectTool(tool);setComposerExpanded(true);setEditorSuspended(true);
+  };
   const removeVideoUpload = async () => {
     if (!videoUpload) return;
     const current = videoUpload;
@@ -566,40 +760,129 @@ export default function Video() {
     }
   };
 
+  const uploadAudioFile = async (event) => {
+    const file = event instanceof File ? event : event.file || event.target?.files?.[0];
+    if (event?.target) event.target.value = "";
+    if (!file) return;
+    const audioMime = ["audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"].includes(file.type)
+      ? file.type
+      : !file.type && file.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "";
+    if (!audioMime || file.size <= 0 || file.size > audioMaxBytes) {
+      toast.error("Use a PCM WAV audio file no larger than 20 MB.");
+      return;
+    }
+    const request=++audioRequestRef.current;
+    setAudioUploading(true);
+    let preview = "";
+    let uploadPath = "";
+    try {
+      preview = URL.createObjectURL(file);
+      const durationSeconds = await new Promise((resolve, reject) => {
+        const audio = new Audio();
+        audio.preload = "metadata";
+        const finish=(error,value)=>{clearTimeout(timeout);audio.onloadedmetadata=null;audio.onerror=null;audio.removeAttribute("src");audio.load();error?reject(error):resolve(value);};
+        const timeout=setTimeout(()=>finish(new Error("The WAV audio metadata timed out.")),10000);
+        audio.onloadedmetadata = () => finish(null,audio.duration);
+        audio.onerror = () => finish(new Error("The WAV audio metadata could not be read."));
+        audio.src = preview;
+      });
+      if (!Number.isFinite(durationSeconds) || durationSeconds < 3 || durationSeconds > (nativeVoiceAvailable?Math.min(15,Number(duration)||15):180)) {
+        throw new Error(nativeVoiceAvailable?"Voice reference must be 3–"+Math.min(15,Number(duration)||15)+" seconds.":"Lip-sync audio must be between 3 and 180 seconds.");
+      }
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData?.user?.id) throw new Error("Sign in again before uploading audio.");
+      uploadPath = authData.user.id + "/video-studio/audio/" + crypto.randomUUID() + ".wav";
+      const { error: uploadError } = await supabase.storage.from("chat-attachments").upload(uploadPath, file, {
+        contentType: audioMime,
+        upsert: false,
+      });
+      if (uploadError) throw uploadError;
+      if(request!==audioRequestRef.current){await supabase.storage.from("chat-attachments").remove([uploadPath]).catch(()=>{});URL.revokeObjectURL(preview);return;}
+      if (audioUpload?.path) await supabase.storage.from("chat-attachments").remove([audioUpload.path]);
+      if (audioUpload?.previewUrl) URL.revokeObjectURL(audioUpload.previewUrl);
+      const attached={path:uploadPath,name:file.name,size:file.size,type:audioMime,duration_seconds:durationSeconds,previewUrl:preview};
+      audioUploadRef.current=attached;
+      setAudioUpload(attached);
+      toast.success("Audio uploaded securely.");
+    } catch (error) {
+      if (uploadPath) await supabase.storage.from("chat-attachments").remove([uploadPath]).catch(() => {});
+      if (preview) URL.revokeObjectURL(preview);
+      if(request===audioRequestRef.current)toast.error(error.message || "Could not upload the audio.");
+    } finally {
+      if(request===audioRequestRef.current)setAudioUploading(false);
+    }
+  };
+
+  const removeAudioUpload = async () => {
+    if (!audioUpload) return;
+    const current = audioUpload;
+    audioUploadRef.current = null;
+    setAudioUpload(null);
+    if (current.previewUrl) URL.revokeObjectURL(current.previewUrl);
+    if (current.path) {
+      const { error } = await supabase.storage.from("chat-attachments").remove([current.path]);
+      if (error) toast.error(error.message || "Could not remove the uploaded audio.");
+    }
+  };
+
+  const clearAudioUpload = async () => {
+    if (!audioUpload) return;
+    const current = audioUpload;
+    audioUploadRef.current = null;
+    setAudioUpload(null);
+    if (current.previewUrl) URL.revokeObjectURL(current.previewUrl);
+    if (current.path) await supabase.storage.from("chat-attachments").remove([current.path]).catch(() => {});
+  };
+
   const createVideo = async () => {
     if (!selectedModel) return toast.error("No verified model is available for this tool.");
+    if(audioUploading)return toast.error("Wait for the audio upload to finish.");
+    if(nativeVoiceAttached&&(!nativeVoiceAvailable||!generateAudio||!consentConfirmed||audioUpload.duration_seconds>Math.min(15,Number(duration))))return toast.error("Use a compatible model, enable AI sound, confirm voice permission and choose a clip at least as long as the recording (max 15s).");
+    if (seed.trim() !== "" && (!Number.isSafeInteger(Number(seed)) || Number(seed) < 0)) return toast.error("Seed must be a non-negative whole number.");
     if ((activeTool.modelPool === "generation" || activeTool.requiresParent) && !durationDraftValid) return;
-    const promptRequired = !activeTool.analysis && !activeTool.language && activeTool.id !== "video-upscaling";
+    const promptRequired = !activeTool.analysis && !activeTool.language && activeTool.id !== "video-upscaling" && !activeTool.requiresAudioUpload;
     if (promptRequired && !prompt.trim()) return toast.error("Enter a prompt or script before continuing.");
     if (activeTool.requiresVideoUpload && !videoUpload) return toast.error("Upload an MP4 video first.");
+    if (activeTool.requiresAudioUpload && !audioUpload) return toast.error("Upload a WAV audio track first.");
+    if (activeTool.requiresVideoUpload && videoUpload && videoUpload.size > uploadMaxBytes) {
+      return toast.error("This model accepts source videos up to " + Math.round(uploadMaxBytes / (1024 * 1024)) + " MB. Upload a smaller video.");
+    }
+    if (activeTool.requiresVideoUpload && videoUpload && uploadMaxSeconds && videoUpload.duration_seconds > uploadMaxSeconds) {
+      return toast.error("This workflow accepts source videos up to " + uploadMaxSeconds + " seconds.");
+    }
     if (activeTool.requiresParent && !parentGenerationId) return toast.error("Choose a completed video to continue.");
     if (activeTool.requiresConsent && !consentConfirmed) return toast.error("Confirm that you have permission to use this person's likeness and voice.");
     if (activeTool.language && !targetLanguage.trim()) return toast.error("Enter a target language.");
     if (activeTool.mode !== "text" && activeTool.requiresImages && !images.length) return toast.error("Add the required reference image.");
-    if (activeTool.mode === "frames" && (!(selectedModel.supported_frame_images || []).length || !selectedModel.hudby_frame_images_enabled)) return toast.error("Frame-image pricing or support is not verified for this model.");
+    if (!providerOptionsValid) return toast.error(providerOptionsError);
+    if (activeTool.mode === "frames" && (!frameSlotRoles.length || !selectedModel.hudby_frame_images_enabled || images.length > frameSlotRoles.length)) return toast.error("The selected model does not support the supplied first/last frame combination.");
     if (activeTool.mode === "references" && !selectedModel.supports_references) return toast.error("Reference-to-video inputs are not verified for this model.");
     if (activeTool.forceAudio && selectedModel.generate_audio !== true) return toast.error("No selected model supports native video audio.");
     if (estimatedCost === null) return toast.error("A reliable estimate is unavailable for these settings. Choose another model or adjust the inputs.");
+    const nativeAudio=selectedModel.generate_audio===true && (generateAudio||activeTool.forceAudio);
+    const composedPrompt=activeTool.modelPool==="generation"?buildVideoCreativePrompt(prompt,{cameraMovement,shotComposition,lightingStyle,visualStyle:styleDirection(visualStyle,customStyle),soundDirection:nativeAudio?soundDirection:"",dialogueDirection:nativeAudio?dialogueDirection:"",storyBeats}):prompt;
+    const voicePrompt=nativeVoiceAttached?"\n\nUse @Audio1 as the character’s spoken voice reference. Match the spoken delivery and synchronize mouth movement to the recording.":"";
+    if(composedPrompt.length+voicePrompt.length>5000)return toast.error("Shorten the prompt or creative direction to stay within 5,000 characters.");
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
-      const supportedFrameRoles = selectedModel.supported_frame_images || [];
       const imagePayload = images.map((image, index) => ({
         type: "image_url",
         image_url: { url: image.data },
-        ...(activeTool.mode === "frames" ? {
-          frame_type: activeTool.frameRole || (index === 0
-            ? (supportedFrameRoles.includes("first_frame") ? "first_frame" : "last_frame")
-            : "last_frame")
-        } : {}),
+        ...(activeTool.mode === "frames" ? { frame_type: frameSlotRoles[index] } : {}),
       }));
       const request = {
         action: activeTool.analysis ? "analyze" : "create",
         tool: activeTool.id,
         model: modelId,
-        prompt: prompt.trim(),
+        prompt: composedPrompt+voicePrompt,
+        speech_script: speechScript.trim(),
       };
       if (activeTool.requiresVideoUpload && videoUpload) request.video_input_path = videoUpload.path;
+      if (Object.keys(providerOptions).length) request.provider_options = providerOptions;
+      if (selectedModel.hudby_seed_enabled && (activeTool.modelPool === "generation" || activeTool.requiresParent) && seed.trim() !== "") request.seed = Number(seed);
+      if (selectedQuality && (activeTool.modelPool === "generation" || activeTool.requiresParent)) request.quality = selectedQuality;
       if (activeTool.modelPool === "generation" || activeTool.requiresParent) {
         if (activeTool.requiresParent) request.parent_generation_id = parentGenerationId;
         // OpenRouter's POST /videos request requires the selected generation
@@ -611,10 +894,13 @@ export default function Video() {
         request.generate_audio = Boolean(generateAudio);
       }
       if (activeTool.language) request.target_language = targetLanguage;
-      if (activeTool.modelPool === "upscale") request.upscale_factor = Number(upscaleFactor);
+      if (activeTool.modelPool === "upscale") {
+        request.upscale_factor = Number(upscaleFactor);
+        if (selectedCreativity !== null) request.creativity = selectedCreativity;
+      }
       if (activeTool.requiresConsent) {
         request.consent_confirmed = true;
-        request.duration = estimateScriptDurationSeconds(prompt);
+        request.duration = activeTool.requiresAudioUpload ? Number(audioUpload?.duration_seconds || 0) : estimateScriptDurationSeconds(prompt);
         request.input_references = imagePayload.map(({ frame_type, ...item }) => item);
         request.input_storage_paths = images.map((image) => image.path);
       } else if (activeTool.mode === "frames") {
@@ -628,8 +914,16 @@ export default function Video() {
       } else if (activeTool.mode === "text") {
         request.mode = "text";
       }
+      if (activeTool.requiresAudioUpload && audioUpload) {
+        request.audio_input_storage_path = audioUpload.path;
+        request.input_storage_paths = [...(request.input_storage_paths || []), audioUpload.path];
+      }
+      if(nativeVoiceAttached){request.native_voice_storage_path=audioUpload.path;request.consent_confirmed=true;}
       if (activeTool.forceAudio) request.generate_audio = true;
-      if (activeTool.modelPool === "avatar" && estimateScriptDurationSeconds(prompt) > 180) {
+      if (activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && estimateScriptDurationSeconds(prompt) < 3) {
+        return toast.error("Add enough script for at least 3 seconds of speech.");
+      }
+      if (activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && estimateScriptDurationSeconds(prompt) > 180) {
         return toast.error("Shorten the script to an estimated maximum of 180 seconds.");
       }
       const requestSignature = JSON.stringify(request);
@@ -642,10 +936,21 @@ export default function Video() {
       const created = data.generation;
       requestIdRef.current = null;
       setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
+      if (activeSoundtrack && (activeTool.modelPool==="generation" || activeTool.requiresParent)) {
+        setResultSoundtracks(current=>({...current,[created.id]:activeSoundtrack}));
+        setSoundtrack(null);
+      }
+      if(selectedScene&&activeTool.id==="text-to-video")setScenes(current=>current.map(s=>s.id===selectedScene?{...s,generationId:created.id,prompt:prompt.trim(),seconds:Number(request.duration)}:s));
+      setSelectedScene(null);
       setActiveId(created.id);
       if (created.mode === "analysis") setAnalysisResult(String(created.settings?.analysis_result || ""));
       setPrompt("");
       setImages([]);
+      if ((activeTool.requiresAudioUpload||nativeVoiceAttached) && audioUpload) {
+        audioUploadRef.current = null;
+        if (audioUpload.previewUrl) URL.revokeObjectURL(audioUpload.previewUrl);
+        setAudioUpload(null);
+      }
       if (activeTool.requiresVideoUpload && videoUpload?.previewUrl) {
         URL.revokeObjectURL(videoUpload.previewUrl);
         setVideoUpload(null);
@@ -653,13 +958,14 @@ export default function Video() {
       toast.success(activeTool.analysis ? "Video analysis completed." : "Video job submitted.");
     } catch (error) {
       toast.error(error.message || "Could not start this video workflow.");
-    } finally { setSubmitting(false); }
+    } finally { submittingRef.current = false; setSubmitting(false); }
   };
 
   const deleteGeneration = async (generation) => {
     try {
       await invokeVideo({ action: "delete", id: generation.id });
       setGenerations((current) => current.filter((item) => item.id !== generation.id));
+      setResultSoundtracks(current=>{const next={...current};delete next[generation.id];return next;});
       if (activeId === generation.id) { setActiveId("new"); setPreviewUrl(""); }
       toast.success("Generation removed from history.");
     } catch (error) { toast.error(error.message || "Could not remove generation."); }
@@ -722,31 +1028,41 @@ export default function Video() {
   const activeOutputExpired = isVideoOutputExpired(activeGeneration);
   const busy = submitting || (activeGeneration && ["submitting","queued","pending","processing","in_progress","submission_unknown"].includes(activeGeneration.status));
   const ActiveToolIcon = VIDEO_TOOL_ICONS[activeToolId] || Film;
-  const visibleTools = VIDEO_STUDIO_TOOLS.filter((tool) => {
-    if (!toolSearch.trim()) return tool.workspace === activeWorkspace;
-    return (tool.label + " " + tool.description + " " + tool.workspace).toLowerCase().includes(toolSearch.trim().toLowerCase());
-  });
+  const selectedParentGeneration = generations.find((item) =>
+    item.id === parentGenerationId && item.status === "completed" && item.model === modelId && Boolean(item.openrouter_job_id)
+  );
+  useEffect(() => {
+    if (parentGenerationId && !selectedParentGeneration) setParentGenerationId("");
+  }, [parentGenerationId, modelId, generations]);
+
   const canSubmit = !loading && !submitting && Boolean(selectedModel) &&
     !(activeTool.requiresVideoUpload && (!videoUpload || videoUploading)) &&
-    !(activeTool.requiresParent && !parentGenerationId) &&
+    !(activeTool.requiresAudioUpload && (!audioUpload || audioUploading)) &&
+    !(activeTool.requiresParent && !selectedParentGeneration) &&
     !(activeTool.requiresConsent && !consentConfirmed) &&
+    !audioUploading && !(nativeVoiceAttached&&(!nativeVoiceAvailable||!generateAudio||!consentConfirmed||audioUpload.duration_seconds>Math.min(15,Number(duration)))) &&
     !(activeTool.language && !targetLanguage.trim()) &&
     !(activeTool.mode !== "text" && activeTool.requiresImages && !images.length) &&
-    !(activeTool.modelPool === "avatar" && estimateScriptDurationSeconds(prompt) > 180) &&
-    !(activeTool.id !== "video-upscaling" && !activeTool.analysis && !activeTool.language && !prompt.trim()) &&
-    estimatedCost !== null && durationDraftValid;
+    !(activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && (estimateScriptDurationSeconds(prompt) < 3 || estimateScriptDurationSeconds(prompt) > 180)) &&
+    !(activeTool.id !== "video-upscaling" && !activeTool.analysis && !activeTool.language && !activeTool.requiresAudioUpload && !prompt.trim()) &&
+    estimatedCost !== null && durationDraftValid &&
+    providerOptionsValid;
 
   const completed = Boolean(activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status));
   useEffect(() => {
     if (completed && activeGeneration?.mode !== "analysis") setComposerExpanded(false);
   }, [activeGeneration?.id, activeGeneration?.status, activeGeneration?.mode]);
-  const mediaReady = activeTool.requiresVideoUpload ? Boolean(videoUpload && !videoUploading) : activeTool.requiresImages ? images.length > 0 : activeTool.requiresParent ? Boolean(parentGenerationId) : true;
-  const promptExamples = activeTool.analysis
+  const mediaReady = activeTool.requiresVideoUpload ? Boolean(videoUpload && !videoUploading) : activeTool.requiresAudioUpload ? Boolean(audioUpload && !audioUploading && images.length > 0) : activeTool.requiresImages ? images.length > 0 : activeTool.requiresParent ? Boolean(parentGenerationId) : true;
+  const promptExamples = activeTool.id === "video-upscaling"
+    ? []
+    : activeTool.analysis
     ? ["Summarize the key events", "What happens at the start?", "List the objects and people", "Describe the camera work"]
     : activeTool.workspace === "edit"
       ? ["Keep the original motion", "Change the visual mood", "Add a cinematic look", "Make it slow motion"]
       : ["Slow dolly in", "Orbit shot", "Handheld camera", "Drone flyover", "Tilt up", "Slow motion"];
-  const uploadLabel = activeTool.mode === "frames" ? (images.length === 0 ? "Add starting frame" : "Add ending frame") : activeTool.mode === "references" ? "Add reference images" : "Add source media";
+  const uploadLabel = activeTool.mode === "frames"
+    ? (frameSlotRoles[images.length] === "last_frame" ? "Add ending frame" : "Add starting frame")
+    : activeTool.mode === "references" ? "Add reference images" : "Add source media";
   const aspectShape = (ratio) => {
     const parts = String(ratio).split(":").map(Number);
     if (!parts[0] || !parts[1]) return [1, 1];
@@ -769,41 +1085,14 @@ export default function Video() {
 
         <div className="body">
           <nav className="card tools" aria-label="Video workflows" data-component="ToolList">
-            <label className="srch"><ScanEye size={15} />
-              <input type="search" value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder={"Search " + VIDEO_STUDIO_TOOLS.length + " workflows…"} aria-label="Search video workflows" />
-            </label>
-            <div className="tl">
-              {toolSearch.trim()
-                ? visibleTools.length
-                  ? visibleTools.map((tool) => {
-                      const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
-                      const unavailable = tool.enabled === false || getVideoStudioModelPool(tool, modelCatalog).length === 0;
-                      return <button key={tool.id} type="button" className={"ti " + (activeToolId === tool.id ? "on" : "")} aria-pressed={activeToolId === tool.id} disabled={unavailable} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} data-tooltip={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} onMouseEnter={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => selectTool(tool)}>
-                        <span className="ic"><ToolIcon size={16} /></span><span className="n">{tool.label}</span>
-                      </button>;
-                    })
-                  : <div className="none">No workflows match your search.</div>
-                : VIDEO_STUDIO_WORKSPACES.map((workspace) => {
-                    const workspaceTools = VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id);
-                    return <section key={workspace.id}>
-                      <div className="tgh"><span>{workspace.label}</span><span>{workspaceTools.length}</span></div>
-                      {workspaceTools.map((tool) => {
-                        const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
-                        const unavailable = tool.enabled === false || getVideoStudioModelPool(tool, modelCatalog).length === 0;
-                        return <button key={tool.id} type="button" className={"ti " + (activeToolId === tool.id ? "on" : "")} aria-pressed={activeToolId === tool.id} disabled={unavailable} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} data-tooltip={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} onMouseEnter={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => selectTool(tool)}>
-                          <span className="ic"><ToolIcon size={16} /></span><span className="n">{tool.label}</span>{tool.id === "ai-video-editor" && <em>New</em>}
-                        </button>;
-                      })}
-                    </section>;
-                  })}
-            </div>
+            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting||audioUploading||videoUploading} onSelect={selectTool} kind="video" toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(tool=>[tool.id,getVideoStudioModelPool(tool,modelCatalog).length]))} countsLoading={loading||modelRefreshing} styleProps={activeTool.modelPool==="generation"?{value:visualStyle,custom:customStyle,onChange:style=>{setVisualStyle(style);setComposerExpanded(true);},onCustom:setCustomStyle}:null} onLibrary={openWorkspace} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
             <div className="chead">
               <span className="hic"><ActiveToolIcon size={18} /></span>
               <div className="studio-canvas-title">
-                <h2>{activeTool.label}</h2>
+                <h2><StudioToolSwitcher groups={VIDEO_STUDIO_WORKSPACES.map(w=>({...w,tools:VIDEO_STUDIO_TOOLS.filter(t=>t.workspace===w.id)}))} value={activeToolId} onSelect={selectTool} disabled={submitting||audioUploading||videoUploading} toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(t=>[t.id,getVideoStudioModelPool(t,modelCatalog).length]))} loading={loading||modelRefreshing}/></h2>
                 {activeGeneration ? <div className="studio-result-meta">
                   <span className="image-studio__model-mark" aria-hidden="true">
                     <img src={providerLogo(videoResultProvider)} alt="" loading="lazy" onError={(event) => {
@@ -823,7 +1112,7 @@ export default function Video() {
               {activeTool.requiresVideoUpload && <span className="need"><Upload size={13} />Needs video</span>}
               {activeTool.requiresImages && <span className="need"><ImagePlus size={13} />Needs images</span>}
               {activeGeneration && <span className="need">{activeOutputExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
-              {activeGeneration && <button type="button" className="ab" onClick={() => { setActiveId("new"); setPreviewUrl(""); setAnalysisResult(""); setPrompt(""); requestIdRef.current = null; }}><Sparkles size={14} />Tool guide</button>}
+              {activeGeneration && <button type="button" className="ab" onClick={() => { setActiveId("new"); setPreviewUrl(""); setAnalysisResult(""); setPrompt(""); setSelectedScene(null); requestIdRef.current = null; }}><Sparkles size={14} />Tool guide</button>}
             </div>
             {completed && activeGeneration.mode !== "analysis" && <div className="studio-output-toolbar" aria-label="Video output actions">
               {activeGeneration.expires_at && <TemporaryOutputNotice compact expiresAt={activeGeneration.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} onExpired={() => {
@@ -834,7 +1123,7 @@ export default function Video() {
                   ? { ...row, settings: { ...(row.settings || {}), output_status: "expired", output_expired: true, output_expired_at: row.settings?.output_expired_at || new Date().toISOString() } }
                   : row));
               }} />}
-              <div className="studio-output-actions">
+              <div className="studio-output-actions"><button type="button" className="studio-output-action" title="Open timeline editor" disabled={!previewUrl || activeOutputExpired} onClick={() => setEditorIntent({media:"video",edit:"Clip",direct:true})}><Film size={14}/><span>Edit timeline</span></button>
                 <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
                 <button type="button" className="studio-output-action studio-output-action--primary" title="Download video" aria-label="Download video" onClick={downloadVideo} disabled={!previewUrl || activeOutputExpired}><ArrowDownToLine size={14} /><span>Download</span></button>
               </div>
@@ -847,13 +1136,13 @@ export default function Video() {
                   
                   <div className="studio-empty-state__content">
                     <span className="studio-empty-state__eyebrow">VIDEO STUDIO</span>
-                    <h3>{activeTool.requiresVideoUpload ? "Bring a video to work with" : activeTool.requiresImages ? "Turn images into motion" : activeTool.requiresParent ? "Continue your video project" : "Turn your idea into motion"}</h3>
-                    <p>{activeTool.requiresVideoUpload ? "Upload your clip to analyze, transform or refine it with AI." : activeTool.requiresImages ? "Add your starting image, describe the movement and generate a video." : activeTool.requiresParent ? "Choose the source project or clip, then describe how you want to extend it." : "Describe the scene, camera movement and atmosphere. Choose your model and settings, then generate."}</p>
+                    <h3>{activeTool.requiresVideoUpload ? "Bring a video to work with" : activeTool.requiresAudioUpload ? "Match a portrait to audio" : activeTool.requiresImages ? "Turn images into motion" : activeTool.requiresParent ? "Continue your video project" : "Turn your idea into motion"}</h3>
+                    <p>{activeTool.requiresVideoUpload ? "Upload your clip to analyze, transform or refine it with AI." : activeTool.requiresAudioUpload ? "Add a portrait and a WAV audio track. HUDBY will synchronize the portrait to the supplied speech." : activeTool.requiresImages ? "Add your starting image, describe the movement and generate a video." : activeTool.requiresParent ? "Choose the source project or clip, then describe how you want to extend it." : "Describe the scene, camera movement and atmosphere. Choose your model and settings, then generate."}</p>
                     {activeTool.requiresImages && images.length === 0 && <button type="button" className="drop" onClick={() => fileRef.current?.click()} disabled={loading || !selectedModel}>
                       <span className="big-ic"><Upload size={22} /></span><b>{uploadLabel}</b><span>Choose an image or add it in the prompt bar below</span><small>PNG, JPG or WebP · 2 MB each · secure temporary upload</small>
                     </button>}
-                    {activeTool.requiresVideoUpload && !videoUpload && <button type="button" className="drop" onClick={() => videoFileRef.current?.click()} disabled={videoUploading}>
-                      <span className="big-ic">{videoUploading ? <Loader2 size={22} className="animate-spin" /> : <Upload size={22} />}</span><b>{videoUploading ? "Uploading " + videoUploadProgress + "%" : "Upload an MP4 video"}</b><span>Choose the clip you want HUDBY to analyze or edit</span><small>Private upload · MP4 · up to 100 MB</small>
+                    {activeTool.requiresVideoUpload && !videoUpload && <button type="button" className="drop" onClick={() => videoFileRef.current?.click()} disabled={videoUploading || submitting}>
+                      <span className="big-ic">{videoUploading ? <Loader2 size={22} className="animate-spin" /> : <Upload size={22} />}</span><b>{videoUploading ? "Uploading " + videoUploadProgress + "%" : "Upload an MP4 video"}</b><span>Choose the clip you want HUDBY to analyze or edit</span><small>Private upload · MP4 · up to {Math.round(uploadMaxBytes / (1024 * 1024))} MB{uploadMaxSeconds ? " · " + uploadMaxSeconds + "s max" : ""}</small>
                     </button>}
                   </div>
                 </>}
@@ -889,18 +1178,22 @@ export default function Video() {
               </div>
               <div className="cbox">
                 {activeTool.requiresImages && <div className="slots">
-                  {Array.from({ length: Number(activeTool.maxImages || 3) }).map((_, index) => {
+                  {activeTool.mode !== "frames" && <p className="hint">Up to {imageInputLimit} reference images · 2 MB each.</p>}
+                  {Array.from({ length: imageSlotCount }).map((_, index) => {
                     const image = images[index];
-                    const label = activeTool.mode === "frames" ? (index === 0 ? "First frame" : "Last frame") : "Reference " + (index + 1);
+                    const label = activeTool.mode === "frames" ? (frameSlotRoles[index] === "first_frame" ? "First frame" : "Last frame") : "Reference " + (index + 1);
                     return <div key={index} className={"slot " + (image ? "has" : "")}>
                       {image
-                        ? <><img src={image.data} alt={label} /><span className="nm">{image.name}</span><button type="button" className="sx" aria-label={"Remove " + label} onClick={() => removeImage(index)}><X size={11} /></button></>
-                        : <button type="button" onClick={() => fileRef.current?.click()} disabled={loading || !selectedModel || images.length >= Number(activeTool.maxImages || 3)}><ImagePlus size={17} /><span>{label}</span><i className={index === 0 ? "rq" : ""}>{index === 0 ? "required" : "optional"}</i></button>}
+                        ? <><img src={image.data} alt={label} /><span className="nm">{image.name}</span><button type="button" className="sx" aria-label={"Remove " + label} onClick={() => removeImage(index)} disabled={submitting}><X size={11} /></button></>
+                        : <button type="button" onClick={() => fileRef.current?.click()} disabled={loading || !selectedModel || images.length >= imageInputLimit}><ImagePlus size={17} /><span>{label}</span><i className={index === 0 ? "rq" : ""}>{index === 0 ? "required" : "optional"}</i></button>}
                     </div>;
                   })}
                   <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={onSelectImages} className="hidden" />
                 </div>}
-                <textarea className="pr" id="video-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); createVideo(); } }} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} aria-label={activeTool.promptLabel || "Video prompt"} />
+                {(activeTool.modelPool==="generation"||activeTool.requiresParent)&&<div className="scc-composer-assets"><SoundtrackInput key={"composer-"+(activeId||"draft")} compact track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/><HelpTip text="Uploaded music or narration is mixed in the editor. It is not a native AI voice reference."/></div>}
+                {(activeTool.requiresAudioUpload||nativeVoiceAttached)&&<div className="scc-composer-assets">{audioUpload?<AudioAttachment track={audioUpload} role="AI voice reference" compact disabled={submitting||audioUploading} onRemove={removeAudioUpload}/>:<button type="button" className="scc-add" disabled={submitting||audioUploading} onClick={()=>audioFileRef.current?.click()}>{audioUploading?<Loader2 size={14} className="animate-spin"/>:<Mic size={14}/>} {audioUploading?"Uploading…":"Add WAV voice track"}</button>}</div>}
+                {activeTool.modelPool==="generation"&&(visualStyle||selectedScene)&&<div className="scc-composer-assets">{visualStyle&&<SelectedStyle value={visualStyle} custom={customStyle} disabled={submitting} onClear={()=>setVisualStyle("")}/>}{selectedScene&&<span className="gsg-chip">Scene {scenes.findIndex(s=>s.id===selectedScene)+1}<button type="button" disabled={submitting} onClick={()=>setSelectedScene(null)} aria-label="Clear scene"><X size={13}/></button></span>}</div>}
+                {activeTool.id !== "video-upscaling" && <textarea className="pr" id="video-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); createVideo(); } }} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} aria-label={activeTool.promptLabel || "Video prompt"} />}
                 {activeTool.requiresConsent && <label className="cons"><input type="checkbox" checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} /><span>I have permission to use this person's likeness and voice, and the uploaded image and script do not violate their rights.</span></label>}
                 <div className="crow">
                   {((completed && activeGeneration.mode !== "analysis" && activeGeneration.prompt?.trim()) || previewUrl || ["completed", "failed", "expired", "cancelled"].includes(activeGeneration?.status)) && (
@@ -937,9 +1230,9 @@ export default function Video() {
                   <div className="sum">
                     {canSubmit
                       ? <>{selectedModel && <span className="sc">{selectedModel.name}</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && duration && <span className="sc">{duration}s</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && resolution && <span className="sc">{resolution}</span>}{(activeTool.modelPool === "generation" || activeTool.requiresParent) && aspectRatio && <span className="sc">{aspectRatio}</span>}{selectedModel?.generate_audio && <span className="sc">{generateAudio ? "Audio on" : "Audio off"}</span>}</>
-                      : <span className="why">{loading ? "Loading verified models…" : !selectedModel ? "No verified model is available for this workflow." : activeTool.requiresVideoUpload && !videoUpload ? "Upload a video to continue." : activeTool.requiresImages && !images.length ? "Add a reference image to continue." : activeTool.requiresParent && !parentGenerationId ? "Choose a completed video to continue." : activeTool.requiresConsent && !consentConfirmed ? "Confirm permission to continue." : "Add a prompt to continue."}</span>}
+                      : <span className="why">{loading ? "Loading verified models…" : !selectedModel ? "No verified model is available for this workflow." : activeTool.requiresVideoUpload && !videoUpload ? "Upload a video to continue." : activeTool.requiresImages && !images.length ? "Add a reference image to continue." : activeTool.requiresAudioUpload && !audioUpload ? "Attach a WAV voice track." : activeTool.requiresParent && !selectedParentGeneration ? "Choose a completed video from this model to continue." : activeTool.requiresConsent && !consentConfirmed ? "Confirm permission to continue." : activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && prompt.trim() && estimateScriptDurationSeconds(prompt) < 3 ? "Add enough script for at least 3 seconds of speech." : "Add a prompt to continue."}</span>}
                   </div>
-                  <span className="cnt">{prompt.length.toLocaleString()} / 5,000</span>
+                  {activeTool.id !== "video-upscaling" && <span className="cnt">{prompt.length.toLocaleString()} / 5,000</span>}
                   <button type="button" className="gen" onClick={createVideo} disabled={!canSubmit} title="Generate (⌘ + Enter)">{submitting ? "Processing…" : activeTool.buttonLabel || "Generate video"}<span className="gc2"><Sparkles size={13} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}</span></button>
                 </div>
               </div>
@@ -957,36 +1250,89 @@ export default function Video() {
               {settingsTab === "settings" && loading ? <StudioSettingsSkeleton /> : settingsTab === "settings" ? <>
                 <section className="sec" data-sec="model">
                   <div className="lab">Model <span>{availableModels.length} via OpenRouter</span></div>
-                  <ModelPicker models={availableModels} value={modelId} onChange={setModelId} disabled={submitting} loading={loading} onRetry={() => loadModels().catch((error) => toast.error(error.message || "Could not reload video models."))} />
+                  <ModelPicker models={availableModels} value={modelId} onChange={setModelId} disabled={submitting||modelRefreshing} loading={loading||modelRefreshing} error={modelLoadError} onRetry={() => loadModels().catch((error) => toast.error(error.message || "Could not reload video models."))} />
+                  {!availableModels.length&&!loading&&!modelRefreshing&&<div className="scc-model-empty"><span>{modelLoadError?"Model catalog could not load.":"No compatible priced model for this workflow."}</span><button type="button" className="scc-add" disabled={submitting} onClick={()=>loadModels().catch(e=>toast.error(e.message))}>Refresh models</button></div>}
                 </section>
                 {activeTool.requiresVideoUpload && <section className="sec" data-sec="source-video">
-                  <div className="lab">Source video <span>MP4 · up to 100 MB</span></div>
+                  <div className="lab">Source video <span>MP4 · up to {Math.round(uploadMaxBytes / (1024 * 1024))} MB{uploadMaxSeconds ? " · " + uploadMaxSeconds + "s max" : ""}</span></div>
                   {!videoUpload ? <button type="button" className="drop" onClick={() => videoFileRef.current?.click()} disabled={videoUploading}>
                     <span className="big-ic">{videoUploading ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}</span><b>{videoUploading ? "Uploading " + videoUploadProgress + "%" : "Upload an MP4 video"}</b><small>Private upload · metadata is verified on the server</small>
                   </button> : <div className="source-preview">
-                    <video src={videoUpload.previewUrl} controls playsInline /><div className="hint">{videoUpload.name} · {Math.round(videoUpload.duration_seconds)}s · {videoUpload.width} × {videoUpload.height}</div><button type="button" className="ab" onClick={removeVideoUpload}>Remove uploaded video</button>
+                    <video src={videoUpload.previewUrl} controls playsInline /><div className="hint">{videoUpload.name} · {Math.round(videoUpload.duration_seconds)}s · {videoUpload.width} × {videoUpload.height}</div><button type="button" className="ab" onClick={removeVideoUpload} disabled={submitting}>Remove uploaded video</button>
                   </div>}
                   <input ref={videoFileRef} type="file" accept="video/mp4,.mp4" onChange={uploadVideoFile} className="hidden" />
+                </section>}
+
+                {activeTool.modelPool === "avatar" && <section className="sec" data-sec="avatar-script">
+                  <div className="lab">Spoken script <span>Optional when uploading your own audio</span></div>
+                  <textarea className="fld" rows={5} maxLength={5000} value={speechScript} onChange={(event) => setSpeechScript(event.target.value)} placeholder="Write the exact words your presenter should speak…" aria-label="Presenter spoken script" disabled={submitting} />
+                  <button type="button" className="ab" disabled={!speechScript.trim() || submitting} onClick={() => navigate("/voice-audio", {
+                    state: { hudbyHandoff: { target: "voice-audio", toolId: "voiceover", prompt: speechScript.trim(), source: "video-presenter-script" } },
+                  })}><Mic size={13}/>Generate voice track</button>
+                  <p className="hint">Generate narration in Voice &amp; Audio, review its model and credit estimate, then choose “Use in Talking Photo” or “Use in Presenter” to bring the WAV back here.</p>
+                </section>}
+                {activeTool.modelPool === "avatar" && <section className="sec" data-sec="avatar-controls">
+                  <div className="lab">Presenter controls <span>HeyGen</span></div>
+                  {allowedProviderOptions.has("motion_prompt") && <>
+                    <label className="hint" htmlFor="video-avatar-motion-prompt">Movement and gesture direction</label>
+                    <textarea id="video-avatar-motion-prompt" className="fld" rows={3} maxLength={800} value={avatarMotionPrompt} onChange={(event) => setAvatarMotionPrompt(event.target.value)} placeholder="e.g. Natural eye contact, gentle head nods, relaxed shoulders and subtle hand gestures." disabled={submitting}/>
+                  </>}
+                  {allowedProviderOptions.has("expressiveness") && <>
+                    <label className="hint" htmlFor="video-avatar-expressiveness">Expression intensity</label>
+                    <select id="video-avatar-expressiveness" className="fld" value={avatarExpressiveness} onChange={(event) => setAvatarExpressiveness(event.target.value)} disabled={submitting}>
+                      <option value="low">Subtle</option><option value="medium">Natural</option><option value="high">Expressive</option>
+                    </select>
+                  </>}
+                  {allowedProviderOptions.has("remove_background") && <label className="cons"><input type="checkbox" checked={avatarRemoveBackground} onChange={(event) => setAvatarRemoveBackground(event.target.checked)} disabled={submitting}/><span>Remove the portrait background</span></label>}
+                  <p className="hint">Choose the speaking voice in Voice &amp; Audio before returning the generated WAV narration here.</p>
+                </section>}
+                {activeTool.requiresAudioUpload && <section className="sec" data-sec="source-audio">
+                  <div className="lab">Audio track <span>WAV · up to 20 MB · 3–180 seconds</span></div>
+                  {!audioUpload ? <button type="button" className="drop" onClick={() => audioFileRef.current?.click()} disabled={audioUploading || submitting}>
+                    <span className="big-ic">{audioUploading ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}</span>
+                    <b>{audioUploading ? "Uploading audio…" : "Upload a WAV audio track"}</b>
+                    <small>PCM WAV · private upload · duration verified on the server</small>
+                  </button> : <div className="source-preview">
+                    <AudioAttachment track={audioUpload} role="AI voice reference" disabled={submitting||audioUploading} onRemove={removeAudioUpload}/>
+                  </div>}
+                  
                 </section>}
                 {activeTool.requiresParent && <section className="sec" data-sec="parent-video">
                   <div className="lab">Previous video</div>
                   <select className="fld" value={parentGenerationId} onChange={(event) => setParentGenerationId(event.target.value)} aria-label="Choose a completed video to extend">
                     <option value="">Choose a completed video…</option>
-                    {generations.filter((item) => item.status === "completed" && item.model === modelId).map((item) => <option key={item.id} value={item.id}>{item.prompt?.slice(0, 75) || item.id}</option>)}
+                    {generations.filter((item) => item.status === "completed" && item.model === modelId && item.openrouter_job_id).map((item) => <option key={item.id} value={item.id}>{item.prompt?.slice(0, 75) || item.id}</option>)}
                   </select>
                 </section>}
                 {activeTool.requiresConsent && <section className="sec"><div className="lab">Likeness permission</div><p className="hint">Confirm permission to use the person's likeness and voice before generating.</p></section>}
+                {selectedModel?.hudby_provider_slug && selectedModel.hudby_allowed_passthrough_parameters?.length > 0 && <section className="sec" data-sec="provider-options">
+                  <div className="lab">{activeTool.modelPool === "avatar" ? "Voice and motion" : "Advanced model options"} <span>{selectedModel.hudby_provider_slug}</span></div>
+                  <div className="lab" style={{ marginTop: 12 }}>Provider-specific options</div>
+                  <textarea className="fld" rows={4} maxLength={8000} value={providerAdvancedOptions} onChange={(event) => setProviderAdvancedOptions(event.target.value)} spellCheck={false} aria-label="Advanced provider options" placeholder='{"negativePrompt":"blurry, distorted"}' />
+                  <p className={providerOptionsValid ? "hint" : "hint is-invalid"}>{providerOptionsValid ? "Optional JSON. Only these documented keys are accepted: " + selectedModel.hudby_allowed_passthrough_parameters.join(", ") + "." : providerOptionsError}</p>
+                </section>}
                 {activeTool.language && <section className="sec" data-sec="language">
                   <div className="lab">Target language</div>
                   <select className="fld" value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)}>{["Spanish", "French", "German", "Japanese", "Portuguese", "Hindi", "Korean", "Arabic"].map((language) => <option key={language} value={language}>{language}</option>)}</select>
                 </section>}
                 {activeTool.modelPool === "upscale" && selectedModel && <section className="sec" data-sec="upscale-factor">
+                  {supportedCreativity.length > 1 && <div className="video-upscale-mode">
+                    <div className="lab">Processing mode <b>{selectedCreativity === 1 ? "Creative" : "Precise"}</b></div>
+                    <div className="seg" role="group" aria-label="Upscaling processing mode">
+                      {supportedCreativity.map((value) => <button key={value} type="button" className={selectedCreativity === value ? "on" : ""} aria-pressed={selectedCreativity === value} onClick={() => setCreativity(String(value))}>{value === 1 ? "Creative" : "Precise"}</button>)}
+                    </div>
+                  </div>}
                   <div className="lab">Upscale factor <b>{upscaleFactor}×</b></div>
                   <input type="range" min={Number(selectedModel.upscale_factor?.min ?? 1)} max={Number(selectedModel.upscale_factor?.max ?? 4)} step="0.5" value={upscaleFactor} onChange={(event) => setUpscaleFactor(event.target.value)} aria-label="Upscale factor" />
                   <div className="rngl"><span>{selectedModel.upscale_factor?.min ?? 1}×</span><span>{selectedModel.upscale_factor?.max ?? 4}×</span></div>
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec" data-sec="video-format">
-                  <div className="lab">Duration <b>{duration ? duration + "s" : "—"}</b></div>
+                  <div className="studio-setting-heading">Video format</div>
+                  {activeTool.id==="text-to-video"&&<div className="studio-clip-switch" role="group" aria-label="Video creation mode">
+                    <button type="button" aria-pressed={clipLayout==="single"} disabled={submitting||busy} onClick={()=>{setClipLayout("single");setSelectedScene(null);}}><Film size={15}/><span>Single clip</span></button>
+                    <button type="button" aria-pressed={clipLayout==="scenes"} disabled={submitting||busy} onClick={()=>{if(clipLayout==="scenes")return;setClipLayout("scenes");if(!requestedPlanLength&&!scenes.length&&supportedDurations.length){const cap=Math.max(...supportedDurations),draft=Number(durationDraft);openLongPlan(Math.min(180,draft>cap?draft:Math.max(cap*2,Number(duration)||cap)));}if(durationDraftInvalid)setDurationDraft(String(duration||supportedDurations[0]||""));}}><Clapperboard size={15}/><span>Scenes</span>{scenes.length>0&&<small>{scenes.length}</small>}</button>
+                  </div>}
+                  {(activeTool.id!=="text-to-video"||clipLayout==="single")&&<><div className="lab">Clip duration {supportedDurations.length>0&&<HelpTip text={"Maximum "+Math.max(...supportedDurations)+" seconds per clip for the selected model and pricing mode."}/>} <b>{duration ? duration + "s" : "—"}</b></div>
                   <div className="video-duration-control">
                     <input
                       className={`fld video-duration-input${durationDraftInvalid ? " is-invalid" : ""}`}
@@ -1041,6 +1387,9 @@ export default function Video() {
                           : `Supported durations: ${supportedDurations.join(", ")} seconds.`)
                         : "No verified durations are available for this model."}
                   </p>
+                  </>}
+                  {activeTool.id==="text-to-video"&&<div className="studio-scene-mode" style={clipLayout==="scenes"?undefined:{display:"none"}}>{activeTool.id==="text-to-video"&&<ScenePlanner supported={supportedDurations.filter(d=>pricedOptions.some(option=>Number(option.duration)===d&&String(option.resolution)===String(selectedResolution)&&String(option.aspect_ratio)===String(aspectRatio||supportedRatios[0]||"")&&String(option.quality||"")===String(selectedQuality||"")))} currentDuration={duration} requestedLength={requestedPlanLength} priceForScene={seconds=>modelPrice(selectedModel,seconds,selectedResolution,multiplier,pricingAudioMode,aspectRatio||supportedRatios[0],0,selectedQuality)} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{const previous=scenes.find(s=>s.id===selectedScene),updated=next.find(s=>s.id===selectedScene);setScenes(next);if(!updated)setSelectedScene(null);else if(previous){if(updated.seconds!==previous.seconds){setDuration(String(updated.seconds));setDurationDraft(String(updated.seconds));}if(updated.prompt!==previous.prompt)setPrompt(updated.prompt);}}} selected={selectedScene} disabled={submitting||busy||modelRefreshing} generations={generations} onSelect={scene=>{setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/>}</div>}
+
                   <div className="lab" style={{ marginTop: 14 }}>Resolution <b>{resolution || "—"}</b></div>
                   <div className="seg" role="group" aria-label="Video resolution">{supportedResolutions.map((value) => <button key={value} type="button" className={resolution === value ? "on" : ""} aria-pressed={resolution === value} onClick={() => setResolution(value)}>{value}</button>)}</div>
                   <div className="lab" style={{ marginTop: 14 }}>Aspect ratio <b>{aspectRatio || "—"}</b></div>
@@ -1049,18 +1398,52 @@ export default function Video() {
                     return <button key={ratio} type="button" className={"rt " + (aspectRatio === ratio ? "on" : "")} aria-pressed={aspectRatio === ratio} onClick={() => setAspectRatio(ratio)}><i style={{ width: shape[0], height: shape[1] }} />{ratio}</button>;
                   })}</div>
                   {supportedDurations.length === 0 && <p className="hint">The selected model has no verified duration and resolution combinations.</p>}
+
+                </section>}
+
+                {activeTool.modelPool === "generation" && <details className="sec video-studio__creative-settings" data-sec="creative-direction">
+                  <summary className="lab">Camera & direction <span>Optional</span></summary>
+                  <label className="hint" htmlFor="video-shot-composition">Shot composition</label>
+                  <select id="video-shot-composition" className="fld" value={shotComposition} onChange={(event) => setShotComposition(event.target.value)} disabled={submitting}>
+                    <option value="">Model decides</option><option value="wide establishing shot">Wide establishing shot</option><option value="medium shot">Medium shot</option><option value="close-up">Close-up</option><option value="extreme close-up">Extreme close-up</option><option value="over-the-shoulder shot">Over the shoulder</option><option value="tracking shot">Tracking shot</option><option value="aerial shot">Aerial shot</option>
+                  </select>
+                  <label className="hint" htmlFor="video-camera-movement">Camera movement</label>
+                  <select id="video-camera-movement" className="fld" value={cameraMovement} onChange={(event) => setCameraMovement(event.target.value)} disabled={submitting}>
+                    <option value="">Model decides</option><option value="slow cinematic dolly-in">Slow dolly in</option><option value="smooth dolly-out">Dolly out</option><option value="slow orbit around the subject">Orbit</option><option value="steady tracking movement">Tracking</option><option value="subtle handheld camera">Handheld</option><option value="crane rise">Crane rise</option><option value="locked-off static camera">Static camera</option>
+                  </select>
+                  <label className="hint" htmlFor="video-lighting-style">Lighting</label>
+                  <select id="video-lighting-style" className="fld" value={lightingStyle} onChange={(event) => setLightingStyle(event.target.value)} disabled={submitting}>
+                    <option value="">Model decides</option><option value="soft natural daylight">Natural daylight</option><option value="warm golden-hour light">Golden hour</option><option value="dramatic cinematic lighting">Cinematic dramatic</option><option value="soft studio lighting">Studio softbox</option><option value="neon practical lighting">Neon</option><option value="low-key moody lighting">Low-key moody</option>
+                  </select>
+                  <div className="scc-label"><span>Action sequence</span><HelpTip text="Camera, lighting and action are prompt guidance for a single clip."/></div>
+                  <StoryBeats beats={storyBeats} onChange={setStoryBeats} disabled={submitting}/>
+                </details>}
+                {(activeTool.modelPool === "generation" || activeTool.requiresParent) && supportedQualities.length > 1 && <section className="sec" data-sec="quality">
+                  <div className="lab">Quality <span>{selectedQuality || "Default"}</span></div>
+                  <div className="seg" role="group" aria-label="Video quality">
+                    {supportedQualities.map((value) => <button key={value} type="button" className={selectedQuality === value ? "on" : ""} aria-pressed={selectedQuality === value} onClick={() => setQuality(value)}>{value}</button>)}
+                  </div>
+                </section>}
+                {(activeTool.modelPool === "generation" || activeTool.requiresParent) && selectedModel?.hudby_seed_enabled && <section className="sec" data-sec="seed">
+                  <div className="lab">Seed <HelpTip text="Reuse a seed with identical settings for more consistent results. Determinism is not guaranteed."/></div>
+                  <input className="fld" type="number" min="0" step="1" inputMode="numeric" value={seed} onChange={(event) => setSeed(event.target.value)} placeholder="Random seed" disabled={submitting} />
+
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec video-studio__additional-settings" data-sec="additional-settings">
                   <div className="sw">
-                    <div><b>Generate audio</b><small>{audioControlNote}</small></div>
-                    <button type="button" role="switch" className={"tg " + (generateAudio && selectedModel?.generate_audio === true ? "on" : "")} aria-checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable || activeTool.forceAudio} onClick={() => setGenerateAudio((value) => !value)} />
+                    <div><b>AI-generated sound <HelpTip text={audioControlNote||"Generate synchronized sound using the selected model. Cost follows the existing model pricing."}/></b></div>
+                    <button type="button" role="switch" className={"tg " + (generateAudio && selectedModel?.generate_audio === true ? "on" : "")} aria-checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable || activeTool.forceAudio || submitting} onClick={() => setGenerateAudio((value) => !value)} />
                   </div>
+                  {(nativeVoiceAvailable||nativeVoiceAttached)&&<div className="scc-native-audio"><div className="scc-label"><span>Character voice reference</span><HelpTip text="Upload a PCM WAV to guide the character’s speech and lip movement. Model output may differ from the recording."/></div>{audioUpload?<AudioAttachment track={audioUpload} role="AI voice reference" disabled={submitting||audioUploading} onRemove={removeAudioUpload}/>:<button type="button" className="scc-add" disabled={submitting||audioUploading||!generateAudio} onClick={()=>audioFileRef.current?.click()}><Mic size={14}/> {audioUploading?"Uploading…":"Upload voice reference (WAV)"}</button>}{audioUpload&&<label className="cons"><input type="checkbox" checked={consentConfirmed} onChange={e=>setConsentConfirmed(e.target.checked)}/><span>I have permission to use this voice.</span></label>}</div>}
+                  {activeTool.modelPool==="generation"&&selectedModel?.generate_audio===true&&(generateAudio||activeTool.forceAudio)&&<div className="scc-native-audio"><label htmlFor="video-sound-direction">Sound direction <HelpTip text="Describe ambience, sound effects or music for native audio generation."/></label><textarea id="video-sound-direction" className="fld" rows={2} value={soundDirection} onChange={e=>setSoundDirection(e.target.value)} placeholder="Rain, quiet footsteps, soft ambience…" maxLength={400} disabled={submitting}/><label htmlFor="video-dialogue-direction">Dialogue / voice <HelpTip text="Guide the spoken words, language or voice. Exact speech and timing depend on the selected model."/></label><textarea id="video-dialogue-direction" className="fld" rows={3} value={dialogueDirection} onChange={e=>setDialogueDirection(e.target.value)} placeholder="Character says… (optional)" maxLength={800} disabled={submitting}/></div>}
+                  </section>}
+                {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec studio-mix-section" data-sec="audio-mix"><SoundtrackInput key={"settings-"+(activeId||"draft")} track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/>
                 </section>}
               </> : <>
                 <div className="lh"><b>Your videos</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}
                 {!loading && generations.length === 0 && <div className="empty2"><b>Nothing here yet</b>Everything you create appears here for 24 hours.</div>}
-                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setActiveId(item.id); setPreviewUrl(""); setAnalysisResult(""); setPrompt(item.prompt || ""); setComposerExpanded(false); setExpiredOutput(item.status === "expired" || isVideoOutputExpired(item) ? item : null); }} title={item.prompt || item.model}>
+                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setSelectedScene(null); setActiveId(item.id); setPreviewUrl(""); setAnalysisResult(""); setPrompt(item.prompt || ""); setComposerExpanded(false); setExpiredOutput(item.status === "expired" || isVideoOutputExpired(item) ? item : null); }} title={item.prompt || item.model}>
                   <span className="history-tile__icon"><Film size={18} /></span><b>{item.prompt || VIDEO_STUDIO_TOOL_MAP[item.settings?.tool]?.label || "Untitled video"}</b><small>{item.model}</small><em>{statusLabels[item.status] || item.status}</em>
                 </button>)}</div>
               </>}
@@ -1074,6 +1457,8 @@ export default function Video() {
         </div>
       </div>
 
+      <input ref={audioFileRef} type="file" accept="audio/wav,audio/x-wav,audio/wave,audio/vnd.wave,.wav" onChange={uploadAudioFile} style={{display:"none"}} disabled={audioUploading||submitting}/>
+      {editorIntent && <StudioEditorLauncher kind="video" intent={editorIntent} suspended={editorSuspended} onResume={()=>setEditorSuspended(false)} generatedResult={activeGeneration&&["completed","completed_settlement_pending"].includes(activeGeneration.status)&&previewUrl&&!activeOutputExpired&&!busy?{url:previewUrl,name:activeGeneration.prompt||"Generated video"}:null} aiTools={VIDEO_STUDIO_TOOLS.filter(t=>t.id==="text-to-video"||t.workspace==="edit"&&t.requiresVideoUpload).map(t=>({...t,available:getVideoStudioModelPool(t,modelCatalog).length>0}))} onAIEdit={editWithAI} track={activeSoundtrack} current={previewUrl&&!activeOutputExpired?{url:previewUrl,name:activeGeneration?.prompt||"Generated video"}:videoUpload?.previewUrl?{url:videoUpload.previewUrl,name:videoUpload.name}:null} onClose={()=>{setEditorSuspended(false);setEditorIntent(null);}} onSaved={()=>{setEditorSuspended(false);setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"video",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
     </div>
   );
 }

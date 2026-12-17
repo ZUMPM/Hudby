@@ -24,7 +24,7 @@ const SECTIONS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, description: "Balance and usage" },
   { id: "billing", label: "Billing", icon: CreditCard, description: "Payments and history" },
   { id: "connectors", label: "Connectors", icon: Plug, description: "Connected services" },
-  { id: "projects", label: "Projects", icon: Folder, description: "Webapps and code" },
+  { id: "projects", label: "Projects", icon: Folder, description: "Webapps, code and creative projects" },
   { id: "developer", label: "Developer", icon: KeyRound, description: "API access" },
   { id: "security", label: "Security", icon: ShieldCheck, description: "Two-factor authentication" },
   { id: "account", label: "Account", icon: UserRound, description: "Account controls" },
@@ -202,7 +202,7 @@ export default function Settings() {
                   </Panel>
                 )}
                 {activeSection === "projects" && (
-                  <Panel title="Your projects" description="Open and manage your webapps and Code-mode workspaces." icon={Folder}>
+                  <Panel title="Your projects" description="Open and manage your webapps, Code-mode workspaces and creative projects." icon={Folder}>
                     <ProjectsPanel />
                   </Panel>
                 )}

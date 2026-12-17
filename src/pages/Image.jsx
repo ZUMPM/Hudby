@@ -1,3 +1,8 @@
+import StudioWorkflowPanel, { StudioToolSwitcher } from "@/components/hudby/StudioWorkflowPanel";
+import StudioEditorLauncher from "@/components/hudby/StudioEditorLauncher";
+import { HelpTip } from "@/components/hudby/StudioCreativeControls";
+import { SelectedStyle } from "@/components/hudby/GenerationStyleGallery";
+import { styleDirection } from "@/lib/generationStyles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
@@ -149,6 +154,11 @@ export default function ImageStudio() {
   const [expiredOutput, setExpiredOutput] = useState(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [prompt, setPrompt] = useState("");
+  const [editorIntent,setEditorIntent]=useState(null);
+  const [editorSuspended,setEditorSuspended]=useState(false);
+  const openWorkspace=(options)=>{if(options.edit||options.template)setEditorIntent(options);else navigate("/library?"+new URLSearchParams(options).toString());};
+  const [imageStyle,setImageStyle]=useState("");
+  const [customStyle,setCustomStyle]=useState("");
   const [composerExpanded, setComposerExpanded] = useState(true);
   const [settings, setSettings] = useState({});
   const [providerOptionsText, setProviderOptionsText] = useState("{}");
@@ -163,13 +173,13 @@ export default function ImageStudio() {
   const [submitting, setSubmitting] = useState(false);
   const [showReferences, setShowReferences] = useState(true);
   const [settingsTab, setSettingsTab] = useState("settings");
-  const [toolSearch, setToolSearch] = useState("");
   const [activeWorkspace, setActiveWorkspace] = useState("CREATE");
   const [selectedTool, setSelectedTool] = useState("text-to-image");
   const [visionModels, setVisionModels] = useState([]);
   const [visionModelId, setVisionModelId] = useState("");
   const [visionLoading, setVisionLoading] = useState(false);
   const [visionLoaded, setVisionLoaded] = useState(false);
+  const [visionError,setVisionError]=useState("");
   const [analysisResult, setAnalysisResult] = useState(null);
   const [analysisPendingId, setAnalysisPendingId] = useState(null);
   const [pendingRequestId, setPendingRequestId] = useState(null);
@@ -260,6 +270,7 @@ export default function ImageStudio() {
   }, []);
 
   const loadVisionModels = useCallback(async () => {
+    setVisionError("");
     setVisionLoading(true);
     try {
       const data = await invokeImage({ action: "vision_models" });
@@ -267,6 +278,7 @@ export default function ImageStudio() {
       setVisionModels(available);
       setVisionModelId((current) => current && available.some((item) => item.id === current) ? current : available[0]?.id || "");
     } catch (error) {
+      setVisionError(error.message || "Could not load image-analysis models.");
       toast.error(error.message || "Could not load image-analysis models.");
     } finally {
       setVisionLoading(false);
@@ -467,6 +479,19 @@ export default function ImageStudio() {
     setReferences(nextReferences);
   };
 
+  const editWithAI=async(toolId,source)=>{
+    const group=Object.entries(TOOL_CATALOG).find(([workspace,tools])=>workspace!=="ANALYZE"&&tools.some(t=>t.id===toolId));
+    if(!group||submitting||pendingRequestId)throw new Error("Wait for the current request to finish.");
+    const [workspace,tools]=group,tool=tools.find(t=>t.id===toolId);
+    if(tool.requiresReference){
+      if(!source?.blob?.size||source.blob.size>5*1024*1024||!["image/png","image/jpeg","image/webp"].includes(source.blob.type))throw new Error("Use a supported canvas image up to 5 MB.");
+      if(!models.some(m=>m.supported_parameters?.input_references?.type==="range"))throw new Error("No compatible image editing model.");
+      const file=new File([source.blob],source.name,{type:source.blob.type}),preview_url=URL.createObjectURL(file);
+      previewUrlsRef.current.push(preview_url);replaceReferences([{file,name:file.name,type:file.type,preview_url}]);
+    }else replaceReferences([]);
+    if(markupReference?.preview_url){URL.revokeObjectURL(markupReference.preview_url);previewUrlsRef.current=previewUrlsRef.current.filter(url=>url!==markupReference.preview_url);}setMarkupReference(null);
+    setActiveWorkspace(workspace);setSelectedTool(toolId);setActiveId(null);setActiveImageIndex(0);setPrompt("");setAnalysisResult(null);setSettingsTab("settings");setComposerExpanded(true);setEditorSuspended(true);
+  };
   const removeReference = (reference) => {
     replaceReferences(references.filter((item) => item !== reference));
   };
@@ -503,7 +528,10 @@ export default function ImageStudio() {
         return { generation_id: item.generation_id, image_index: item.image_index || 0 };
       });
       const guidance = TOOL_PROMPT_GUIDANCE[selectedTool];
-      const finalPrompt = guidance && !isAnalyze ? guidance + "\n\nUser direction: " + prompt.trim() : prompt.trim();
+      const basePrompt = guidance && !isAnalyze ? guidance + "\n\nUser direction: " + prompt.trim() : prompt.trim();
+      const style = !isAnalyze ? styleDirection(imageStyle,customStyle) : "";
+      const finalPrompt = style ? basePrompt + "\n\nVisual style: " + style : basePrompt;
+      if (style && finalPrompt.length > 4000) throw new Error("Shorten the image prompt or clear the visual style to stay within 4,000 characters.");
       const formData = new FormData();
       formData.append("action", "create");
       formData.append("request_id", requestId);
@@ -864,9 +892,8 @@ export default function ImageStudio() {
   const imageToolGroups = Object.entries(TOOL_CATALOG).map(([workspace, tools]) => ({
     workspace,
     label: workspace === "CREATE" ? "Create" : workspace === "EDIT" ? "Edit" : "Understand",
-    tools: tools.filter((tool) => !toolSearch.trim() || (tool.label + " " + tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase())),
+    tools,
   })).filter((group) => group.tools.length > 0);
-  const imageToolCount = Object.values(TOOL_CATALOG).reduce((count, tools) => count + tools.length, 0);
   const ActiveToolIcon = IMAGE_TOOL_ICONS[selectedTool] || ImageIcon;
   const canSubmit = !loading && !loadingEndpoints && !submitting && (isAnalyze
     ? Boolean(visionModelId && references.length && !visionLoading && !analysisPendingId)
@@ -895,67 +922,32 @@ export default function ImageStudio() {
 
         <div className="body">
           <nav className="card tools" aria-label="Image workflows" data-component="ToolList">
-            <label className="srch"><ScanSearch size={15} />
-              <input type="search" value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder={"Search " + imageToolCount + " workflows…"} aria-label="Search image workflows" />
-            </label>
-            <div className="tl">
-              {toolSearch.trim()
-                ? imageToolGroups.length
-                  ? imageToolGroups.map((group) => <section key={group.workspace}>
-                      <div className="tgh"><span>{group.label}</span><span>{group.tools.length}</span></div>
-                      {group.tools.map((tool) => {
-                        const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
-                        return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onMouseOver={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => {
-                          setActiveWorkspace(group.workspace);
-
-                          setSelectedTool(tool.id);
-
-                          setActiveId(null);
-
-                          setActiveImageIndex(0);
-
-                          setPrompt("");
-
-                          if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
-                          setAnalysisResult(null);
-                          setToolSearch("");
-                        }}>
-                          <span className="ic"><ToolIcon size={16} /></span><span className="n">{tool.label}</span>
-                        </button>;
-                      })}
-                    </section>)
-                  : <div className="none">No workflows match your search.</div>
-                : imageToolGroups.map((group) => <section key={group.workspace}>
-                    <div className="tgh"><span>{group.label}</span><span>{group.tools.length}</span></div>
-                    {group.tools.map((tool) => {
-                      const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
-                      return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onMouseOver={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => {
-                        setActiveWorkspace(group.workspace);
-
-                        setSelectedTool(tool.id);
-
-                        setActiveId(null);
-
-                        setActiveImageIndex(0);
-
-                        setPrompt("");
-
-                        if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
-                        setAnalysisResult(null);
-                        setToolSearch("");
-                      }}>
-                        <span className="ic"><ToolIcon size={16} /></span><span className="n">{tool.label}</span>
-                      </button>;
-                    })}
-                  </section>)}
-            </div>
+            <StudioWorkflowPanel groups={imageToolGroups} value={selectedTool} disabled={submitting} onSelect={(tool, group) => {
+              setActiveWorkspace(group.workspace);
+              setSelectedTool(tool.id);
+              if (group.workspace === "ANALYZE") setImageStyle("");
+              setActiveId(null);
+              setActiveImageIndex(0);
+              setPrompt("");
+              if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
+              setAnalysisResult(null);
+            }} kind="image" toolIcons={IMAGE_TOOL_ICONS} modelCounts={Object.fromEntries(imageToolGroups.flatMap(group=>group.tools.map(tool=>[tool.id,group.workspace==="ANALYZE"?(visionLoaded&&!visionError?visionModels.length:undefined):group.workspace==="EDIT"?models.filter(item=>item.supported_parameters?.input_references?.type==="range").length:models.length])))} countsLoading={loading||visionLoading} styleProps={isAnalyze?null:{value:imageStyle,custom:customStyle,onChange:style=>{setImageStyle(style);setComposerExpanded(true);},onCustom:setCustomStyle,onCreateReference:activeWorkspace==="CREATE"&&selectedTool==="text-to-image"?(description)=>{if(prompt.trim()&&!window.confirm("Replace the current prompt with a style-reference prompt?"))return;setImageStyle("custom");setPrompt("Create a representative reference image showing this visual aesthetic: "+description);setComposerExpanded(true);}:undefined}} onLibrary={openWorkspace} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
             <div className="chead">
               <span className="hic"><ActiveToolIcon size={18} /></span>
               <div className="studio-canvas-title">
-                <h2>{selectedToolConfig?.label || "Image Studio"}</h2>
+                <h2><StudioToolSwitcher groups={imageToolGroups} value={selectedTool} disabled={submitting} toolIcons={IMAGE_TOOL_ICONS} onSelect={(tool, group) => {
+              setActiveWorkspace(group.workspace);
+              setSelectedTool(tool.id);
+              if (group.workspace === "ANALYZE") setImageStyle("");
+              setActiveId(null);
+              setActiveImageIndex(0);
+              setPrompt("");
+              if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
+              setAnalysisResult(null);
+            }}/></h2>
                 {activeGeneration ? <div className="studio-result-meta">
                   <span className="image-studio__model-mark" aria-hidden="true">
                     <img src={providerLogo(activeModelProvider)} alt="" loading="lazy" onError={(event) => {
@@ -980,7 +972,7 @@ export default function ImageStudio() {
             </div>
             {activeImages.length > 0 && activeGeneration && <div className="studio-output-toolbar" aria-label="Image output actions">
               {activeImage?.expires_at && <TemporaryOutputNotice compact expiresAt={activeImage.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} isProviderHosted={activeImage.hosted_by !== "supabase"} onExpired={() => setNow(Date.now())} />}
-              <div className="studio-output-actions">
+              <div className="studio-output-actions"><button type="button" className="studio-output-action" title="Open canvas editor" disabled={activeImageExpired || !activeImage?.url} onClick={() => setEditorIntent({media:"image",edit:"Adjust",direct:true})}><ImageIcon size={14}/><span>Edit canvas</span></button>
                 <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
                 <button type="button" className="studio-output-action studio-output-action--primary" title="Download image" aria-label="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={14} /><span>Download</span></button>
               </div>
@@ -1096,6 +1088,7 @@ export default function ImageStudio() {
                   <p className="hint">Transparent PNG overlay · dimensions should match the source image.</p>
                 </div>}
                 {markupReference && (!supportsMarkup || isAnalyze) && <div className="image-studio__notice"><AlertCircle size={13} /><span className="flex-1">This model or workflow does not support markup overlays.</span><button type="button" onClick={removeMarkup} className="underline">Remove</button></div>}
+                {!isAnalyze&&imageStyle&&<div className="scc-composer-assets"><SelectedStyle value={imageStyle} custom={customStyle} onClear={()=>setImageStyle("")} disabled={submitting}/></div>}
                 <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the subject, composition, camera, lighting, materials and visual style…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
               </div>
                 <div className="crow">
@@ -1166,10 +1159,12 @@ export default function ImageStudio() {
                   <div className="lab">Model <span>{isAnalyze ? (visionLoading ? "Loading…" : visionModels.length + " via OpenRouter") : availableImageModels.length + " via OpenRouter"}</span></div>
                   {!isAnalyze
                     ? <ModelPicker kind="image" models={availableImageModels} value={modelId} onChange={setModelId} disabled={loading || loadingEndpoints} loading={loading} error={modelsError} onRetry={() => loadModels().catch((error) => toast.error(error.message || "Could not reload image models."))} preferAbove />
-                    : <ModelPicker kind="image" models={visionModels} value={visionModelId} onChange={setVisionModelId} disabled={visionLoading || !visionModels.length} loading={visionLoading} preferAbove />}
+                    : <ModelPicker kind="image" models={visionModels} value={visionModelId} onChange={setVisionModelId} disabled={visionLoading || !visionModels.length} loading={visionLoading} error={visionError} onRetry={loadVisionModels} preferAbove />}
+                  {isAnalyze&&visionLoaded&&!visionLoading&&!visionModels.length&&<div className="scc-model-empty"><span>{visionError?"Analysis models could not load.":"No compatible analysis model is available."}</span><button type="button" className="scc-add" onClick={loadVisionModels}>Refresh models</button></div>}
                 </section>
+
                 {!isAnalyze && <section className="sec" data-sec="output-settings">
-                  <div className="lab">Output settings <span>Based on model capabilities</span></div>
+                  <div className="lab">Output settings <HelpTip text="Only settings supported by your selected model are shown."/></div>
                   <div className="image-studio__controls">
                     {enumValues(supported, "aspect_ratio").length > 0 && <div className="image-control image-control--aspect"><span>Aspect ratio</span><div className="image-studio__aspect-ratios" role="group" aria-label="Image aspect ratio">
                       {enumValues(supported, "aspect_ratio").map((ratio) => {
@@ -1188,15 +1183,15 @@ export default function ImageStudio() {
                     {supported.size?.type === "boolean" && <label className="image-control"><span>Custom size</span><input className="fld" value={settings.size || ""} onChange={(event) => updateSetting("size", event.target.value)} placeholder="e.g. 2048x2048" /></label>}
                   </div>
                 </section>}
-                {!isAnalyze && <section className="sec image-studio__additional-settings" data-sec="additional-settings">
-                  <div>
+                {!isAnalyze && (seedSupported||compressionRange&&["jpeg","webp"].includes(String(settings.output_format||"").toLowerCase())||supportsGif&&gifEnabled) && <details className="sec studio-advanced-settings" data-sec="additional-settings"><summary className="lab">Advanced <span>Optional</span></summary>
+                  <div className="studio-advanced-body">
                     {seedSupported && <label className="image-control"><span>Seed (optional)</span><input className="fld" type="number" min="0" value={settings.seed || ""} onChange={(event) => updateSetting("seed", event.target.value)} placeholder="Random" /></label>}
                     {compressionRange && ["jpeg", "webp"].includes(String(settings.output_format || "").toLowerCase()) && <label className="image-control"><span>Output compression · {settings.output_compression ?? 90}</span><input type="range" min={compressionRange.min} max={compressionRange.max} value={settings.output_compression ?? 90} onChange={(event) => updateSetting("output_compression", Number(event.target.value))} /> </label>}
                     {supportsGif && gifEnabled && <label className="image-control"><span>Animation frames</span><input className="fld" type="number" min="2" max="64" value={settings.frame_count || 8} onChange={(event) => updateSetting("frame_count", Math.max(2, Math.min(64, Number(event.target.value) || 2)))} /></label>}
                     {supportsGif && gifEnabled && <label className="image-control"><span>Frame duration (ms)</span><input className="fld" type="number" min="20" max="2000" value={settings.frame_duration_ms || 500} onChange={(event) => updateSetting("frame_duration_ms", Math.max(20, Math.min(2000, Number(event.target.value) || 20)))} /></label>}
                     {/* Provider routing and data-policy controls intentionally stay on automatic defaults in Image Studio. */}
                   </div>
-                </section>}
+                </details>}
               </> : <>
                 <div className="lh"><b>Your images</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}
@@ -1237,6 +1232,7 @@ export default function ImageStudio() {
 
       </div>
 
+      {editorIntent && <StudioEditorLauncher kind="image" intent={editorIntent} suspended={editorSuspended} onResume={()=>setEditorSuspended(false)} generatedResult={activeGeneration&&activeImage?.url&&!activeImageExpired&&!submitting?{url:activeImage.url,name:activeGeneration.prompt||"Generated image"}:null} onAIEdit={editWithAI} aiTools={[TOOL_CATALOG.CREATE[0],...TOOL_CATALOG.EDIT].map(t=>({...t,available:t.requiresReference?models.some(m=>m.supported_parameters?.input_references?.type==="range"):models.length>0}))} current={activeImage?.url&&!activeImageExpired?{url:activeImage.url,name:activeGeneration?.prompt||"Generated image"}:null} onClose={()=>{setEditorSuspended(false);setEditorIntent(null);}} onSaved={()=>{setEditorSuspended(false);setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"image",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
     </div>
   );
 }

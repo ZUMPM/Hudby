@@ -2181,3 +2181,25 @@
   outline-offset: 0 !important;
   box-shadow: none !important;
 }
+
+/* Image & Video only. Preserve Voice & Audio's existing layout. */
+:is(.image-studio--reference,.video-studio--reference) .side .sb>.sec{padding:15px 14px!important;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .side .lab{gap:6px;min-height:20px;margin-bottom:9px!important;font-size:12px!important;line-height:1.4}
+:is(.image-studio--reference,.video-studio--reference) .side .lab>b{margin-left:auto;white-space:nowrap}
+:is(.image-studio--reference,.video-studio--reference) .side .lab>span:not(.scc-help){font-size:10px;white-space:normal;text-align:right}
+:is(.image-studio--reference,.video-studio--reference) .side .lab>.scc-help{margin-left:2px}
+:is(.image-studio--reference,.video-studio--reference) .side .fld{min-height:36px;font-size:12px!important}
+:is(.image-studio--reference,.video-studio--reference) .side .rg{display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:6px}
+:is(.image-studio--reference,.video-studio--reference) .side .rt{min-width:0;min-height:52px;width:100%;font-size:10px}
+:is(.image-studio--reference,.video-studio--reference) .side .studio-setting-heading{font-size:10px;font-weight:650;text-transform:uppercase;letter-spacing:.06em;color:rgb(var(--hudby-muted-rgb));margin-bottom:13px}
+.video-studio--reference .side .studio-long-plan{display:flex;align-items:center;gap:6px;min-height:34px;width:100%;padding:7px 8px;margin-top:9px;border:1px solid rgb(var(--hudby-accent-rgb)/.28);border-radius:7px;background:rgb(var(--hudby-accent-rgb)/.07);color:rgb(var(--hudby-accent-bright-rgb));text-align:left;font-size:10.5px}
+.video-studio--reference .side .studio-long-plan span{flex:1}.video-studio--reference .side .studio-long-plan small{font-size:9px;color:rgb(var(--hudby-muted-rgb));white-space:nowrap}
+.video-studio--reference .side .studio-long-plan:disabled{opacity:.45}.video-studio--reference .side .studio-scene-section{padding-top:10px!important;padding-bottom:10px!important}.video-studio--reference .side .studio-mix-section .scc-soundtrack{margin-top:0}.video-studio--reference .side .scp-scene header select{min-height:28px;padding-right:24px!important;background-position:right 5px center!important;background-size:11px!important}
+.image-studio--reference .side .studio-advanced-settings summary{cursor:pointer;list-style:none}.image-studio--reference .side .studio-advanced-settings summary::-webkit-details-marker{display:none}.image-studio--reference .side .studio-advanced-settings summary::after{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-left:4px}.image-studio--reference .side .studio-advanced-settings[open] summary::after{transform:rotate(225deg)}.studio-advanced-body{display:flex;flex-direction:column;gap:12px;padding-top:8px}
+@media(max-width:920px){:is(.image-studio--reference,.video-studio--reference) .studio>.body>.tools{max-height:335px!important}}
+
+/* Video format modes: keep the existing scene planner mounted while switching. */
+.video-studio--reference .side .studio-clip-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:3px;margin:0 0 14px;border:1px solid rgb(var(--hudby-border-rgb));border-radius:9px;background:rgb(var(--hudby-bg-rgb)/.7)}
+.video-studio--reference .side .studio-clip-switch>button{display:flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;min-width:0!important;min-height:35px!important;width:100%!important;padding:6px 5px!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important;color:rgb(var(--hudby-muted-rgb))!important;font-size:11px!important;font-weight:550!important;white-space:nowrap!important;line-height:1.25!important}
+.video-studio--reference .side .studio-clip-switch>button[aria-pressed=true]{background:rgb(var(--hudby-accent-rgb)/.13)!important;border-color:rgb(var(--hudby-accent-rgb)/.3)!important;color:rgb(var(--hudby-accent-bright-rgb))!important}
+.video-studio--reference .side .studio-clip-switch>button:not(:disabled):hover{background:rgb(var(--hudby-surface-3-rgb))!important}.video-studio--reference .side .studio-clip-switch>button[aria-pressed=true]:hover{background:rgb(var(--hudby-accent-rgb)/.18)!important}.video-studio--reference .side .studio-clip-switch svg{flex:none}.video-studio--reference .side .studio-clip-switch small{font-size:9px;padding:2px 4px;border-radius:4px;background:rgb(var(--hudby-surface-3-rgb));color:inherit}.video-studio--reference .side .studio-clip-switch>button:disabled{opacity:.55;cursor:not-allowed}.video-studio--reference .side .studio-scene-mode{min-width:0;margin:0 0 12px}

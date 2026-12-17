@@ -1050,3 +1050,15 @@
 @media (prefers-reduced-motion: reduce) {
   .video-studio--reference .tools .ti[data-tooltip]::after { transition: none; }
 }
+
+
+/* Video Studio: keep the audio reference player and upscale mode controls aligned with the settings panel. */
+.video-studio--reference .source-preview audio {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 0 8px;
+}
+.video-studio--reference .video-upscale-mode {
+  margin-bottom: 14px;
+}

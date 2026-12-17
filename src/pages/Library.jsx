@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import CreativeEditor from "@/components/hudby/CreativeEditor";
+import { getCreativeTemplate, blankDesign, editorStartOptions } from "@/lib/creativeTemplates";
+import "@/components/hudby/StudioWorkflowPanel.css";
+import { listCreativeProjects, openCreativeProject, deleteCreativeProject, fetchCreativeMedia } from "@/lib/creativeProjects";
 import { supabase } from "@/lib/supabaseClient";
 import {
   LibraryBig, Files, Image as ImageIcon, Film, AudioLines, Search, RefreshCw,
-  FileText, Download, Play, ExternalLink, Clock3, Loader2, AlertCircle, X,
+  FileText, Download, Play, ExternalLink, Clock3, Loader2, AlertCircle, X, Folder, Pencil, Upload, Trash2,
 } from "lucide-react";
 
 const FILTERS = [
   { id: "all", label: "Show all", icon: LibraryBig },
+  { id: "projects", label: "Projects", icon: Folder },
   { id: "files", label: "Files", icon: Files },
   { id: "images", label: "Images", icon: ImageIcon },
   { id: "videos", label: "Videos", icon: Film },
@@ -46,6 +52,30 @@ export default function Library() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
+  const [projects,setProjects]=useState([]);
+  const [editor,setEditor]=useState(null);
+  const [editorBusy,setEditorBusy]=useState(false);
+  const [editorError,setEditorError]=useState("");
+  const [projectNotice,setProjectNotice]=useState("");
+  const [searchParams,setSearchParams]=useSearchParams();
+  const uploadRef=useRef(null), previewRequest=useRef(0), openedAsset=useRef("");
+  const requestedKind=["image","video"].includes(searchParams.get("media"))?searchParams.get("media"):null;
+  const requestedTool=searchParams.get("edit");
+  const requestedTemplate=getCreativeTemplate(searchParams.get("template"),requestedKind);
+  const requestedAsset=searchParams.get("asset");
+  const editorIntent=Boolean(requestedTool||requestedTemplate);
+  const startOptions=(kind)=>editorStartOptions(kind,requestedTool,getCreativeTemplate(searchParams.get("template"),kind));
+  useEffect(()=>{if(searchParams.get("view")==="projects")setFilter("projects");else if(requestedKind)setFilter(requestedKind==="image"?"images":"videos");},[requestedKind,searchParams]);
+  const clearIntent=()=>setSearchParams({}, {replace:true});
+  const startBlank=async()=>{setEditorBusy(true);setEditorError("");try{setEditor(await blankDesign(requestedTemplate));}catch(e){setEditorError(e.message||"Could not start template.");}finally{setEditorBusy(false);}};
+  const refreshProjects=useCallback(async()=>{try{setProjects(await listCreativeProjects());}catch(e){setEditorError(e.message||"Saved projects could not be loaded.");}},[]);
+  const launchProject=useCallback(async(id)=>{setEditorBusy(true);setEditorError("");try{setEditor(await openCreativeProject(id));setPreview(null);}catch(e){setEditorError(e.message||"Could not open project.");}finally{setEditorBusy(false);}},[]);
+  useEffect(()=>{refreshProjects();},[refreshProjects]);
+  useEffect(()=>{const id=searchParams.get("project");if(id){launchProject(id);setSearchParams({}, {replace:true});}},[searchParams,launchProject,setSearchParams]);
+  const startUpload=(event)=>{const file=event.target.files?.[0];event.target.value="";if(!file)return;const kind=file.type.startsWith("image/")&&file.type!=="image/svg+xml"?"image":file.type.startsWith("video/")?"video":null;if(!kind||requestedKind&&kind!==requestedKind){setEditorError("Choose a supported "+(requestedKind||"image or video")+" file.");return;}setEditorError("");setEditor({kind,name:file.name.replace(/\.[^.]+$/,""),source:{name:file.name,blob:file},...startOptions(kind)});};
+  const mediaKind=(item)=>item?.kind==="image"||item?.mime_type?.startsWith("image/")?"image":item?.kind==="video"||item?.mime_type?.startsWith("video/")?"video":null;
+  const editPreview=async()=>{const kind=mediaKind(preview),url=preview?.url||preview?.preview_url||previewUrl;if(!kind||!url)return;setEditorBusy(true);setPreviewError("");try{const source=await fetchCreativeMedia(url,preview.title,kind);setEditor({kind,name:preview.title.slice(0,100),source,...startOptions(kind)});setPreview(null);}catch(e){setPreviewError(e.message||"Could not open editor.");}finally{setEditorBusy(false);}};
+  const removeProject=async(id)=>{if(!window.confirm("Delete this saved creative project and its private copies? The original media will not be affected."))return;try{await deleteCreativeProject(id);setProjects(current=>current.filter(p=>p.id!==id));}catch(e){setEditorError(e.message||"Could not delete project.");}};
 
   const loadLibrary = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true); else setLoading(true);
@@ -84,18 +114,16 @@ export default function Library() {
     return () => window.clearInterval(interval);
   }, []);
 
-  useEffect(() => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl("");
-    setPreviewError("");
-  }, [preview?.id, preview?.kind]);
 
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
   const openPreview = async (item) => {
+    const request=++previewRequest.current;
     setPreview(item);
+    setPreviewUrl("");
+    setPreviewLoading(false);
     setPreviewError("");
-    if (item.kind === "file" && item.content) return;
+    if (item.kind === "file" && item.content && !mediaKind(item)) return;
     if (item.kind === "file" && item.preview_url) return;
     if (item.kind === "image" && item.url) {
       if (item.expired) setPreviewError("This temporary image has expired and cannot be recovered.");
@@ -106,9 +134,9 @@ export default function Library() {
       try {
         const { data, error } = await supabase.storage.from("chat-attachments").createSignedUrl(item.storage_path, 3600);
         if (error || !data?.signedUrl) throw new Error(error?.message || "This file is not available.");
-        setPreviewUrl(data.signedUrl);
-      } catch (error) { setPreviewError(error.message || "Could not open this file."); }
-      finally { setPreviewLoading(false); }
+        if(request===previewRequest.current)setPreviewUrl(data.signedUrl);
+      } catch (error) { if(request===previewRequest.current)setPreviewError(error.message || "Could not open this file."); }
+      finally { if(request===previewRequest.current)setPreviewLoading(false); }
       return;
     }
     if (!["video", "audio"].includes(item.kind) || !item.generation) return;
@@ -129,17 +157,17 @@ export default function Library() {
         if (!payload.signed_url) throw new Error(payload.error || "Audio output is no longer available.");
         const audioResponse = await fetch(payload.signed_url, { cache: "no-store" });
         if (!audioResponse.ok) throw new Error("The secure audio link expired. Try refreshing the Library.");
-        setPreviewUrl(URL.createObjectURL(await audioResponse.blob()));
+        const blob=await audioResponse.blob();if(request===previewRequest.current)setPreviewUrl(URL.createObjectURL(blob));
       } else {
-        setPreviewUrl(URL.createObjectURL(await response.blob()));
+        const blob=await response.blob();if(request===previewRequest.current)setPreviewUrl(URL.createObjectURL(blob));
       }
-    } catch (error) { setPreviewError(error.message || "Could not load this media."); }
-    finally { setPreviewLoading(false); }
+    } catch (error) { if(request===previewRequest.current)setPreviewError(error.message || "Could not load this media."); }
+    finally { if(request===previewRequest.current)setPreviewLoading(false); }
   };
 
   const items = useMemo(() => {
     const fileItems = files.map((file) => ({
-      id: "file:" + file.id, kind: "file", title: file.title || "Untitled file",
+      id: "file:" + file.id, kind: "file", title: file.title || "Untitled file", preview_url: file.preview_url,
       subtitle: file.mime_type || file.source_type || "Saved file", date: file.created_at,
       content: file.content || "", storage_path: file.storage_path, source: file,
       mime_type: file.mime_type || "",
@@ -163,14 +191,15 @@ export default function Library() {
     return [...fileItems, ...imageItems, ...videoItems, ...audioItems].sort((a, b) => Date.parse(b.date || 0) - Date.parse(a.date || 0));
   }, [files, images, videos, audio]);
 
+  useEffect(()=>{if(!requestedAsset||loading||openedAsset.current===requestedAsset)return;openedAsset.current=requestedAsset;const item=items.find(entry=>entry.id===requestedAsset);if(item&&!isExpired(item,Date.now()))openPreview(item);else setEditorError("That output is not available. Choose another asset or import a file.");},[requestedAsset,loading,items]);
   const visibleItems = items.filter((item) => {
     const uploadedImage = item.kind === "file" && String(item.mime_type || "").toLowerCase().startsWith("image/");
-    const categoryMatch = filter === "all" || filter === "files" && item.kind === "file" || filter === "images" && (item.kind === "image" || uploadedImage) || filter === "videos" && item.kind === "video" || filter === "audio" && item.kind === "audio";
+    const categoryMatch = filter === "all" || filter === "files" && item.kind === "file" || filter === "images" && (item.kind === "image" || uploadedImage) || filter === "videos" && (item.kind === "video" || item.mime_type?.startsWith("video/")) || filter === "audio" && item.kind === "audio";
     return categoryMatch && (item.title + " " + item.subtitle).toLowerCase().includes(search.trim().toLowerCase());
   });
 
   const downloadPreview = () => {
-    const url = preview?.url || previewUrl;
+    const url = preview?.url || preview?.preview_url || previewUrl;
     if (!url) return;
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -191,11 +220,12 @@ export default function Library() {
             <h1 className="hudby-thinking-shimmer text-[25px] font-semibold tracking-tight" style={{ fontFamily: "var(--font-heading)" }}>Library</h1>
             <p className="hudby-muted mt-1 text-[12px]">Your uploaded files and HUDBY creations, all in one place.</p>
           </div>
-          <button type="button" onClick={() => loadLibrary(true)} disabled={refreshing} className="hudby-glass-btn-ghost flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] disabled:opacity-50">
+          <div className="flex gap-2"><input ref={uploadRef} type="file" accept={requestedKind?requestedKind+"/*":"image/*,video/*"} hidden onChange={startUpload}/><button type="button" onClick={()=>uploadRef.current?.click()} className="hudby-glass-btn flex items-center gap-2 rounded-lg px-3 py-2 text-[11.5px]"><Upload size={13}/> Edit media</button><button type="button" onClick={() => {loadLibrary(true);refreshProjects();}} disabled={refreshing} className="hudby-glass-btn-ghost flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] disabled:opacity-50">
             {refreshing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} Refresh
-          </button>
+          </button></div>
         </div>
 
+        {editorIntent && <section className="swp-intent"><div className="swp-intent-copy"><div className="swp-eyebrow">{requestedTemplate?"Editable template":"Editing workspace"}</div><h2>{requestedTemplate?.name||({Adjust:"Crop & transform",Filters:"Photo adjustments",Layers:"Text & layers",Clip:"Timeline editor",Color:"Color grading",Text:"Titles & overlays",Audio:"Audio mixer"}[requestedTool]||"Edit media")}</h2><p>{requestedTemplate?.kind==="image"?"Start with a ready-made canvas, or apply the editable layout to your own image.":"Choose an existing asset below, or import a source file to open the requested tool."}</p></div><div className="swp-intent-actions">{requestedTemplate?.kind==="image"&&<button type="button" disabled={editorBusy} onClick={startBlank}>Start template</button>}<button type="button" disabled={editorBusy} onClick={()=>uploadRef.current?.click()}><Upload size={14}/> Import media</button><button type="button" onClick={clearIntent} aria-label="Clear editing selection"><X size={15}/></button></div></section>}
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border p-1 hudby-border hudby-surface-2">
             {FILTERS.map(({ id, label, icon: Icon }) => (
@@ -213,7 +243,11 @@ export default function Library() {
         </div>
 
         {errors.length > 0 && <div role="status" className="mb-4 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[11px] hudby-border hudby-surface-2"><AlertCircle size={14} className="mt-0.5 shrink-0" /><div>{errors.join(" ")}</div></div>}
-        {loading ? (
+        {editorError && <div role="alert" className="mb-3 rounded-lg border hudby-border p-3 text-xs text-red-400">{editorError}</div>}
+        {projectNotice && <div role="status" className="mb-3 rounded-lg border hudby-border p-3 text-xs">{projectNotice}</div>}
+        {editorBusy && !preview && <div role="status" className="mb-3 flex items-center gap-2 text-xs hudby-muted"><Loader2 size={14} className="animate-spin"/> Opening project…</div>}
+        {(filter==="all"||filter==="projects") && projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).length>0 && <section className="mb-5"><h2 className="mb-3 text-xs font-semibold hudby-text-bright">Saved creative projects</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).map(p=><article key={p.id} className="hudby-surface hudby-border rounded-xl border p-3 flex items-center gap-3"><button className="flex items-center gap-3 min-w-0 flex-1 text-left" disabled={editorBusy} onClick={()=>launchProject(p.id)}><span className="hudby-surface-2 rounded-lg p-3">{p.kind==="image"?<ImageIcon size={20}/>:<Film size={20}/>}</span><span className="min-w-0"><span className="block truncate text-xs font-semibold">{p.name}</span><span className="block hudby-muted text-[10px] mt-1 capitalize">{p.kind} project · {formatDate(p.createdAt)}</span></span></button><button aria-label={"Delete "+p.name} className="hudby-muted p-2" onClick={()=>removeProject(p.id)}><Trash2 size={14}/></button></article>)}</div></section>}
+        {filter==="projects" ? (projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).length===0 && <div className="hudby-border hudby-surface rounded-xl border p-10 text-center text-xs hudby-muted">No saved creative projects match. Open an image or video to start editing.</div>) : loading ? (
           <div className="flex min-h-48 items-center justify-center gap-2 hudby-muted text-[12px]"><Loader2 size={16} className="animate-spin" />Loading your Library…</div>
         ) : visibleItems.length === 0 ? (
           <div className="hudby-border hudby-surface rounded-2xl border px-5 py-14 text-center">
@@ -252,19 +286,21 @@ export default function Library() {
       </div>
 
       {preview && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreview(null); }}>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget && !editorBusy) {previewRequest.current++;setPreview(null);setPreviewUrl("");} }}>
           <div className="hudby-border hudby-surface flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-2xl">
             <div className="flex items-center gap-3 border-b px-4 py-3 hudby-border">
               <div className="min-w-0 flex-1"><div className="hudby-text-bright truncate text-[12.5px] font-semibold">{preview.title}</div><div className="hudby-muted text-[10.5px]">{preview.subtitle}</div></div>
-              {previewUrl && <button type="button" onClick={downloadPreview} title="Download" className="hudby-muted flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[rgba(var(--hudby-accent-rgb),0.1)]"><Download size={14} /></button>}
-              <button type="button" onClick={() => setPreview(null)} aria-label="Close preview" className="hudby-muted flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[rgba(var(--hudby-accent-rgb),0.1)]"><X size={15} /></button>
+              {mediaKind(preview) && (preview.url||preview.preview_url||previewUrl) && !previewLoading && !isExpired(preview,now) && <button type="button" disabled={editorBusy} onClick={editPreview} className="hudby-glass-btn flex items-center gap-2 rounded-lg px-3 py-2 text-xs">{editorBusy?<Loader2 size={14} className="animate-spin"/>:<Pencil size={14}/>} Edit media</button>}
+              {(previewUrl||preview.url||preview.preview_url) && <button type="button" onClick={downloadPreview} title="Download" className="hudby-muted flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[rgba(var(--hudby-accent-rgb),0.1)]"><Download size={14} /></button>}
+              <button type="button" disabled={editorBusy} onClick={() => {previewRequest.current++;setPreview(null);setPreviewUrl("");}} aria-label="Close preview" className="hudby-muted flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[rgba(var(--hudby-accent-rgb),0.1)]"><X size={15} /></button>
             </div>
             <div className="hudby-scroll min-h-40 overflow-auto p-4">
               {previewLoading ? <div className="flex min-h-40 items-center justify-center gap-2 hudby-muted text-[12px]"><Loader2 size={15} className="animate-spin" />Loading secure preview…</div>
                 : previewError ? <div className="flex min-h-40 items-center justify-center gap-2 text-[11.5px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}><AlertCircle size={14} />{previewError}</div>
                 : preview.kind === "image" ? <img src={preview.url} alt={preview.title} className="mx-auto max-h-[68vh] max-w-full rounded-lg object-contain" />
                 : preview.kind === "file" && String(preview.mime_type || "").startsWith("image/") && preview.preview_url ? <img src={preview.preview_url} alt={preview.title} className="mx-auto max-h-[68vh] max-w-full rounded-lg object-contain" />
-                : preview.kind === "video" && previewUrl ? <video src={previewUrl} controls playsInline className="mx-auto max-h-[68vh] max-w-full rounded-lg" />
+                : mediaKind(preview)==="image" && previewUrl ? <img src={previewUrl} alt={preview.title} className="mx-auto max-h-[68vh] max-w-full rounded-lg object-contain" />
+                : mediaKind(preview)==="video" && previewUrl ? <video src={previewUrl} controls playsInline className="mx-auto max-h-[68vh] max-w-full rounded-lg" />
                 : preview.kind === "audio" && previewUrl ? <div className="flex min-h-40 items-center justify-center"><audio src={previewUrl} controls className="w-full max-w-xl" /></div>
                 : preview.kind === "file" && preview.content ? <pre className="hudby-text whitespace-pre-wrap break-words text-[11.5px] leading-relaxed">{preview.content}</pre>
                 : preview.kind === "file" && previewUrl ? <div className="flex min-h-40 items-center justify-center"><a href={previewUrl} target="_blank" rel="noreferrer" className="hudby-glass-btn flex items-center gap-2 rounded-lg px-4 py-2 text-[12px]"><Download size={13} />Open / download file</a></div>
@@ -273,6 +309,7 @@ export default function Library() {
           </div>
         </div>
       )}
+      {editor && <CreativeEditor key={editor.id||editor.source.name} project={editor} onClose={()=>{setEditor(null);clearIntent();}} onSaved={(record)=>{clearIntent();setProjects(current=>[record,...current]);setProjectNotice("Saved a new private creative project.");setEditor(null);setFilter("projects");}}/>}
     </div>
   );
 }
