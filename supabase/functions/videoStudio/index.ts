@@ -15,7 +15,6 @@ import {
   buildVideoProviderOptions,
   getStoredAudioMetadata,
   getStoredVideoImageMetadata,
-  estimateScriptDurationSeconds,
   VIDEO_REFERENCE_IMAGES_MAX_TOTAL_BYTES,
 } from "./helpers.ts";
 
@@ -407,7 +406,6 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
   const isContinuation = tool === "video-extension";
   const isUpscale = tool === "video-upscaling";
   const isAvatar = ["talking-photo", "lip-sync", "video-presenter"].includes(tool);
-  const isLipSync = tool === "lip-sync";
   const pool = isContinuation ? catalog.tool_models.continuation : isUpscale ? catalog.tool_models.upscale : isAvatar ? catalog.tool_models.avatar : catalog.tool_models.editing;
   const model = pool.find((item: any) => item.id === modelId);
   if (!model) return json({ error: "No verified model is currently available for this workflow. Refresh the model list." }, 400);
@@ -418,9 +416,7 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
   const effectiveCreativity = isUpscale
     ? requestedCreativity ?? (supportedCreativity.includes(0) ? 0 : supportedCreativity.includes(1) ? 1 : null)
     : null;
-  const idempotentDuration = isAvatar && !isLipSync
-    ? estimateScriptDurationSeconds(promptInput)
-    : isLipSync ? null : Number(body.duration || 0);
+  const idempotentDuration = isAvatar ? null : Number(body.duration || 0);
   const requiredCapabilityByTool: Record<string, string> = {
     "video-to-video": "video_to_video",
     "ai-video-editor": "ai_video_editor",
@@ -452,10 +448,6 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "The provider options are invalid." }, 400);
   }
-  if (isAvatar && !isLipSync &&
-      (typeof normalizedProviderOptions.voice_id !== "string" || !normalizedProviderOptions.voice_id.trim())) {
-    return json({ error: "Choose a HeyGen Voice ID when generating speech from a text script." }, 400);
-  }
   if (Object.keys(normalizedProviderOptions).length && !buildVideoProviderOptions(model, normalizedProviderOptions)) {
     return json({ error: "The selected model's provider-specific options cannot be routed safely." }, 400);
   }
@@ -473,13 +465,14 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
       String(existing.settings?.target_language || "") === String(body.target_language || "").trim() &&
       Number(existing.settings?.upscale_factor || 0) === Number(body.upscale_factor || 0) &&
       Number(existing.settings?.creativity ?? null) === Number(effectiveCreativity ?? null) &&
-      (isLipSync || Number(existing.settings?.duration || 0) === Number(idempotentDuration || 0)) &&
+      (isAvatar || Number(existing.settings?.duration || 0) === Number(idempotentDuration || 0)) &&
       String(existing.settings?.resolution || "") === String(body.resolution || "") &&
       String(existing.settings?.aspect_ratio || "") === String(body.aspect_ratio || "") &&
       Boolean(existing.settings?.generate_audio) === (body.generate_audio === true) &&
       Number(existing.settings?.seed ?? null) === Number(body.seed ?? null) &&
       String(existing.settings?.quality || "") === String(body.quality || "") &&
       (existing.settings?.audio_input_storage_path || null) === (body.audio_input_storage_path || null) &&
+      String(existing.settings?.speech_script || "") === String(body.speech_script || "").trim().slice(0, 5000) &&
       JSON.stringify(existing.settings?.provider_options || {}) === JSON.stringify(normalizedProviderOptions);
     return sameRequest
       ? json({ generation: existing }, 200)
@@ -505,14 +498,14 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
   if (isAvatar) {
     if (body.consent_confirmed !== true) return json({ error: "Confirm that you have permission to use this person's likeness and voice." }, 400);
     const paths = Array.isArray(body.input_storage_paths) ? body.input_storage_paths : [];
-    if (paths.length !== (isLipSync ? 2 : 1)) {
-      return json({ error: isLipSync ? "Lip sync requires one portrait image and one audio track." : "Avatar generation requires exactly one portrait image." }, 400);
+    if (paths.length !== 2) {
+      return json({ error: "Avatar generation requires one portrait image and one audio track." }, 400);
     }
     const portraitPath = paths[0];
-    if (!model.input_modalities?.includes("image") || (!isLipSync && !model.input_modalities?.includes("text")) ||
-        paths.length !== (isLipSync ? 2 : 1) || typeof portraitPath !== "string" ||
-        !portraitPath.startsWith(`${user.id}/video-studio/`) || portraitPath.includes("..")) {
-      return json({ error: "Upload one portrait image before creating an avatar video." }, 400);
+    const audioPath = paths[1];
+    if (!model.input_modalities?.includes("image") || model.hudby_supports_audio_reference !== true ||
+        typeof portraitPath !== "string" || !portraitPath.startsWith(`${user.id}/video-studio/`) || portraitPath.includes("..")) {
+      return json({ error: "The selected avatar model requires a supported portrait image and audio track." }, 400);
     }
     try {
       const portraitMetadata = await getStoredVideoImageMetadata(db, user.id, portraitPath);
@@ -520,28 +513,24 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : "The portrait image could not be securely accessed." }, 400);
     }
-    if (isLipSync) {
-      if (!model.input_modalities?.includes("audio") || body.audio_input_storage_path !== paths[1]) {
-        return json({ error: "The selected model requires a supported audio reference for lip sync." }, 400);
-      }
-      try {
-        const audioMetadata = await getStoredAudioMetadata(db, user.id, body.audio_input_storage_path);
-        durationSeconds = Number(audioMetadata.duration_seconds);
-        avatarAudioReference = { type: "audio_url", audio_url: { url: audioMetadata.signed_url } };
-        settings.audio_input_storage_path = audioMetadata.path;
-        settings.audio_metadata = {
-          duration_seconds: audioMetadata.duration_seconds,
-          size_bytes: audioMetadata.size_bytes,
-          mime_type: audioMetadata.mime_type,
-        };
-      } catch (error) {
-        return json({ error: error instanceof Error ? error.message : "The uploaded audio could not be validated." }, 400);
-      }
-    } else {
-      durationSeconds = estimateScriptDurationSeconds(promptInput);
+    if (body.audio_input_storage_path !== audioPath) {
+      return json({ error: "Choose a valid audio track for this avatar generation." }, 400);
     }
-    if ((!isLipSync && !Number.isInteger(durationSeconds)) || !Number.isFinite(durationSeconds) || durationSeconds < 3 || durationSeconds > 180) {
-      return json({ error: isLipSync ? "The audio must be between 3 and 180 seconds." : "The avatar script must produce an estimated video between 3 and 180 seconds." }, 400);
+    try {
+      const audioMetadata = await getStoredAudioMetadata(db, user.id, audioPath);
+      durationSeconds = Number(audioMetadata.duration_seconds);
+      avatarAudioReference = { type: "audio_url", audio_url: { url: audioMetadata.signed_url } };
+      settings.audio_input_storage_path = audioMetadata.path;
+      settings.audio_metadata = {
+        duration_seconds: audioMetadata.duration_seconds,
+        size_bytes: audioMetadata.size_bytes,
+        mime_type: audioMetadata.mime_type,
+      };
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "The uploaded audio could not be validated." }, 400);
+    }
+    if (!Number.isInteger(durationSeconds) || !Number.isFinite(durationSeconds) || durationSeconds < 3 || durationSeconds > 180) {
+      return json({ error: "The audio must be between 3 and 180 seconds." }, 400);
     }
     const rate = Number(model.hudby_per_second_price_cents);
     const imageCost = getInputImageCostCents(model);
@@ -549,6 +538,7 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
     providerCents = Math.ceil(rate * durationSeconds + imageCost);
     settings.duration = durationSeconds;
     settings.input_storage_paths = paths;
+    settings.speech_script = String(body.speech_script || "").trim().slice(0, 5000);
   } else if (isContinuation) {
     const parentId = String(body.parent_generation_id || "");
     if (!parentId) return json({ error: "Choose a completed video to continue." }, 400);
@@ -685,7 +675,8 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
   if (isAvatar) {
     // Avatar IV derives speech duration from the script (or supplied audio).
     // Its documented request example omits the generic video duration/audio flags.
-    payload.input_references = [avatarImageReference, ...(avatarAudioReference ? [avatarAudioReference] : [])];
+    if (!avatarAudioReference) throw new Error("Avatar generation requires a validated audio reference.");
+    payload.input_references = [avatarImageReference, avatarAudioReference];
   } else if (isContinuation && parent) {
     payload.previous_job_id = parent.openrouter_job_id;
     if (model.hudby_supported_tasks?.includes("extend")) payload.task = "extend";

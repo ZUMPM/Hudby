@@ -54,6 +54,7 @@ Deno.test("video catalog exposes only workflows with matching modalities and ver
     { ...base, id: "provider/creative-upscale", upscale_factor: { min: 1, max: 4 }, creativity: [1], pricing_skus: { creative_per_megapixel_second: 0.05 } },
     { ...base, id: "x-ai/grok-imagine-video", supported_tasks: ["generate", "edit"], pricing_skus: { per_video_second: 0.05 } },
     { ...base, id: "heygen/avatar-iv", pricing_skus: { per_video_second: 0.02, per_image: 0.01, reference_image: 0.02 } },
+    { ...base, id: "provider/avatar-image-only", pricing_skus: { per_video_second: 0.02, per_image: 0.01 } },
     { ...base, id: "google/gemini-omni-1.1-flash", pricing_skus: { per_video_second: 0.02 } },
     { ...base, id: "provider/preview-video", pricing_skus: { per_video_second: 0.01 } },
     { ...base, id: "provider/tee-video", pricing_skus: { per_video_second: 0.01 } },
@@ -68,7 +69,8 @@ Deno.test("video catalog exposes only workflows with matching modalities and ver
     { id: "provider/creative-upscale", architecture: { input_modalities: ["video"], output_modalities: ["video"] } },
     { id: "x-ai/grok-imagine-video", architecture: { input_modalities: ["text", "image", "video"], output_modalities: ["video"] } },
     { id: "black-forest-labs/flux-video-upscale", architecture: { input_modalities: ["video"], output_modalities: ["video"] } },
-    { id: "heygen/avatar-iv", architecture: { input_modalities: ["image"], output_modalities: ["video"] } },
+    { id: "heygen/avatar-iv", architecture: { input_modalities: ["text", "image"], output_modalities: ["video"] } },
+    { id: "provider/avatar-image-only", architecture: { input_modalities: ["image"], output_modalities: ["video"] } },
     { id: "google/gemini-omni-1.1-flash", architecture: { input_modalities: ["video"], output_modalities: ["video"] } },
     { id: "provider/preview-video", name: "Provider: Preview Video", architecture: { input_modalities: ["text"], output_modalities: ["video"] } },
     { id: "provider/tee-video", name: "Provider: Video Model (TEE)", architecture: { input_modalities: ["text"], output_modalities: ["video"] } },
@@ -114,7 +116,7 @@ Deno.test("video catalog exposes only workflows with matching modalities and ver
   const creativeOnlyUpscale = catalog.tool_models.upscale.find((model: any) => model.id === "provider/creative-upscale");
   assertEquals(creativeOnlyUpscale.hudby_supported_creativity, [1]);
   assertEquals(catalog.tool_models.avatar.map((model: any) => model.id), ["heygen/avatar-iv"],
-    "avatar models use their script-to-speech image price rather than unrelated reference-image SKUs");
+    "avatar workflows only expose models that can accept both portrait and audio references");
   assertEquals(catalog.tool_models.continuation.map((model: any) => model.id), ["google/gemini-omni-1.1-flash"]);
   assertEquals(catalog.analysis_models.map((model: any) => model.id), ["provider/video-analysis"]);
 });

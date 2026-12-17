@@ -36,6 +36,17 @@ const VIDEO_TOOL_ICONS = {
   "video-summarizer": FileText, "video-description": FileText, "scene-analyzer": ScanEye,
 };
 
+function buildVideoCreativePrompt(prompt, settings) {
+  const details = [
+    settings.shotComposition && `Shot composition: ${settings.shotComposition}.`,
+    settings.cameraMovement && `Camera movement: ${settings.cameraMovement}.`,
+    settings.lightingStyle && `Lighting: ${settings.lightingStyle}.`,
+    settings.visualStyle && `Visual style: ${settings.visualStyle}.`,
+    settings.soundDirection && `Sound direction: ${settings.soundDirection}.`,
+  ].filter(Boolean);
+  return [String(prompt || "").trim(), details.length ? "Creative direction:\n" + details.join("\n") : ""].filter(Boolean).join("\n\n").slice(0, 5000);
+}
+
 const invokeVideo = async (body) => {
   const { data, error } = await supabase.functions.invoke("videoStudio", { body });
   if (error) throw new Error(error.message || "Video service request failed.");
@@ -112,7 +123,7 @@ export default function Video() {
   const [targetLanguage, setTargetLanguage] = useState("Spanish");
   const [upscaleFactor, setUpscaleFactor] = useState("2");
   const [consentConfirmed, setConsentConfirmed] = useState(false);
-  const [avatarVoiceId, setAvatarVoiceId] = useState("");
+
   const [providerAdvancedOptions, setProviderAdvancedOptions] = useState("{}");
   const [seed, setSeed] = useState("");
   const [quality, setQuality] = useState("");
@@ -124,6 +135,14 @@ export default function Video() {
   const [activeId, setActiveId] = useState(null);
   const [expiredOutput, setExpiredOutput] = useState(null);
   const [prompt, setPrompt] = useState("");
+  const [speechScript, setSpeechScript] = useState("");
+  const [avatarExpressiveness, setAvatarExpressiveness] = useState("medium");
+  const [avatarRemoveBackground, setAvatarRemoveBackground] = useState(false);
+  const [cameraMovement, setCameraMovement] = useState("");
+  const [shotComposition, setShotComposition] = useState("");
+  const [lightingStyle, setLightingStyle] = useState("");
+  const [visualStyle, setVisualStyle] = useState("");
+  const [soundDirection, setSoundDirection] = useState("");
   const [composerExpanded, setComposerExpanded] = useState(true);
   const [mode, setMode] = useState("text");
   const [duration, setDuration] = useState("");
@@ -176,14 +195,14 @@ export default function Video() {
     const parsed = JSON.parse(providerAdvancedOptions || "{}");
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Advanced provider options must be a JSON object.");
     providerOptions = { ...parsed };
-    if (avatarVoiceId.trim()) providerOptions.voice_id = avatarVoiceId.trim();
+    if (activeTool.modelPool === "avatar") {
+      if (prompt.trim() && allowedProviderOptions.has("motion_prompt")) providerOptions.motion_prompt = prompt.trim();
+      if (allowedProviderOptions.has("expressiveness")) providerOptions.expressiveness = avatarExpressiveness;
+      if (allowedProviderOptions.has("remove_background")) providerOptions.remove_background = avatarRemoveBackground;
+    }
     const unsupported = Object.keys(providerOptions).filter((key) => !allowedProviderOptions.has(key));
     if (unsupported.length) throw new Error("Unsupported options for this model: " + unsupported.join(", "));
     if (JSON.stringify(providerOptions).length > 8000) throw new Error("Advanced provider options must be 8 KB or smaller.");
-    if (activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload &&
-        (typeof providerOptions.voice_id !== "string" || !providerOptions.voice_id.trim())) {
-      throw new Error("Enter a HeyGen Voice ID to generate speech from your script.");
-    }
   } catch (error) {
     providerOptionsValid = false;
     providerOptionsError = error?.message || "Check the advanced provider options JSON.";
@@ -309,7 +328,7 @@ export default function Video() {
 
   useEffect(() => {
     setProviderAdvancedOptions("{}");
-    setAvatarVoiceId("");
+
   }, [selectedModel?.id]);
 
   useEffect(() => {
@@ -550,6 +569,14 @@ export default function Video() {
     setSettingsTab("settings");
     setMode(tool.mode || "text");
     setPrompt("");
+    setSpeechScript("");
+    setAvatarExpressiveness("medium");
+    setAvatarRemoveBackground(false);
+    setCameraMovement("");
+    setShotComposition("");
+    setLightingStyle("");
+    setVisualStyle("");
+    setSoundDirection("");
     setParentGenerationId("");
     setConsentConfirmed(false);
     setAvatarVoiceId("");
@@ -571,7 +598,7 @@ export default function Video() {
       handoffProcessedRef.current = false;
       return;
     }
-    if (handoff.target !== "video" || handoff.kind !== "image") {
+    if (handoff.target !== "video" || !["image", "audio"].includes(handoff.kind)) {
       handoffProcessedRef.current = false;
       return;
     }
@@ -579,21 +606,21 @@ export default function Video() {
 
     const tool = VIDEO_STUDIO_TOOLS.find((item) => item.id === handoff.toolId);
     const file = handoff.file;
-    if (!tool || tool.id !== "image-to-video" || tool.enabled === false || !(typeof File !== "undefined" && file instanceof File)) {
+    const validImage = handoff.kind === "image" && tool?.id === "image-to-video" &&
+      ["image/png", "image/jpeg", "image/webp"].includes(file?.type) && file?.size <= 2 * 1024 * 1024;
+    const validAudio = handoff.kind === "audio" && ["talking-photo", "video-presenter"].includes(tool?.id) &&
+      tool?.requiresAudioUpload && file?.type === "audio/wav" && file?.size > 0 && file?.size <= 20 * 1024 * 1024;
+    if (!tool || tool.enabled === false || !(typeof File !== "undefined" && file instanceof File) || (!validImage && !validAudio)) {
       handoffProcessedRef.current = true;
-      toast.error(tool?.disabledReason || "This image handoff is not supported.");
-      navigate(location.pathname, { replace: true, state: null });
-      return;
-    }
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-      handoffProcessedRef.current = true;
-      toast.error("This image does not meet Video Studio's existing reference upload requirements.");
+      toast.error(handoff.kind === "audio"
+        ? "This narration handoff is not a supported PCM WAV file."
+        : tool?.disabledReason || "This image handoff is not supported.");
       navigate(location.pathname, { replace: true, state: null });
       return;
     }
     if (!getVideoStudioModelPool(tool, modelCatalog).length) {
       handoffProcessedRef.current = true;
-      toast.error("No verified image-to-video model is currently available.");
+      toast.error("No verified model is currently available for this workflow.");
       navigate(location.pathname, { replace: true, state: null });
       return;
     }
@@ -603,7 +630,7 @@ export default function Video() {
     setActiveId("new");
     selectTool(tool).catch((error) => {
       pendingHandoffRef.current = null;
-      toast.error(error.message || "Could not prepare the image-to-video handoff.");
+      toast.error(error.message || "Could not prepare the media handoff.");
       navigate(location.pathname, { replace: true, state: null });
     });
   }, [location.state, location.pathname, navigate, loading, modelCatalog, selectTool]);
@@ -612,10 +639,17 @@ export default function Video() {
     const handoff = pendingHandoffRef.current;
     if (!handoff || activeToolId !== handoff.toolId) return;
     pendingHandoffRef.current = null;
-    setPrompt("");
-    void onSelectImages({ target: { files: [handoff.file], value: "" } });
     navigate(location.pathname, { replace: true, state: null });
-    toast.info("Image added as a temporary Video Studio reference. Add a motion prompt to continue.");
+    if (handoff.kind === "image") {
+      setPrompt("");
+      void onSelectImages({ target: { files: [handoff.file], value: "" } });
+      toast.info("Image added as a temporary Video Studio reference. Add a motion prompt to continue.");
+    } else {
+      setSpeechScript(String(handoff.script || "").slice(0, 5000));
+      setPrompt(String(handoff.motionPrompt || "").slice(0, 1000));
+      void uploadAudioFile({ file: handoff.file, target: { value: "" } });
+      toast.info("Narration attached. Add a portrait and motion direction to finish your presenter video.");
+    }
   }, [activeToolId, location.pathname, navigate, onSelectImages]);
 
   const uploadVideoFile = async (event) => {
@@ -677,8 +711,8 @@ export default function Video() {
   };
 
   const uploadAudioFile = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+    const file = event instanceof File ? event : event.file || event.target?.files?.[0];
+    if (event?.target) event.target.value = "";
     if (!file) return;
     const audioMime = ["audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"].includes(file.type)
       ? file.type
@@ -780,7 +814,8 @@ export default function Video() {
         action: activeTool.analysis ? "analyze" : "create",
         tool: activeTool.id,
         model: modelId,
-        prompt: prompt.trim(),
+        prompt: buildVideoCreativePrompt(prompt, { cameraMovement, shotComposition, lightingStyle, visualStyle, soundDirection }),
+        speech_script: speechScript.trim(),
       };
       if (activeTool.requiresVideoUpload && videoUpload) request.video_input_path = videoUpload.path;
       if (Object.keys(providerOptions).length) request.provider_options = providerOptions;
@@ -1183,6 +1218,47 @@ export default function Video() {
                   </div>}
                   <input ref={videoFileRef} type="file" accept="video/mp4,.mp4" onChange={uploadVideoFile} className="hidden" />
                 </section>}
+                {activeTool.modelPool === "generation" && <details className="sec video-studio__creative-settings" data-sec="creative-direction">
+                  <summary className="lab">Advanced creative direction <span>Optional</span></summary>
+                  <label className="hint" htmlFor="video-shot-composition">Shot composition</label>
+                  <select id="video-shot-composition" className="fld" value={shotComposition} onChange={(event) => setShotComposition(event.target.value)} disabled={submitting}>
+                    <option value="">Model decides</option><option value="wide establishing shot">Wide establishing shot</option><option value="medium shot">Medium shot</option><option value="close-up">Close-up</option><option value="extreme close-up">Extreme close-up</option><option value="over-the-shoulder shot">Over the shoulder</option><option value="tracking shot">Tracking shot</option><option value="aerial shot">Aerial shot</option>
+                  </select>
+                  <label className="hint" htmlFor="video-camera-movement">Camera movement</label>
+                  <select id="video-camera-movement" className="fld" value={cameraMovement} onChange={(event) => setCameraMovement(event.target.value)} disabled={submitting}>
+                    <option value="">Model decides</option><option value="slow cinematic dolly-in">Slow dolly in</option><option value="smooth dolly-out">Dolly out</option><option value="slow orbit around the subject">Orbit</option><option value="steady tracking movement">Tracking</option><option value="subtle handheld camera">Handheld</option><option value="crane rise">Crane rise</option><option value="locked-off static camera">Static camera</option>
+                  </select>
+                  <label className="hint" htmlFor="video-lighting-style">Lighting</label>
+                  <select id="video-lighting-style" className="fld" value={lightingStyle} onChange={(event) => setLightingStyle(event.target.value)} disabled={submitting}>
+                    <option value="">Model decides</option><option value="soft natural daylight">Natural daylight</option><option value="warm golden-hour light">Golden hour</option><option value="dramatic cinematic lighting">Cinematic dramatic</option><option value="soft studio lighting">Studio softbox</option><option value="neon practical lighting">Neon</option><option value="low-key moody lighting">Low-key moody</option>
+                  </select>
+                  <label className="hint" htmlFor="video-visual-style">Visual style</label>
+                  <select id="video-visual-style" className="fld" value={visualStyle} onChange={(event) => setVisualStyle(event.target.value)} disabled={submitting}>
+                    <option value="">Model decides</option><option value="photorealistic cinematic film">Photorealistic cinema</option><option value="premium commercial advertising">Premium commercial</option><option value="documentary realism">Documentary</option><option value="stylized animation">Stylized animation</option><option value="high-end product film">Product film</option><option value="analog film texture">Analog film</option>
+                  </select>
+                  <label className="hint" htmlFor="video-sound-direction">Sound direction</label>
+                  <input id="video-sound-direction" className="fld" value={soundDirection} onChange={(event) => setSoundDirection(event.target.value)} placeholder="e.g. natural ambience, soft room tone, no music" maxLength={240} disabled={submitting}/>
+                  <p className="hint">These choices are added to the prompt only when selected. Unsupported model settings are never sent as API parameters.</p>
+                </details>}
+                {activeTool.modelPool === "avatar" && <section className="sec" data-sec="avatar-script">
+                  <div className="lab">Spoken script <span>Optional when uploading your own audio</span></div>
+                  <textarea className="fld" rows={5} maxLength={5000} value={speechScript} onChange={(event) => setSpeechScript(event.target.value)} placeholder="Write the exact words your presenter should speak…" aria-label="Presenter spoken script" disabled={submitting} />
+                  <button type="button" className="ab" disabled={!speechScript.trim() || submitting} onClick={() => navigate("/voice-audio", {
+                    state: { hudbyHandoff: { target: "voice-audio", toolId: "voiceover", prompt: speechScript.trim(), source: "video-presenter-script" } },
+                  })}><Mic size={13}/>Generate voice track</button>
+                  <p className="hint">Generate narration in Voice &amp; Audio, review its model and credit estimate, then choose “Use in Talking Photo” or “Use in Presenter” to bring the WAV back here.</p>
+                </section>}
+                {activeTool.modelPool === "avatar" && <section className="sec" data-sec="avatar-controls">
+                  <div className="lab">Presenter controls <span>HeyGen</span></div>
+                  {allowedProviderOptions.has("expressiveness") && <>
+                    <label className="hint" htmlFor="video-avatar-expressiveness">Expression intensity</label>
+                    <select id="video-avatar-expressiveness" className="fld" value={avatarExpressiveness} onChange={(event) => setAvatarExpressiveness(event.target.value)} disabled={submitting}>
+                      <option value="low">Subtle</option><option value="medium">Natural</option><option value="high">Expressive</option>
+                    </select>
+                  </>}
+                  {allowedProviderOptions.has("remove_background") && <label className="cons"><input type="checkbox" checked={avatarRemoveBackground} onChange={(event) => setAvatarRemoveBackground(event.target.checked)} disabled={submitting}/><span>Remove the portrait background</span></label>}
+                  <p className="hint">Choose the speaking voice in Voice &amp; Audio before returning the generated WAV narration here.</p>
+                </section>}
                 {activeTool.requiresAudioUpload && <section className="sec" data-sec="source-audio">
                   <div className="lab">Audio track <span>WAV · up to 20 MB · 3–180 seconds</span></div>
                   {!audioUpload ? <button type="button" className="drop" onClick={() => audioFileRef.current?.click()} disabled={audioUploading || submitting}>
@@ -1206,11 +1282,6 @@ export default function Video() {
                 {activeTool.requiresConsent && <section className="sec"><div className="lab">Likeness permission</div><p className="hint">Confirm permission to use the person's likeness and voice before generating.</p></section>}
                 {selectedModel?.hudby_provider_slug && selectedModel.hudby_allowed_passthrough_parameters?.length > 0 && <section className="sec" data-sec="provider-options">
                   <div className="lab">{activeTool.modelPool === "avatar" ? "Voice and motion" : "Advanced model options"} <span>{selectedModel.hudby_provider_slug}</span></div>
-                  {activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && allowedProviderOptions.has("voice_id") && <>
-                    <label className="hint" htmlFor="video-avatar-voice-id">Voice ID (required for script-to-speech)</label>
-                    <input id="video-avatar-voice-id" className="fld" value={avatarVoiceId} onChange={(event) => setAvatarVoiceId(event.target.value)} placeholder="Paste a HeyGen voice ID" maxLength={160} required />
-                    <p className="hint">Use a voice ID from your HeyGen voice library. Avatar IV requires this when generating speech from a text script.</p>
-                  </>}
                   <div className="lab" style={{ marginTop: 12 }}>Provider-specific options</div>
                   <textarea className="fld" rows={4} maxLength={8000} value={providerAdvancedOptions} onChange={(event) => setProviderAdvancedOptions(event.target.value)} spellCheck={false} aria-label="Advanced provider options" placeholder='{"negativePrompt":"blurry, distorted"}' />
                   <p className={providerOptionsValid ? "hint" : "hint is-invalid"}>{providerOptionsValid ? "Optional JSON. Only these documented keys are accepted: " + selectedModel.hudby_allowed_passthrough_parameters.join(", ") + "." : providerOptionsError}</p>

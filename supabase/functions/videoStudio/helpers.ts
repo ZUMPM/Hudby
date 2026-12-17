@@ -67,7 +67,8 @@ const VERIFIED_VIDEO_WORKFLOWS: Record<string, any> = {
   "black-forest-labs/flux-video-edit": { pool: "editing", capabilities: ["video_to_video", "ai_video_editor", "video_effects", "style_transfer"], requires: "video", max_input_bytes: 50 * 1024 * 1024, max_duration_seconds: 15 },
   "runway/aleph-2": { pool: "editing", capabilities: ["video_to_video", "ai_video_editor", "video_effects", "style_transfer"], requires: "video" },
   "black-forest-labs/flux-video-upscale": { pool: "upscale", capabilities: ["video_upscaling"], requires: "video" },
-  "heygen/avatar-iv": { pool: "avatar", capabilities: ["talking_photo", "lip_sync", "video_presenter"], requires: "image" },
+  "heygen/avatar-iv": { pool: "avatar", capabilities: ["talking_photo", "lip_sync", "video_presenter"], requires: "image", requires_audio_reference: true },
+  "provider/avatar-image-only": { pool: "avatar", capabilities: ["talking_photo"], requires: "image" },
   "google/gemini-omni-1.1-flash": { pool: "continuation", capabilities: ["video_extension"], requires: "video", supports_previous_job_id: true },
 };
 
@@ -280,6 +281,7 @@ export async function getVideoStudioCatalog(
       hudby_output_supported_parameters: supportedParameters,
       hudby_supported_tasks: supportedTasks,
       hudby_allowed_passthrough_parameters: Array.isArray(model?.allowed_passthrough_parameters) ? model.allowed_passthrough_parameters : [],
+      hudby_supports_audio_reference: override?.requires_audio_reference === true || input.includes("audio"),
       hudby_seed_enabled: seedEnabled,
       hudby_provider_slug: getVideoProviderSlug(model.id),
       hudby_capabilities: [...new Set(capabilities)],
@@ -316,7 +318,8 @@ export async function getVideoStudioCatalog(
   );
   const avatar = allVideoModels.filter((model: any) =>
     VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "avatar" &&
-    model.input_modalities.includes("image") && model.hudby_per_second_price_cents !== null && model.hudby_input_image_cost_cents !== null
+    model.input_modalities.includes("image") && model.hudby_supports_audio_reference === true &&
+    model.hudby_per_second_price_cents !== null && model.hudby_input_image_cost_cents !== null
   );
   const continuation = allVideoModels.filter((model: any) =>
     model.hudby_supports_previous_job_id && model.hudby_pricing_options.length > 0
