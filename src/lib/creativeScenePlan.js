@@ -10,5 +10,8 @@ export function createScenePlan(total,supported,script){
  const durations=planSceneDurations(total,supported);
  if(!durations)return null;
  const parts=String(script||"").trim().split(/\n\s*\n|\n(?=\s*(?:scene|shot)\s+\d+[:.\-])/i).map(p=>p.trim()).filter(Boolean);
- return durations.map((seconds,i)=>({id:crypto.randomUUID(),seconds,prompt:parts.length===durations.length?parts[i]:"",generationId:null}));
+ const groups=durations.map(()=>[]);
+ // Preserve every script paragraph, even if it does not match the number of clips.
+ for(let i=0;i<parts.length;i++)groups[Math.min(durations.length-1,Math.floor(i*durations.length/Math.max(1,parts.length)))].push(parts[i]);
+ return durations.map((seconds,i)=>({id:crypto.randomUUID(),seconds,prompt:groups[i].join("\n\n"),generationId:null}));
 }
