@@ -50,6 +50,7 @@ Deno.test("video catalog exposes only workflows with matching modalities and ver
     { ...base, id: "black-forest-labs/flux-video-upscale", upscale_factor: { min: 1.5, max: 3 }, creativity: [0, 1], pricing_skus: { precise_per_megapixel_second: 0.035, creative_per_megapixel_second: 0.05 } },
     { ...base, id: "alibaba/happywan", pricing_skus: { per_video_second: 0.05 } },
     { ...base, id: "black-forest-labs/flux-3-1-video", pricing_skus: { per_video_second: 0.05 } },
+    { ...base, id: "provider/creative-upscale", upscale_factor: { min: 1, max: 4 }, creativity: [1], pricing_skus: { creative_per_megapixel_second: 0.05 } },
     { ...base, id: "x-ai/grok-imagine-video", supported_tasks: ["generate", "edit"], pricing_skus: { per_video_second: 0.05 } },
     { ...base, id: "heygen/avatar-iv", pricing_skus: { per_video_second: 0.02, per_image: 0.01, reference_image: 0.02 } },
     { ...base, id: "google/gemini-omni-1.1-flash", pricing_skus: { per_video_second: 0.02 } },
@@ -63,6 +64,7 @@ Deno.test("video catalog exposes only workflows with matching modalities and ver
     { id: "provider/dynamic-video-editor", architecture: { input_modalities: ["video"], output_modalities: ["video"] } },
     { id: "alibaba/happywan", architecture: { input_modalities: ["text", "image"], output_modalities: ["video"] } },
     { id: "black-forest-labs/flux-3-1-video", architecture: { input_modalities: ["text", "image"], output_modalities: ["video"] } },
+    { id: "provider/creative-upscale", architecture: { input_modalities: ["video"], output_modalities: ["video"] } },
     { id: "x-ai/grok-imagine-video", architecture: { input_modalities: ["text", "image", "video"], output_modalities: ["video"] } },
     { id: "black-forest-labs/flux-video-upscale", architecture: { input_modalities: ["video"], output_modalities: ["video"] } },
     { id: "heygen/avatar-iv", architecture: { input_modalities: ["image"], output_modalities: ["video"] } },
@@ -107,7 +109,9 @@ Deno.test("video catalog exposes only workflows with matching modalities and ver
   const grokVideo = catalog.models.find((model: any) => model.id === "x-ai/grok-imagine-video");
   assertEquals(grokVideo.hudby_max_reference_images, 7);
   assertEquals(grokVideo.hudby_max_duration_seconds, 8.7);
-  assertEquals(catalog.tool_models.upscale.map((model: any) => model.id), ["black-forest-labs/flux-video-upscale"]);
+  assertEquals(catalog.tool_models.upscale.map((model: any) => model.id), ["black-forest-labs/flux-video-upscale", "provider/creative-upscale"]);
+  const creativeOnlyUpscale = catalog.tool_models.upscale.find((model: any) => model.id === "provider/creative-upscale");
+  assertEquals(creativeOnlyUpscale.hudby_supported_creativity, [1]);
   assertEquals(catalog.tool_models.avatar.map((model: any) => model.id), ["heygen/avatar-iv"],
     "avatar models use their script-to-speech image price rather than unrelated reference-image SKUs");
   assertEquals(catalog.tool_models.continuation.map((model: any) => model.id), ["google/gemini-omni-1.1-flash"]);

@@ -410,6 +410,13 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
   const pool = isContinuation ? catalog.tool_models.continuation : isUpscale ? catalog.tool_models.upscale : isAvatar ? catalog.tool_models.avatar : catalog.tool_models.editing;
   const model = pool.find((item: any) => item.id === modelId);
   if (!model) return json({ error: "No verified model is currently available for this workflow. Refresh the model list." }, 400);
+  const supportedCreativity = isUpscale && Array.isArray(model.creativity) ? model.creativity.map(Number) : [];
+  const requestedCreativity = isUpscale && body.creativity !== undefined && body.creativity !== null && body.creativity !== ""
+    ? Number(body.creativity)
+    : null;
+  const effectiveCreativity = isUpscale
+    ? requestedCreativity ?? (supportedCreativity.includes(0) ? 0 : supportedCreativity.includes(1) ? 1 : null)
+    : null;
   const requiredCapabilityByTool: Record<string, string> = {
     "video-to-video": "video_to_video",
     "ai-video-editor": "ai_video_editor",
@@ -461,7 +468,7 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
       (existing.settings?.parent_generation_id || null) === (body.parent_generation_id || null) &&
       String(existing.settings?.target_language || "") === String(body.target_language || "").trim() &&
       Number(existing.settings?.upscale_factor || 0) === Number(body.upscale_factor || 0) &&
-      Number(existing.settings?.creativity ?? null) === Number(body.creativity ?? null) &&
+      Number(existing.settings?.creativity ?? null) === Number(effectiveCreativity ?? null) &&
       Number(existing.settings?.duration || 0) === Number(body.duration || 0) &&
       String(existing.settings?.resolution || "") === String(body.resolution || "") &&
       String(existing.settings?.aspect_ratio || "") === String(body.aspect_ratio || "") &&
@@ -587,12 +594,10 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
       if (!Number.isFinite(factor) || factor < minFactor || factor > maxFactor) {
         return json({ error: "Choose an upscale factor supported by the selected model." }, 400);
       }
-      const supportedCreativity = Array.isArray(model.creativity) ? model.creativity.map(Number) : [];
-      const requestedCreativity = body.creativity === undefined || body.creativity === null || body.creativity === "" ? null : Number(body.creativity);
       if (requestedCreativity !== null && (!Number.isInteger(requestedCreativity) || !supportedCreativity.includes(requestedCreativity))) {
         return json({ error: "Choose a creativity mode supported by the selected upscaling model." }, 400);
       }
-      const selectedCreativity = requestedCreativity ?? (supportedCreativity.includes(0) ? 0 : null);
+      const selectedCreativity = effectiveCreativity;
       const rate = Number(model.hudby_upscale_rates?.[selectedCreativity === 1 ? "creative" : "precise"]);
       if (!Number.isFinite(rate) || rate <= 0) return json({ error: "Verified pricing is unavailable for the selected upscaling mode." }, 400);
       const outputMegapixels = (Number(videoMetadata.width) * Number(videoMetadata.height) * factor * factor) / 1_000_000;

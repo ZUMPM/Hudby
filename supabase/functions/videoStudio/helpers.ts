@@ -254,7 +254,10 @@ export async function getVideoStudioCatalog(
     if (supportedTasks.includes("edit") && input.includes("video") && output.includes("video")) {
       capabilities.push("video_to_video", "ai_video_editor", "video_effects", "style_transfer");
     }
-    if (model.upscale_factor && Number.isFinite(getUpscaleRates(model).precise) && input.includes("video") && output.includes("video")) {
+    const upscaleRates = getUpscaleRates(model);
+    const hasUpscalePrice = Number.isFinite(upscaleRates.precise) ||
+      (Array.isArray(model.creativity) && model.creativity.map(Number).includes(1) && Number.isFinite(upscaleRates.creative));
+    if (model.upscale_factor && hasUpscalePrice && input.includes("video") && output.includes("video")) {
       capabilities.push("video_upscaling");
     }
     if (override && output.includes("video") && input.includes(override.requires)) capabilities.push(...override.capabilities);
@@ -307,7 +310,9 @@ export async function getVideoStudioCatalog(
   const upscale = allVideoModels.filter((model: any) =>
     (VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "upscale" || model.upscale_factor) &&
     model.input_modalities.includes("video") && model.output_modalities.includes("video") &&
-    Number.isFinite(model.hudby_upscale_rates.precise) && model.upscale_factor
+    (Number.isFinite(model.hudby_upscale_rates.precise) ||
+      (Array.isArray(model.creativity) && model.creativity.map(Number).includes(1) && Number.isFinite(model.hudby_upscale_rates.creative))) &&
+    model.upscale_factor
   );
   const avatar = allVideoModels.filter((model: any) =>
     VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "avatar" &&
