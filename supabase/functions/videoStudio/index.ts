@@ -234,6 +234,17 @@ function getInputImageCostCents(model: any) {
   return Math.max(1, Math.ceil(imageEntries[0].normalized.startsWith("cents") ? imageEntries[0].value : imageEntries[0].value * 100));
 }
 
+// Staged feature: enable only after isolated provider and settlement tests.
+function supportsNativeVoiceReference(model: any) {
+  if(Deno.env.get("HUDBY_NATIVE_VIDEO_VOICE_REFERENCE")!=="true")return false;
+  if(!/^bytedance\/seedance-2\.0(?:-fast)?(?:-20260414)?$/.test(String(model?.id||"")))return false;
+  if(!model?.input_modalities?.includes("audio")||model.generate_audio!==true||model.supports_references!==true)return false;
+  const keys=Object.keys(model.pricing_skus||{}).map(k=>k.toLowerCase().replace(/[^a-z0-9]/g,""));
+  // Do not assume a price for newly introduced audio input or generic reference fees.
+  if(keys.some(k=>k.includes("audio")&&(k.includes("input")||k.includes("reference"))||k.includes("referenceasset")))return false;
+  return keys.length>0;
+}
+
 function hasUnpricedImageSku(model: any) {
   const keys = Object.keys(model?.pricing_skus || {}).map((key) => key.toLowerCase().replace(/[^a-z0-9]/g, ""));
   const hasImageSku = keys.some((key) => key.includes("image") || key.includes("referenceasset"));
@@ -975,7 +986,7 @@ Deno.serve(async (req: Request) => {
         upscale: catalog.tool_models.upscale.length, avatar: catalog.tool_models.avatar.length,
         continuation: catalog.tool_models.continuation.length, analysis: catalog.analysis_models.length,
       }));
-      return json({ ...catalog, multiplier: await multiplier(db) });
+      return json({ ...catalog, models: catalog.models.map((m:any)=>({...m,hudby_native_voice_reference_enabled:supportsNativeVoiceReference(m)})), multiplier: await multiplier(db) });
     }
     if (action === "prepare_upload") {
       const upload = await createVideoUpload(db, user.id, body);
@@ -1045,6 +1056,8 @@ Deno.serve(async (req: Request) => {
       }
 
       const mode = ["text", "frames", "references"].includes(body.mode) ? body.mode : "text";
+      const nativeVoicePath = body.native_voice_storage_path || null;
+      if(nativeVoicePath && (typeof nativeVoicePath!=="string" || !supportsNativeVoiceReference(model) || mode==="frames" || body.generate_audio!==true || body.consent_confirmed!==true))return json({error:"Voice reference is unavailable for this model or workflow, or permission has not been confirmed."},400);
       const frameImages = Array.isArray(body.frame_images) ? body.frame_images : [];
       const inputReferences = Array.isArray(body.input_references) ? body.input_references : [];
       const supportedFrameRoles = Array.isArray(model.supported_frame_images) ? model.supported_frame_images : [];
@@ -1082,7 +1095,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: "The selected model supports up to " + maxInputImages + " uploaded images in this workflow." }, 400);
       }
       const requiredModalities = Array.isArray(model.hudby_required_input_modalities) ? model.hudby_required_input_modalities : [];
-      const suppliedModalities = new Set(["text", ...(mode === "text" ? [] : ["image"])]);
+      const suppliedModalities = new Set(["text", ...(mode === "text" ? [] : ["image"]), ...(nativeVoicePath?["audio"]:[])]);
       if (requiredModalities.some((modality: string) => !suppliedModalities.has(modality))) {
         return json({ error: "This model requires input types that are not supplied by the selected workflow. Choose a compatible tool or model." }, 400);
       }
@@ -1110,7 +1123,7 @@ Deno.serve(async (req: Request) => {
           String(existingGeneration.settings?.tool || "text-to-video") === String(body.tool || "text-to-video") &&
           Boolean(existingGeneration.settings?.generate_audio) === Boolean(model.generate_audio === true && body.generate_audio === true) &&
           Number(existingGeneration.settings?.seed ?? null) === Number(requestedSeed ?? null) &&
-          JSON.stringify(existingGeneration.settings?.request_input_storage_paths || []) === JSON.stringify(inputStoragePaths);
+          JSON.stringify(existingGeneration.settings?.request_input_storage_paths || []) === JSON.stringify(inputStoragePaths) && (existingGeneration.settings?.request_native_voice_path||null)===nativeVoicePath;
         return sameRequest
           ? json({ generation: existingGeneration }, 200)
           : json({ error: "This request ID was already used for a different video operation. Start a new request." }, 409);
@@ -1132,6 +1145,8 @@ Deno.serve(async (req: Request) => {
       const verifiedFrameImages = frameImages.map((item: any, index: number) => ({ ...item, image_url: { url: verifiedImageUrls[index] } }));
       const verifiedInputReferences = inputReferences.map((item: any, index: number) => ({ ...item, image_url: { url: verifiedImageUrls[index] } }));
 
+      let voiceReference:any=null;
+      if(nativeVoicePath){try{const audio=await getStoredAudioMetadata(db,user.id,nativeVoicePath);if(audio.duration_seconds>Math.min(15,duration))return json({error:"The voice reference must be no longer than the selected clip, up to 15 seconds."},400);voiceReference={type:"audio_url",audio_url:{url:audio.signed_url}};}catch(e){return json({error:e instanceof Error?e.message:"Voice reference could not be verified."},400);}}
       const requestedAudio = model.generate_audio === true && body.generate_audio === true;
       const pricingAudioMode = model.generate_audio === true ? requestedAudio : getModelPricingAudioModes(model).includes(true);
       const selectedPricing = getModelPricingOptions(model).find((option) =>
@@ -1141,7 +1156,8 @@ Deno.serve(async (req: Request) => {
         option.generate_audio === pricingAudioMode &&
         String(option.quality || "") === quality
       );
-      const outputProviderCents = mode === "text"
+      const voicePrice = selectedPricing?.provider_cost_cents!=null&&selectedPricing?.reference_provider_cost_cents!=null?Math.max(selectedPricing.provider_cost_cents,selectedPricing.reference_provider_cost_cents):null;
+      const outputProviderCents = nativeVoicePath ? voicePrice : mode === "text"
         ? selectedPricing?.provider_cost_cents ?? null
         : selectedPricing?.reference_provider_cost_cents ?? null;
       const inputImageCostCents = getInputImageCostCents(model);
@@ -1177,7 +1193,8 @@ Deno.serve(async (req: Request) => {
         ...(quality ? { quality } : {}),
         ...(requestedSeed !== null ? { seed: requestedSeed } : {}),
         provider_options: normalizedProviderOptions,
-        input_storage_paths: inputStoragePaths, request_input_storage_paths: inputStoragePaths,
+        input_storage_paths: nativeVoicePath?[...inputStoragePaths,nativeVoicePath]:inputStoragePaths, request_input_storage_paths: inputStoragePaths,
+        ...(nativeVoicePath?{audio_input_storage_path:nativeVoicePath,request_native_voice_path:nativeVoicePath}:{}),
       };
       const { error: insertError } = await db.from("video_generations").insert({
         id: generationId,
@@ -1197,13 +1214,13 @@ Deno.serve(async (req: Request) => {
         if (racedGeneration) {
           const sameRequest = racedGeneration.model === modelId && racedGeneration.prompt === prompt &&
             racedGeneration.mode === mode &&
-            JSON.stringify(racedGeneration.settings?.request_input_storage_paths || []) === JSON.stringify(inputStoragePaths);
+            JSON.stringify(racedGeneration.settings?.request_input_storage_paths || []) === JSON.stringify(inputStoragePaths) && (racedGeneration.settings?.request_native_voice_path||null)===nativeVoicePath;
           return sameRequest
             ? json({ generation: racedGeneration }, 200)
             : json({ error: "This request ID was already used for a different video operation. Start a new request." }, 409);
         }
         await releaseReservation(db, user.id, requestId);
-        await cleanupVideoInputPaths(db, inputStoragePaths);
+        await cleanupVideoInputPaths(db, nativeVoicePath?[...inputStoragePaths,nativeVoicePath]:inputStoragePaths);
         throw insertError;
       }
 
@@ -1223,7 +1240,7 @@ Deno.serve(async (req: Request) => {
         payload.provider = providerOptions;
       }
       if (mode === "frames") payload.frame_images = verifiedFrameImages;
-      if (mode === "references") payload.input_references = verifiedInputReferences;
+      if (mode === "references" || voiceReference) payload.input_references = [...verifiedInputReferences,...(voiceReference?[voiceReference]:[])];
 
       try {
         const response = await openRouter("/videos", { method: "POST", body: JSON.stringify(payload), signal: AbortSignal.timeout(90_000) });
@@ -1240,7 +1257,7 @@ Deno.serve(async (req: Request) => {
         if ((error as any)?.definitive && status >= 400 && status < 500) {
           await releaseReservation(db, user.id, requestId);
           await updateGeneration(db, generationId, { status: "failed", error_message: safeError(error, "OpenRouter rejected the request.") });
-          await cleanupVideoInputPaths(db, inputStoragePaths);
+          await cleanupVideoInputPaths(db, nativeVoicePath?[...inputStoragePaths,nativeVoicePath]:inputStoragePaths);
         } else {
           await updateGeneration(db, generationId, { status: "submission_unknown", error_message: "The submission outcome is uncertain. Hudby is preserving the reservation and will not automatically submit a duplicate." });
         }

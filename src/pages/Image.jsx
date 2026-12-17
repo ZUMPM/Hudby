@@ -1,4 +1,4 @@
-import StudioWorkflowPanel from "@/components/hudby/StudioWorkflowPanel";
+import StudioWorkflowPanel, { StudioToolSwitcher } from "@/components/hudby/StudioWorkflowPanel";
 import StudioEditorLauncher from "@/components/hudby/StudioEditorLauncher";
 import { HelpTip } from "@/components/hudby/StudioCreativeControls";
 import { SelectedStyle } from "@/components/hudby/GenerationStyleGallery";
@@ -924,7 +924,16 @@ export default function ImageStudio() {
             <div className="chead">
               <span className="hic"><ActiveToolIcon size={18} /></span>
               <div className="studio-canvas-title">
-                <h2>{selectedToolConfig?.label || "Image Studio"}</h2>
+                <h2><StudioToolSwitcher groups={imageToolGroups} value={selectedTool} disabled={submitting} toolIcons={IMAGE_TOOL_ICONS} onSelect={(tool, group) => {
+              setActiveWorkspace(group.workspace);
+              setSelectedTool(tool.id);
+              if (group.workspace === "ANALYZE") setImageStyle("");
+              setActiveId(null);
+              setActiveImageIndex(0);
+              setPrompt("");
+              if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
+              setAnalysisResult(null);
+            }}/></h2>
                 {activeGeneration ? <div className="studio-result-meta">
                   <span className="image-studio__model-mark" aria-hidden="true">
                     <img src={providerLogo(activeModelProvider)} alt="" loading="lazy" onError={(event) => {

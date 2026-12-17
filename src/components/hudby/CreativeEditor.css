@@ -16,3 +16,5 @@
 .ce-caption{pointer-events:none;left:5%;right:5%;padding:0;display:grid;place-items:center;height:13%;font-size:clamp(12px,2vw,24px);opacity:.95}
 .ce-caption.ce-caption-bottom{bottom:11.5%}
 @media(max-width:680px){.ce-right,.ce-left{min-width:0}.ce-header-actions{width:100%}.ce-video-frame{max-height:calc(42vh - 60px)}}
+
+.ce-ai-menu{position:relative;flex:none}.ce-ai-options{position:absolute;top:calc(100% + 7px);right:0;width:235px;max-width:80vw;z-index:20;background:rgb(var(--hudby-surface-2-rgb));border:1px solid rgb(var(--hudby-border-rgb));border-radius:9px;padding:7px;box-shadow:0 12px 35px #0005}.ce-ai-options>strong{display:block;padding:7px;font-size:10px;color:rgb(var(--hudby-muted-rgb));text-transform:uppercase;letter-spacing:.035em}.ce-ai-options button{display:flex;flex-direction:column;gap:3px;text-align:left;width:100%;padding:9px;border-radius:6px;color:rgb(var(--hudby-text-rgb));font-size:12px}.ce-ai-options button small{font-size:10px;color:rgb(var(--hudby-muted-rgb))}.ce-ai-options button:hover:not(:disabled){background:rgb(var(--hudby-accent-rgb)/.12)}.ce-ai-options button:disabled{opacity:.4}

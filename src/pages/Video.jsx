@@ -1,4 +1,4 @@
-import StudioWorkflowPanel from "@/components/hudby/StudioWorkflowPanel";
+import StudioWorkflowPanel, { StudioToolSwitcher } from "@/components/hudby/StudioWorkflowPanel";
 import StudioEditorLauncher from "@/components/hudby/StudioEditorLauncher";
 import { HelpTip, StoryBeats, SoundtrackInput, AudioAttachment } from "@/components/hudby/StudioCreativeControls";
 import { SelectedStyle } from "@/components/hudby/GenerationStyleGallery";
@@ -198,6 +198,8 @@ export default function Video() {
   const modelCatalog = { generation: models, ...toolModels, analysis: analysisModels };
   const availableModels = useMemo(() => getVideoStudioModelPool(activeTool, modelCatalog), [activeTool, models, toolModels, analysisModels]);
   const selectedModel = availableModels.find((item) => item.id === modelId) || null;
+  const nativeVoiceAvailable=activeTool.modelPool==="generation"&&activeTool.mode!=="frames"&&selectedModel?.hudby_native_voice_reference_enabled===true;
+  const nativeVoiceAttached=!!audioUpload&&activeTool.modelPool==="generation";
   const uploadMaxBytes = activeTool.analysis ? 25 * 1024 * 1024 : Number(selectedModel?.hudby_max_input_bytes || 100 * 1024 * 1024);
   const audioMaxBytes = 20 * 1024 * 1024;
   const uploadMaxSeconds = activeTool.analysis ? 60 : (Number(selectedModel?.hudby_max_duration_seconds || 0) || null);
@@ -296,8 +298,9 @@ export default function Video() {
         ? ((rate * seconds + imageFee) * Number(multiplier || 10)) / 100
         : null;
     }
+    if(nativeVoiceAttached){if(!nativeVoiceAvailable||!generateAudio)return null;const option=selectedModel.hudby_pricing_options?.find(o=>Number(o.duration)===Number(estimateDuration)&&String(o.resolution)===String(selectedResolution)&&String(o.aspect_ratio)===String(aspectRatio)&&o.generate_audio===true&&String(o.quality||"")===String(selectedQuality||""));if(option?.provider_cost_cents==null||option?.reference_provider_cost_cents==null)return null;return (Math.max(Number(option.provider_cost_cents),Number(option.reference_provider_cost_cents))+Number(selectedModel.hudby_input_image_cost_cents||0)*images.length)*Number(multiplier||10)/100;}
     return selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, selectedResolution, multiplier, pricingAudioMode, aspectRatio, mode === "text" ? 0 : images.length, selectedQuality) : null;
-  }, [selectedModel, activeTool, estimateDuration, selectedResolution, multiplier, pricingAudioMode, aspectRatio, mode, images.length, videoUpload, audioUpload?.duration_seconds, upscaleFactor, prompt, selectedQuality, selectedCreativity]);
+  }, [selectedModel, activeTool, estimateDuration, selectedResolution, multiplier, pricingAudioMode, aspectRatio, mode, images.length, videoUpload, audioUpload?.duration_seconds, upscaleFactor, prompt, selectedQuality, selectedCreativity,nativeVoiceAttached,nativeVoiceAvailable,generateAudio]);
 
   const loadHistory = useCallback(async () => {
     const data = await invokeVideo({ action: "list" });
@@ -684,13 +687,14 @@ export default function Video() {
     }
   }, [activeToolId, location.pathname, navigate, onSelectImages]);
 
-  const uploadVideoFile = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  const uploadVideoFile = async (event, limits=null) => {
+    const file = event instanceof File ? event : event.target?.files?.[0];
+    if(event?.target)event.target.value = "";
     if (!file) return;
-    if (file.type !== "video/mp4" || file.size <= 0 || file.size > uploadMaxBytes) {
-      toast.error("Choose an MP4 video no larger than " + Math.round(uploadMaxBytes / (1024 * 1024)) + " MB.");
-      return;
+    const maxBytes=limits?.bytes??uploadMaxBytes,maxSeconds=limits?.seconds??uploadMaxSeconds;
+    if (file.type !== "video/mp4" || file.size <= 0 || file.size > maxBytes) {
+      toast.error("Choose an MP4 video no larger than " + Math.round(maxBytes / (1024 * 1024)) + " MB.");
+      return false;
     }
     setVideoUploading(true);
     setVideoUploadProgress(0);
@@ -706,8 +710,8 @@ export default function Video() {
         element.src = preview;
       });
       if (!metadata.duration_seconds || !metadata.width || !metadata.height) throw new Error("The video metadata is incomplete.");
-      if (uploadMaxSeconds && metadata.duration_seconds > uploadMaxSeconds) {
-        throw new Error("This workflow accepts source videos up to " + uploadMaxSeconds + " seconds.");
+      if (maxSeconds && metadata.duration_seconds > maxSeconds) {
+        throw new Error("This workflow accepts source videos up to " + maxSeconds + " seconds.");
       }
       const prepared = await invokeVideo({ action: "prepare_upload", kind: "video", content_type: file.type, file_size: file.size });
       const upload = prepared.upload;
@@ -719,17 +723,27 @@ export default function Video() {
       setVideoUploadProgress(100);
       if (videoUpload?.path) await invokeVideo({ action: "delete_upload", path: videoUpload.path }).catch(() => {});
       if (videoUpload?.previewUrl) URL.revokeObjectURL(videoUpload.previewUrl);
-      setVideoUpload({ path: upload.path, name: file.name, size: file.size, previewUrl: preview, ...metadata });
-      toast.success("Video uploaded securely.");
+      const attachedVideo={path:upload.path,name:file.name,size:file.size,previewUrl:preview,...metadata};videoUploadRef.current=attachedVideo;setVideoUpload(attachedVideo);
+      toast.success("Video uploaded securely.");return true;
     } catch (error) {
       if (uploadPath) await invokeVideo({ action: "delete_upload", path: uploadPath }).catch(() => {});
       if (preview) URL.revokeObjectURL(preview);
-      toast.error(error.message || "Could not upload the video.");
+      toast.error(error.message || "Could not upload the video.");return false;
     } finally {
       setVideoUploading(false);
     }
   };
 
+  const editWithAI=async(toolId,source)=>{
+    const tool=VIDEO_STUDIO_TOOL_MAP[toolId];
+    if(!tool?.requiresVideoUpload||!getVideoStudioModelPool(tool,modelCatalog).length)throw new Error("No verified model is available for this AI edit.");
+    if(!source?.blob?.size||source.blob.type!=="video/mp4")throw new Error("This AI tool requires an MP4 source. Export as MP4 or choose an MP4 video.");
+    if(audioUploading||videoUploading||submittingRef.current)throw new Error("Wait for the current operation to finish.");
+    const model=getVideoStudioModelPool(tool,modelCatalog)[0];
+    const attached=await uploadVideoFile(new File([source.blob],"editor-source.mp4",{type:"video/mp4"}),{bytes:Number(model.hudby_max_input_bytes||100*1024*1024),seconds:Number(model.hudby_max_duration_seconds||0)||null});
+    if(!attached)throw new Error("Could not prepare the source. Your editor is still open.");
+    await selectTool(tool);setComposerExpanded(true);setEditorIntent(null);
+  };
   const removeVideoUpload = async () => {
     if (!videoUpload) return;
     const current = videoUpload;
@@ -768,8 +782,8 @@ export default function Video() {
         audio.onerror = () => finish(new Error("The WAV audio metadata could not be read."));
         audio.src = preview;
       });
-      if (!Number.isFinite(durationSeconds) || durationSeconds < 3 || durationSeconds > 180) {
-        throw new Error("Lip-sync audio must be between 3 and 180 seconds.");
+      if (!Number.isFinite(durationSeconds) || durationSeconds < 3 || durationSeconds > (nativeVoiceAvailable?Math.min(15,Number(duration)||15):180)) {
+        throw new Error(nativeVoiceAvailable?"Voice reference must be 3–"+Math.min(15,Number(duration)||15)+" seconds.":"Lip-sync audio must be between 3 and 180 seconds.");
       }
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || !authData?.user?.id) throw new Error("Sign in again before uploading audio.");
@@ -818,6 +832,8 @@ export default function Video() {
 
   const createVideo = async () => {
     if (!selectedModel) return toast.error("No verified model is available for this tool.");
+    if(audioUploading)return toast.error("Wait for the audio upload to finish.");
+    if(nativeVoiceAttached&&(!nativeVoiceAvailable||!generateAudio||!consentConfirmed||audioUpload.duration_seconds>Math.min(15,Number(duration))))return toast.error("Use a compatible model, enable AI sound, confirm voice permission and choose a clip at least as long as the recording (max 15s).");
     if (seed.trim() !== "" && (!Number.isSafeInteger(Number(seed)) || Number(seed) < 0)) return toast.error("Seed must be a non-negative whole number.");
     if ((activeTool.modelPool === "generation" || activeTool.requiresParent) && !durationDraftValid) return;
     const promptRequired = !activeTool.analysis && !activeTool.language && activeTool.id !== "video-upscaling" && !activeTool.requiresAudioUpload;
@@ -841,7 +857,8 @@ export default function Video() {
     if (estimatedCost === null) return toast.error("A reliable estimate is unavailable for these settings. Choose another model or adjust the inputs.");
     const nativeAudio=selectedModel.generate_audio===true && (generateAudio||activeTool.forceAudio);
     const composedPrompt=activeTool.modelPool==="generation"?buildVideoCreativePrompt(prompt,{cameraMovement,shotComposition,lightingStyle,visualStyle:styleDirection(visualStyle,customStyle),soundDirection:nativeAudio?soundDirection:"",dialogueDirection:nativeAudio?dialogueDirection:"",storyBeats}):prompt;
-    if(composedPrompt.length>5000)return toast.error("Shorten the prompt or creative direction to stay within 5,000 characters.");
+    const voicePrompt=nativeVoiceAttached?"\n\nUse @Audio1 as the character’s spoken voice reference. Match the spoken delivery and synchronize mouth movement to the recording.":"";
+    if(composedPrompt.length+voicePrompt.length>5000)return toast.error("Shorten the prompt or creative direction to stay within 5,000 characters.");
 
     submittingRef.current = true;
     setSubmitting(true);
@@ -855,7 +872,7 @@ export default function Video() {
         action: activeTool.analysis ? "analyze" : "create",
         tool: activeTool.id,
         model: modelId,
-        prompt: composedPrompt,
+        prompt: composedPrompt+voicePrompt,
         speech_script: speechScript.trim(),
       };
       if (activeTool.requiresVideoUpload && videoUpload) request.video_input_path = videoUpload.path;
@@ -897,6 +914,7 @@ export default function Video() {
         request.audio_input_storage_path = audioUpload.path;
         request.input_storage_paths = [...(request.input_storage_paths || []), audioUpload.path];
       }
+      if(nativeVoiceAttached){request.native_voice_storage_path=audioUpload.path;request.consent_confirmed=true;}
       if (activeTool.forceAudio) request.generate_audio = true;
       if (activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && estimateScriptDurationSeconds(prompt) < 3) {
         return toast.error("Add enough script for at least 3 seconds of speech.");
@@ -924,7 +942,7 @@ export default function Video() {
       if (created.mode === "analysis") setAnalysisResult(String(created.settings?.analysis_result || ""));
       setPrompt("");
       setImages([]);
-      if (activeTool.requiresAudioUpload && audioUpload) {
+      if ((activeTool.requiresAudioUpload||nativeVoiceAttached) && audioUpload) {
         audioUploadRef.current = null;
         if (audioUpload.previewUrl) URL.revokeObjectURL(audioUpload.previewUrl);
         setAudioUpload(null);
@@ -1018,6 +1036,7 @@ export default function Video() {
     !(activeTool.requiresAudioUpload && (!audioUpload || audioUploading)) &&
     !(activeTool.requiresParent && !selectedParentGeneration) &&
     !(activeTool.requiresConsent && !consentConfirmed) &&
+    !audioUploading && !(nativeVoiceAttached&&(!nativeVoiceAvailable||!generateAudio||!consentConfirmed||audioUpload.duration_seconds>Math.min(15,Number(duration)))) &&
     !(activeTool.language && !targetLanguage.trim()) &&
     !(activeTool.mode !== "text" && activeTool.requiresImages && !images.length) &&
     !(activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && (estimateScriptDurationSeconds(prompt) < 3 || estimateScriptDurationSeconds(prompt) > 180)) &&
@@ -1069,7 +1088,7 @@ export default function Video() {
             <div className="chead">
               <span className="hic"><ActiveToolIcon size={18} /></span>
               <div className="studio-canvas-title">
-                <h2>{activeTool.label}</h2>
+                <h2><StudioToolSwitcher groups={VIDEO_STUDIO_WORKSPACES.map(w=>({...w,tools:VIDEO_STUDIO_TOOLS.filter(t=>t.workspace===w.id)}))} value={activeToolId} onSelect={selectTool} disabled={submitting||audioUploading||videoUploading} toolIcons={VIDEO_TOOL_ICONS} modelCounts={Object.fromEntries(VIDEO_STUDIO_TOOLS.map(t=>[t.id,getVideoStudioModelPool(t,modelCatalog).length]))} loading={loading||modelRefreshing}/></h2>
                 {activeGeneration ? <div className="studio-result-meta">
                   <span className="image-studio__model-mark" aria-hidden="true">
                     <img src={providerLogo(videoResultProvider)} alt="" loading="lazy" onError={(event) => {
@@ -1168,7 +1187,7 @@ export default function Video() {
                   <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={onSelectImages} className="hidden" />
                 </div>}
                 {(activeTool.modelPool==="generation"||activeTool.requiresParent)&&<div className="scc-composer-assets"><SoundtrackInput key={"composer-"+(activeId||"draft")} compact track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/><HelpTip text="Uploaded music or narration is mixed in the editor. It is not a native AI voice reference."/></div>}
-                {activeTool.requiresAudioUpload&&<div className="scc-composer-assets">{audioUpload?<AudioAttachment track={audioUpload} role="AI voice reference" compact disabled={submitting||audioUploading} onRemove={removeAudioUpload}/>:<button type="button" className="scc-add" disabled={submitting||audioUploading} onClick={()=>audioFileRef.current?.click()}>{audioUploading?<Loader2 size={14} className="animate-spin"/>:<Mic size={14}/>} {audioUploading?"Uploading…":"Add WAV voice track"}</button>}</div>}
+                {(activeTool.requiresAudioUpload||nativeVoiceAttached)&&<div className="scc-composer-assets">{audioUpload?<AudioAttachment track={audioUpload} role="AI voice reference" compact disabled={submitting||audioUploading} onRemove={removeAudioUpload}/>:<button type="button" className="scc-add" disabled={submitting||audioUploading} onClick={()=>audioFileRef.current?.click()}>{audioUploading?<Loader2 size={14} className="animate-spin"/>:<Mic size={14}/>} {audioUploading?"Uploading…":"Add WAV voice track"}</button>}</div>}
                 {activeTool.modelPool==="generation"&&(visualStyle||selectedScene)&&<div className="scc-composer-assets">{visualStyle&&<SelectedStyle value={visualStyle} custom={customStyle} disabled={submitting} onClear={()=>setVisualStyle("")}/>}{selectedScene&&<span className="gsg-chip">Scene {scenes.findIndex(s=>s.id===selectedScene)+1}<button type="button" disabled={submitting} onClick={()=>setSelectedScene(null)} aria-label="Clear scene"><X size={13}/></button></span>}</div>}
                 {activeTool.id !== "video-upscaling" && <textarea className="pr" id="video-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); createVideo(); } }} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} aria-label={activeTool.promptLabel || "Video prompt"} />}
                 {activeTool.requiresConsent && <label className="cons"><input type="checkbox" checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} /><span>I have permission to use this person's likeness and voice, and the uploaded image and script do not violate their rights.</span></label>}
@@ -1404,6 +1423,7 @@ export default function Video() {
                     <div><b>AI-generated sound <HelpTip text={audioControlNote||"Generate synchronized sound using the selected model. Cost follows the existing model pricing."}/></b></div>
                     <button type="button" role="switch" className={"tg " + (generateAudio && selectedModel?.generate_audio === true ? "on" : "")} aria-checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable || activeTool.forceAudio || submitting} onClick={() => setGenerateAudio((value) => !value)} />
                   </div>
+                  {(nativeVoiceAvailable||nativeVoiceAttached)&&<div className="scc-native-audio"><div className="scc-label"><span>Character voice reference</span><HelpTip text="Upload a PCM WAV to guide the character’s speech and lip movement. Model output may differ from the recording."/></div>{audioUpload?<AudioAttachment track={audioUpload} role="AI voice reference" disabled={submitting||audioUploading} onRemove={removeAudioUpload}/>:<button type="button" className="scc-add" disabled={submitting||audioUploading||!generateAudio} onClick={()=>audioFileRef.current?.click()}><Mic size={14}/> {audioUploading?"Uploading…":"Upload voice reference (WAV)"}</button>}{audioUpload&&<label className="cons"><input type="checkbox" checked={consentConfirmed} onChange={e=>setConsentConfirmed(e.target.checked)}/><span>I have permission to use this voice.</span></label>}</div>}
                   {activeTool.modelPool==="generation"&&selectedModel?.generate_audio===true&&(generateAudio||activeTool.forceAudio)&&<div className="scc-native-audio"><label htmlFor="video-sound-direction">Sound direction <HelpTip text="Describe ambience, sound effects or music for native audio generation."/></label><textarea id="video-sound-direction" className="fld" rows={2} value={soundDirection} onChange={e=>setSoundDirection(e.target.value)} placeholder="Rain, quiet footsteps, soft ambience…" maxLength={400} disabled={submitting}/><label htmlFor="video-dialogue-direction">Dialogue / voice <HelpTip text="Guide the spoken words, language or voice. Exact speech and timing depend on the selected model."/></label><textarea id="video-dialogue-direction" className="fld" rows={3} value={dialogueDirection} onChange={e=>setDialogueDirection(e.target.value)} placeholder="Character says… (optional)" maxLength={800} disabled={submitting}/></div>}
                   </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec studio-mix-section" data-sec="audio-mix"><SoundtrackInput key={"settings-"+(activeId||"draft")} track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/>
@@ -1427,7 +1447,7 @@ export default function Video() {
       </div>
 
       <input ref={audioFileRef} type="file" accept="audio/wav,audio/x-wav,audio/wave,audio/vnd.wave,.wav" onChange={uploadAudioFile} style={{display:"none"}} disabled={audioUploading||submitting}/>
-      {editorIntent && <StudioEditorLauncher kind="video" intent={editorIntent} track={activeSoundtrack} current={previewUrl&&!activeOutputExpired?{url:previewUrl,name:activeGeneration?.prompt||"Generated video"}:videoUpload?.previewUrl?{url:videoUpload.previewUrl,name:videoUpload.name}:null} onClose={()=>setEditorIntent(null)} onSaved={()=>{setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"video",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
+      {editorIntent && <StudioEditorLauncher kind="video" intent={editorIntent} aiTools={VIDEO_STUDIO_TOOLS.filter(t=>t.workspace==="edit"&&t.requiresVideoUpload).map(t=>({...t,available:getVideoStudioModelPool(t,modelCatalog).length>0}))} onAIEdit={editWithAI} track={activeSoundtrack} current={previewUrl&&!activeOutputExpired?{url:previewUrl,name:activeGeneration?.prompt||"Generated video"}:videoUpload?.previewUrl?{url:videoUpload.previewUrl,name:videoUpload.name}:null} onClose={()=>setEditorIntent(null)} onSaved={()=>{setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"video",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
     </div>
   );
 }
