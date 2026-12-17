@@ -173,6 +173,7 @@ export default function Video() {
   const [customStyle,setCustomStyle]=useState("");
   const [scenes,setScenes]=useState([]);
   const [selectedScene,setSelectedScene]=useState(null);
+  const [viewingStoryClip,setViewingStoryClip]=useState(null);
   const [batchLabel,setBatchLabel]=useState(""),[batchError,setBatchError]=useState("");
   const batchRequests=useRef(new Map()),stopBatch=useRef(false);
   const [assemblyProgress,setAssemblyProgress]=useState(""),[sceneMovie,setSceneMovie]=useState(null);
@@ -200,7 +201,7 @@ export default function Video() {
   const [imageUploading,setImageUploading]=useState(false);
   const imageUploadingRef=useRef(false);
   const inspectorScroll=useRef(null);
-  const openInspector=(id)=>{if(referenceBusy)return;setSettingsTab("settings");setInspector(id);};
+  const openInspector=(id)=>{if(referenceBusy)return;setViewingStoryClip(null);setSettingsTab("settings");setInspector(id);if(id==="scenes")setComposerExpanded(true);};
   useEffect(()=>{if(inspectorScroll.current)inspectorScroll.current.scrollTop=0;},[inspector,settingsTab]);
   const fileRef = useRef(null);
   const previewRequestRef = useRef(0);
@@ -510,31 +511,35 @@ export default function Video() {
     }
   }, []);
 
+  // Keep the existing polling cadence, but complete a whole sweep before updating state.
+  const activeJobKey=generations.filter(item=>["submitting","submission_unknown","queued","pending","processing","in_progress","completed_settlement_pending"].includes(item.status)).map(item=>item.id).sort().join("|");
+  const activeJobKeyRef=useRef(activeJobKey);
+  useEffect(()=>{activeJobKeyRef.current=activeJobKey;},[activeJobKey]);
+  const hasActiveJobs=Boolean(activeJobKey);
   useEffect(() => {
-    const active = generations.filter((item) => ["submitting","submission_unknown","pending","in_progress","completed_settlement_pending"].includes(item.status));
-    if (!active.length) return;
-    let cancelled = false;
-    const poll = async () => {
-      for (const item of active) {
-        if (cancelled) return;
-        try {
-          const data = await invokeVideo({ action: "status", generation_id: item.id });
-          if (cancelled) return;
-          setGenerations((current) => current.map((row) => row.id === item.id
-            ? {
-                ...row,
-                ...data.generation,
-                expires_at: data.generation?.expires_at || data.generation?.settings?.expires_at || row.expires_at || null,
-              }
-            : row));
-        } catch (error) {
-          console.warn("[videoStudio] status check failed:", error.message);
+    if(!hasActiveJobs)return;
+    let cancelled=false,polling=false;
+    const poll=async()=>{
+      if(cancelled||polling)return;
+      polling=true;
+      try{
+        const ids=activeJobKeyRef.current.split("|").filter(Boolean),updates=new Map();
+        for(const id of ids){
+          if(cancelled)return;
+          try{
+            const data=await invokeVideo({action:"status",generation_id:id});
+            if(data?.generation?.id===id)updates.set(id,data.generation);
+          }catch(error){console.warn("[videoStudio] status check failed:",error.message);}
         }
-      }
+        if(!cancelled&&updates.size)setGenerations(current=>current.map(row=>{
+          const updated=updates.get(row.id);
+          return updated?{...row,...updated,expires_at:updated.expires_at||updated.settings?.expires_at||row.expires_at||null}:row;
+        }));
+      }finally{polling=false;}
     };
-    const timer = window.setInterval(poll, 30000);
-    return () => { cancelled = true; window.clearInterval(timer); };
-  }, [generations]);
+    const timer=window.setInterval(poll,30000);
+    return()=>{cancelled=true;window.clearInterval(timer);};
+  },[hasActiveJobs]);
 
   const onSelectImages = async (event,characterId=null) => {
     if(imageUploadingRef.current)return false;
@@ -625,7 +630,7 @@ export default function Video() {
     });
     setExpiredOutput(null);
 
-    setInspector("main");
+    setInspector("main");setViewingStoryClip(null);
     setActiveWorkspace(tool.workspace);
     setActiveToolId(tool.id);
     setActiveId("new");
@@ -866,7 +871,7 @@ export default function Video() {
   };
 
   const createVideo = async () => {
-    if(submittingRef.current||assemblyController.current)return;
+    if(submittingRef.current||assemblyController.current||viewingStoryClip)return;
     if (!selectedModel) return toast.error("No verified model is available for this tool.");
     if(audioUploading||imageUploadingRef.current||referenceBusy)return toast.error("Wait for uploads to finish.");
     if(selectedScene&&scenes.find(s=>s.id===selectedScene)?.seconds!==Number(duration))return toast.error("Select a supported duration for this scene before generating.");
@@ -1138,7 +1143,7 @@ export default function Video() {
   const storyReady=Boolean(scenes.length&&scenes.every(s=>{const g=generations.find(row=>row.id===s.generationId);return g&&["completed","completed_settlement_pending"].includes(g.status)&&!isVideoOutputExpired(g);}));
   const storySignature=scenes.map(s=>s.id+":"+s.generationId+":"+s.seconds).join("|");
   const assembledMovie=sceneMovie?.signature===storySignature?sceneMovie:null;
-  const storyPanel=sceneCapable&&inspector==="scenes"&&settingsTab==="settings"&&scenes.length>0&&!selectedScene;
+  const storyPanel=sceneCapable&&inspector==="scenes"&&settingsTab==="settings"&&scenes.length>0&&!selectedScene&&!viewingStoryClip;
   const storyDrafts=scenes.filter(s=>!s.generationId),storyPrices=storyDrafts.map(s=>scenePrice(s.seconds));
   const storyEstimate=storyPrices.length&&storyPrices.every(Number.isFinite)?storyPrices.reduce((sum,value)=>sum+value,0):null;
   const storyCompleted=scenes.filter(s=>{const g=generations.find(row=>row.id===s.generationId);return g&&["completed","completed_settlement_pending"].includes(g.status)&&!isVideoOutputExpired(g);}).length;
@@ -1147,7 +1152,7 @@ export default function Video() {
   const storyAction=()=>{if(!storyActionReady)return;if(assembledMovie)downloadBlob(assembledMovie.blob,"hudby-story."+(assembledMovie.blob.type.includes("mp4")?"mp4":"webm"));else if(storyReady)void assembleStoryboard();else void submitStoryboard(storyDrafts);};
   const referenceCapable=Boolean(selectedModel&&(activeTool.mode==="frames"||activeTool.mode==="references"||activeTool.modelPool==="avatar")&&imageInputLimit>images.length);
   const inspectorOptions=[{id:"characters",label:"Characters",description:"Your reusable portraits"},...(avatarMode?[{id:"voice",label:"Voice track",description:audioUpload?"Narration attached":"Generate or upload narration"},{id:"performance",label:"Performance",description:"Expression and motion"}]:[]),...(referenceCapable?[{id:"references",label:"Reference library",description:"Choose an existing image",disabled:referenceBusy||submitting}]:[]),...(sceneCapable?[{id:"scenes",label:"Scenes",description:scenes.length?plannedSeconds+"s · "+scenes.length+" clips":"Plan a longer video"},{id:"direction",label:"Creative direction",description:"Camera, lighting and action"}]:[]),...(sceneCapable||activeTool.requiresParent?[{id:"sound",label:"Voice & sound",description:"Native audio, narration and music"}]:[]),...(selectedModel?.hudby_allowed_passthrough_parameters?.length||durationControlActive&&(supportedQualities.length>1||selectedModel?.hudby_seed_enabled)?[{id:"advanced",label:"Advanced",description:"Model-specific options"}]:[])];
-  const canSubmit = !storyPanel && !assemblyProgress && !referenceBusy && !imageUploading && !sceneDurationMismatch && !loading && !submitting && Boolean(selectedModel) &&
+  const canSubmit = !storyPanel && !viewingStoryClip && !assemblyProgress && !referenceBusy && !imageUploading && !sceneDurationMismatch && !loading && !submitting && Boolean(selectedModel) &&
     !(activeTool.requiresVideoUpload && (!videoUpload || videoUploading)) &&
     !(activeTool.requiresAudioUpload && (!audioUpload || audioUploading)) &&
     !(activeTool.requiresParent && !selectedParentGeneration) &&
@@ -1241,7 +1246,7 @@ export default function Video() {
               </div>
             </div>}
             <div className="stage">
-              {storyPanel?<div className="si-story-stage"><div className="si-story-stage-head"><span><Film size={16}/> STORYBOARD</span><strong>{plannedSeconds}s · {scenes.length} scenes</strong></div>{assembledMovie?<><video src={assembledMovie.url} controls playsInline className="si-story-player"/><div className="si-story-stage-actions"><button type="button" className="studio-output-action" onClick={()=>setEditorIntent({media:"video",edit:"Clip",direct:true,sceneMovie:true})}><Film size={15}/> Open editor</button><button type="button" className="studio-output-action studio-output-action--primary" onClick={storyAction}><ArrowDownToLine size={15}/> Download video</button></div></>:<><div className="si-story-stage-title"><h3>{assemblyProgress?"Assembling your film":storyReady?"Your story is ready to assemble":batchLabel?"Submitting your story":storyCompleted?"Your story is taking shape":"Bring your story to life"}</h3><p>{assemblyProgress||batchLabel||(storyReady?"Join the finished scenes into one continuous video.":storyCompleted+" of "+scenes.length+" scenes ready. Review your scene descriptions in the right panel.")}</p></div><div className="si-story-progress" role="progressbar" aria-label="Completed scenes" aria-valuemin={0} aria-valuemax={scenes.length} aria-valuenow={storyCompleted}><span style={{width:100*storyCompleted/scenes.length+"%"}}/></div><div className="si-story-stage-scenes">{scenes.map((s,i)=>{const g=generations.find(row=>row.id===s.generationId),done=g&&["completed","completed_settlement_pending"].includes(g.status)&&!isVideoOutputExpired(g);return <div key={s.id}><span className={"si-story-stage-index"+(done?" ready":"")}>{done?"✓":i+1}</span><div><strong>Scene {i+1}</strong><small>{s.prompt||"Add a description"}</small></div><span>{s.seconds}s</span></div>;})}</div></>}</div>:<>
+              {viewingStoryClip&&<div className="si-story-clip-return"><button type="button" onClick={()=>openInspector("scenes")}><ChevronUp size={14}/> Back to storyboard</button><span>Scene {scenes.findIndex(s=>s.id===viewingStoryClip)+1} of {scenes.length}</span></div>}{storyPanel?<div className="si-story-stage"><div className="si-story-stage-head"><span><Film size={16}/> STORYBOARD</span><strong>{plannedSeconds}s · {scenes.length} scenes</strong></div>{assembledMovie?<><video src={assembledMovie.url} controls playsInline className="si-story-player"/><div className="si-story-stage-actions"><button type="button" className="studio-output-action" onClick={()=>setEditorIntent({media:"video",edit:"Clip",direct:true,sceneMovie:true})}><Film size={15}/> Open editor</button><button type="button" className="studio-output-action studio-output-action--primary" onClick={storyAction}><ArrowDownToLine size={15}/> Download video</button></div></>:<><div className="si-story-stage-title"><h3>{assemblyProgress?"Assembling your film":storyReady?"Your story is ready to assemble":batchLabel?"Submitting your story":storyCompleted?"Your story is taking shape":"Bring your story to life"}</h3><p>{assemblyProgress||batchLabel||(storyReady?"Join the finished scenes into one continuous video.":storyCompleted+" of "+scenes.length+" scenes ready. Review your scene descriptions in the right panel.")}</p></div><div className="si-story-progress" role="progressbar" aria-label="Completed scenes" aria-valuemin={0} aria-valuemax={scenes.length} aria-valuenow={storyCompleted}><span style={{width:100*storyCompleted/scenes.length+"%"}}/></div><div className="si-story-stage-scenes">{scenes.map((s,i)=>{const g=generations.find(row=>row.id===s.generationId),done=g&&["completed","completed_settlement_pending"].includes(g.status)&&!isVideoOutputExpired(g);return <div key={s.id}><span className={"si-story-stage-index"+(done?" ready":"")}>{done?"✓":i+1}</span><div><strong>Scene {i+1}</strong><small>{s.prompt||"Add a description"}</small></div><span>{s.seconds}s</span></div>;})}</div></>}</div>:<>
               {activeGeneration && <DotGrid className="studio-dot-grid" baseColor="#350068" activeColor="#ffffff" shape="circle" dotSize={4} gap={12} proximity={220} strength={0.5} swell={0.15} glow={0.25} fade={0.5} intro mouseInteraction />}
               <div id="intro" className={activeGeneration ? "" : "studio-empty-state"}>
                 {!activeGeneration && <>
@@ -1307,7 +1312,7 @@ export default function Video() {
                 </div>}
                 {(activeTool.modelPool==="generation"||activeTool.requiresParent)&&<div className="scc-composer-assets"><SoundtrackInput key={"composer-"+(activeId||"draft")} compact track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/><HelpTip text="Uploaded music or narration is mixed in the editor. It is not a native AI voice reference."/></div>}
                 {(activeTool.requiresAudioUpload||nativeVoiceAttached)&&<div className="scc-composer-assets">{audioUpload?<AudioAttachment track={audioUpload} role="AI voice reference" compact disabled={submitting||audioUploading} onRemove={removeAudioUpload}/>:<button type="button" className="scc-add" disabled={submitting||audioUploading} onClick={()=>audioFileRef.current?.click()}>{audioUploading?<Loader2 size={14} className="animate-spin"/>:<Mic size={14}/>} {audioUploading?"Uploading…":"Add WAV voice track"}</button>}</div>}
-                {activeTool.modelPool==="generation"&&(visualStyle||selectedScene)&&<div className="scc-composer-assets">{visualStyle&&<SelectedStyle value={visualStyle} custom={customStyle} disabled={submitting} onClear={()=>setVisualStyle("")}/>}{selectedScene&&<span className="gsg-chip">Scene {scenes.findIndex(s=>s.id===selectedScene)+1}<button type="button" disabled={submitting} onClick={()=>setSelectedScene(null)} aria-label="Clear scene"><X size={13}/></button></span>}</div>}
+                {activeTool.modelPool==="generation"&&(visualStyle||selectedScene)&&<div className="scc-composer-assets">{visualStyle&&<SelectedStyle value={visualStyle} custom={customStyle} disabled={submitting} onClear={()=>setVisualStyle("")}/>}{selectedScene&&<span className="gsg-chip">Scene {scenes.findIndex(s=>s.id===selectedScene)+1}<button type="button" disabled={submitting} onClick={()=>{setSelectedScene(null);openInspector("scenes");}} aria-label="Return to storyboard"><X size={13}/></button></span>}</div>}
                 {activeTool.id !== "video-upscaling" && <textarea className="pr" id="video-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); createVideo(); } }} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} aria-label={activeTool.promptLabel || "Video prompt"} />}
                 {activeTool.requiresConsent && <label className="cons"><input type="checkbox" checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} /><span>I have permission to use this person's likeness and voice, and the uploaded image and script do not violate their rights.</span></label>}
                 </>}
@@ -1518,7 +1523,7 @@ export default function Video() {
 
                 </section>}
 
-                {sceneCapable&&<section hidden={inspector!=="scenes"} className="sec si-scenes-panel" data-sec="scene-plan"><ScenePlanner forceOpen supported={sceneDurations} currentDuration={duration} requestedLength={null} priceForScene={scenePrice} onGenerateAll={submitStoryboard} batchBusy={Boolean(batchLabel)} batchLabel={batchLabel} batchReason={batchReason} batchError={batchError} onStop={()=>{stopBatch.current=true;}} onAssemble={storyReady?assembleStoryboard:null} assembling={Boolean(assemblyProgress)} assemblyProgress={assemblyProgress} onCancelAssembly={()=>assemblyController.current?.abort()} onDownload={assembledMovie?()=>downloadBlob(assembledMovie.blob,"hudby-story."+(assembledMovie.blob.type.includes("mp4")?"mp4":"webm")):null} onEditMovie={assembledMovie?()=>setEditorIntent({media:"video",edit:"Clip",direct:true,sceneMovie:true}):null} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setInspector("main");setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{if(batchRequests.current.size){toast.error("Resolve the unconfirmed storyboard submission before changing the plan.");return;}const previous=scenes.find(s=>s.id===selectedScene),updated=next.find(s=>s.id===selectedScene);setScenes(next);if(!updated)setSelectedScene(null);else if(previous){if(updated.seconds!==previous.seconds){setDuration(String(updated.seconds));setDurationDraft(String(updated.seconds));}if(updated.prompt!==previous.prompt)setPrompt(updated.prompt);}}} selected={selectedScene} disabled={submitting||modelRefreshing||Boolean(assemblyProgress)} generations={generations} onSelect={scene=>{if(batchRequests.current.has(scene.id)){toast.error('Retry the unconfirmed scene through Generate story to reuse its request ID.');return;}setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/></section>}
+                {sceneCapable&&<section hidden={inspector!=="scenes"} className="sec si-scenes-panel" data-sec="scene-plan"><ScenePlanner forceOpen supported={sceneDurations} currentDuration={duration} requestedLength={null} priceForScene={scenePrice} onGenerateAll={submitStoryboard} batchBusy={Boolean(batchLabel)} batchLabel={batchLabel} batchReason={batchReason} batchError={batchError} onStop={()=>{stopBatch.current=true;}} onAssemble={storyReady?assembleStoryboard:null} assembling={Boolean(assemblyProgress)} assemblyProgress={assemblyProgress} onCancelAssembly={()=>assemblyController.current?.abort()} onDownload={assembledMovie?()=>downloadBlob(assembledMovie.blob,"hudby-story."+(assembledMovie.blob.type.includes("mp4")?"mp4":"webm")):null} onEditMovie={assembledMovie?()=>setEditorIntent({media:"video",edit:"Clip",direct:true,sceneMovie:true}):null} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setViewingStoryClip(scene.id);setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{if(batchRequests.current.size){toast.error("Resolve the unconfirmed storyboard submission before changing the plan.");return;}const previous=scenes.find(s=>s.id===selectedScene),updated=next.find(s=>s.id===selectedScene);setScenes(next);if(!updated)setSelectedScene(null);else if(previous){if(updated.seconds!==previous.seconds){setDuration(String(updated.seconds));setDurationDraft(String(updated.seconds));}if(updated.prompt!==previous.prompt)setPrompt(updated.prompt);}}} selected={selectedScene} disabled={submitting||modelRefreshing||Boolean(assemblyProgress)} generations={generations} onSelect={scene=>{if(batchRequests.current.has(scene.id)){toast.error('Retry the unconfirmed scene through Generate story to reuse its request ID.');return;}setViewingStoryClip(null);setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/></section>}
                 {activeTool.modelPool === "generation" && <details open={inspector==="direction"} className="sec video-studio__creative-settings" data-sec="creative-direction">
                   <summary className="lab">Camera & direction <span>Optional</span></summary>
                   <label className="hint" htmlFor="video-shot-composition">Shot composition</label>
@@ -1561,13 +1566,13 @@ export default function Video() {
                 <div className="lh"><b>Your videos</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}
                 {!loading && generations.length === 0 && <div className="empty2"><b>Nothing here yet</b>Everything you create appears here for 24 hours.</div>}
-                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setSelectedScene(null); setActiveId(item.id); setPreviewUrl(""); setAnalysisResult(""); setPrompt(item.prompt || ""); setComposerExpanded(false); setExpiredOutput(item.status === "expired" || isVideoOutputExpired(item) ? item : null); }} title={item.prompt || item.model}>
+                <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setViewingStoryClip(null);setSelectedScene(null); setActiveId(item.id); setPreviewUrl(""); setAnalysisResult(""); setPrompt(item.prompt || ""); setComposerExpanded(false); setExpiredOutput(item.status === "expired" || isVideoOutputExpired(item) ? item : null); }} title={item.prompt || item.model}>
                   <span className="history-tile__icon"><Film size={18} /></span><b>{item.prompt || VIDEO_STUDIO_TOOL_MAP[item.settings?.tool]?.label || "Untitled video"}</b><small>{item.model}</small><em>{statusLabels[item.status] || item.status}</em>
                 </button>)}</div>
               </>}
             </div>
             {!storyPanel&&<div className="costbox">
-              <div><small>{sceneCapable&&scenes.length?"Estimated credits · current clip":"Estimated credits"}</small><b><Sparkles size={14} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}<em>credits</em></b></div>
+              <div><small>{selectedScene?"Estimated credits · current clip":"Estimated credits"}</small><b><Sparkles size={14} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}<em>credits</em></b></div>
               <span>{estimatedCost === null ? "Set model and options to see estimate." : "Provider estimate · final charge may vary."}</span>
             </div>}
             <div className="note"><Clock3 size={14} />Outputs are kept privately for 24 hours, then deleted.</div>
@@ -1576,7 +1581,7 @@ export default function Video() {
       </div>
 
       <input ref={audioFileRef} type="file" accept="audio/wav,audio/x-wav,audio/wave,audio/vnd.wave,.wav" onChange={uploadAudioFile} style={{display:"none"}} disabled={audioUploading||submitting}/>
-      {editorIntent && <StudioEditorLauncher kind="video" intent={editorIntent} suspended={editorSuspended} onResume={()=>setEditorSuspended(false)} generatedResult={activeGeneration&&["completed","completed_settlement_pending"].includes(activeGeneration.status)&&previewUrl&&!activeOutputExpired&&!busy?{url:previewUrl,name:activeGeneration.prompt||"Generated video"}:null} aiTools={VIDEO_STUDIO_TOOLS.filter(t=>t.id==="text-to-video"||t.workspace==="edit"&&t.requiresVideoUpload).map(t=>({...t,available:getVideoStudioModelPool(t,modelCatalog).length>0}))} onAIEdit={editWithAI} track={activeSoundtrack} current={editorIntent.sceneMovie&&assembledMovie?{url:assembledMovie.url,name:"Storyboard movie"}:previewUrl&&!activeOutputExpired?{url:previewUrl,name:activeGeneration?.prompt||"Generated video"}:videoUpload?.previewUrl?{url:videoUpload.previewUrl,name:videoUpload.name}:null} onClose={()=>{setEditorSuspended(false);setEditorIntent(null);}} onSaved={()=>{setEditorSuspended(false);setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"video",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
+      {editorIntent && <StudioEditorLauncher kind="video" intent={editorIntent} suspended={editorSuspended} onResume={()=>setEditorSuspended(false)} generatedResult={activeGeneration&&["completed","completed_settlement_pending"].includes(activeGeneration.status)&&previewUrl&&!activeOutputExpired&&!busy?{url:previewUrl,name:activeGeneration.prompt||"Generated video"}:null} aiTools={VIDEO_STUDIO_TOOLS.filter(t=>t.id==="text-to-video"||t.workspace==="edit"&&t.requiresVideoUpload).map(t=>({...t,available:getVideoStudioModelPool(t,modelCatalog).length>0}))} onAIEdit={editWithAI} track={editorIntent.sceneMovie?null:activeSoundtrack} current={editorIntent.sceneMovie&&assembledMovie?{url:assembledMovie.url,name:"Storyboard movie"}:previewUrl&&!activeOutputExpired?{url:previewUrl,name:activeGeneration?.prompt||"Generated video"}:videoUpload?.previewUrl?{url:videoUpload.previewUrl,name:videoUpload.name}:null} onClose={()=>{setEditorSuspended(false);setEditorIntent(null);}} onSaved={()=>{setEditorSuspended(false);setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"video",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
     </div>
   );
 }

@@ -56,3 +56,13 @@ export function planStoryDurations(total,supported,script){
  }
  return best[count][target]?.clips||null;
 }
+
+// Retain existing clips for exact prompt/duration matches, including reordered scenes.
+export function reconcileScenePlan(previous,next){
+ const used=new Set();
+ return next.map(scene=>{
+  const match=previous.find(old=>!used.has(old.id)&&old.seconds===scene.seconds&&old.prompt.trim()===scene.prompt.trim());
+  if(!match)return scene;
+  used.add(match.id);return {...scene,id:match.id,generationId:match.generationId||null};
+ });
+}
