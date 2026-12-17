@@ -145,7 +145,7 @@ Deno.test("video model discovery preserves typed capabilities and provider passt
   }];
   const openRouter = async (path: string) => new Response(JSON.stringify({
     data: path === "/videos/models" ? [model] : path === "/models?output_modalities=video" ? metadata : [],
-  }), { status: 200, headers: { "Content-Type": "application/json" } }));
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
   const catalog = await getVideoStudioCatalog(openRouter, () => [], new Set());
   const discovered = catalog.tool_models.avatar.find((item: any) => item.id === "heygen/avatar-iv");
   assert(discovered, "HeyGen avatar should be discovered from typed input descriptors");
