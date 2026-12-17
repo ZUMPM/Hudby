@@ -146,6 +146,7 @@ export default function Video() {
   const [expiredOutput, setExpiredOutput] = useState(null);
   const [prompt, setPrompt] = useState("");
   const [editorIntent,setEditorIntent]=useState(null);
+  const [editorSuspended,setEditorSuspended]=useState(false);
   const openWorkspace=(options)=>{if(options.edit||options.template)setEditorIntent(options);else navigate("/library?"+new URLSearchParams(options).toString());};
   const [storyBeats,setStoryBeats]=useState(["","",""]);
   const [dialogueDirection,setDialogueDirection]=useState("");
@@ -735,14 +736,16 @@ export default function Video() {
   };
 
   const editWithAI=async(toolId,source)=>{
-    const tool=VIDEO_STUDIO_TOOL_MAP[toolId];
-    if(!tool?.requiresVideoUpload||!getVideoStudioModelPool(tool,modelCatalog).length)throw new Error("No verified model is available for this AI edit.");
-    if(!source?.blob?.size||source.blob.type!=="video/mp4")throw new Error("This AI tool requires an MP4 source. Export as MP4 or choose an MP4 video.");
-    if(audioUploading||videoUploading||submittingRef.current)throw new Error("Wait for the current operation to finish.");
-    const model=getVideoStudioModelPool(tool,modelCatalog)[0];
-    const attached=await uploadVideoFile(new File([source.blob],"editor-source.mp4",{type:"video/mp4"}),{bytes:Number(model.hudby_max_input_bytes||100*1024*1024),seconds:Number(model.hudby_max_duration_seconds||0)||null});
-    if(!attached)throw new Error("Could not prepare the source. Your editor is still open.");
-    await selectTool(tool);setComposerExpanded(true);setEditorIntent(null);
+    const tool=VIDEO_STUDIO_TOOL_MAP[toolId],pool=tool?getVideoStudioModelPool(tool,modelCatalog):[];
+    if(!tool||!pool.length||(!tool.requiresVideoUpload&&tool.id!=="text-to-video"))throw new Error("No verified model is available for this workflow.");
+    if(audioUploading||videoUploading||submittingRef.current||busy)throw new Error("Wait for the current operation to finish.");
+    if(tool.requiresVideoUpload){
+      if(!source?.blob?.size||source.blob.type!=="video/mp4")throw new Error("This AI tool requires an MP4 source.");
+      const model=pool[0];
+      const attached=await uploadVideoFile(new File([source.blob],"editor-source.mp4",{type:"video/mp4"}),{bytes:Number(model.hudby_max_input_bytes||100*1024*1024),seconds:Number(model.hudby_max_duration_seconds||0)||null});
+      if(!attached)throw new Error("Could not prepare the source. Your editor remains open.");
+    }
+    await selectTool(tool);setComposerExpanded(true);setEditorSuspended(true);
   };
   const removeVideoUpload = async () => {
     if (!videoUpload) return;
@@ -1447,7 +1450,7 @@ export default function Video() {
       </div>
 
       <input ref={audioFileRef} type="file" accept="audio/wav,audio/x-wav,audio/wave,audio/vnd.wave,.wav" onChange={uploadAudioFile} style={{display:"none"}} disabled={audioUploading||submitting}/>
-      {editorIntent && <StudioEditorLauncher kind="video" intent={editorIntent} aiTools={VIDEO_STUDIO_TOOLS.filter(t=>t.workspace==="edit"&&t.requiresVideoUpload).map(t=>({...t,available:getVideoStudioModelPool(t,modelCatalog).length>0}))} onAIEdit={editWithAI} track={activeSoundtrack} current={previewUrl&&!activeOutputExpired?{url:previewUrl,name:activeGeneration?.prompt||"Generated video"}:videoUpload?.previewUrl?{url:videoUpload.previewUrl,name:videoUpload.name}:null} onClose={()=>setEditorIntent(null)} onSaved={()=>{setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"video",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
+      {editorIntent && <StudioEditorLauncher kind="video" intent={editorIntent} suspended={editorSuspended} onResume={()=>setEditorSuspended(false)} generatedResult={activeGeneration&&["completed","completed_settlement_pending"].includes(activeGeneration.status)&&previewUrl&&!activeOutputExpired&&!busy?{url:previewUrl,name:activeGeneration.prompt||"Generated video"}:null} aiTools={VIDEO_STUDIO_TOOLS.filter(t=>t.id==="text-to-video"||t.workspace==="edit"&&t.requiresVideoUpload).map(t=>({...t,available:getVideoStudioModelPool(t,modelCatalog).length>0}))} onAIEdit={editWithAI} track={activeSoundtrack} current={previewUrl&&!activeOutputExpired?{url:previewUrl,name:activeGeneration?.prompt||"Generated video"}:videoUpload?.previewUrl?{url:videoUpload.previewUrl,name:videoUpload.name}:null} onClose={()=>{setEditorSuspended(false);setEditorIntent(null);}} onSaved={()=>{setEditorSuspended(false);setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"video",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
     </div>
   );
 }

@@ -155,6 +155,7 @@ export default function ImageStudio() {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [prompt, setPrompt] = useState("");
   const [editorIntent,setEditorIntent]=useState(null);
+  const [editorSuspended,setEditorSuspended]=useState(false);
   const openWorkspace=(options)=>{if(options.edit||options.template)setEditorIntent(options);else navigate("/library?"+new URLSearchParams(options).toString());};
   const [imageStyle,setImageStyle]=useState("");
   const [customStyle,setCustomStyle]=useState("");
@@ -478,6 +479,19 @@ export default function ImageStudio() {
     setReferences(nextReferences);
   };
 
+  const editWithAI=async(toolId,source)=>{
+    const group=Object.entries(TOOL_CATALOG).find(([workspace,tools])=>workspace!=="ANALYZE"&&tools.some(t=>t.id===toolId));
+    if(!group||submitting||pendingRequestId)throw new Error("Wait for the current request to finish.");
+    const [workspace,tools]=group,tool=tools.find(t=>t.id===toolId);
+    if(tool.requiresReference){
+      if(!source?.blob?.size||source.blob.size>5*1024*1024||!["image/png","image/jpeg","image/webp"].includes(source.blob.type))throw new Error("Use a supported canvas image up to 5 MB.");
+      if(!models.some(m=>m.supported_parameters?.input_references?.type==="range"))throw new Error("No compatible image editing model.");
+      const file=new File([source.blob],source.name,{type:source.blob.type}),preview_url=URL.createObjectURL(file);
+      previewUrlsRef.current.push(preview_url);replaceReferences([{file,name:file.name,type:file.type,preview_url}]);
+    }else replaceReferences([]);
+    if(markupReference?.preview_url){URL.revokeObjectURL(markupReference.preview_url);previewUrlsRef.current=previewUrlsRef.current.filter(url=>url!==markupReference.preview_url);}setMarkupReference(null);
+    setActiveWorkspace(workspace);setSelectedTool(toolId);setActiveId(null);setActiveImageIndex(0);setPrompt("");setAnalysisResult(null);setSettingsTab("settings");setComposerExpanded(true);setEditorSuspended(true);
+  };
   const removeReference = (reference) => {
     replaceReferences(references.filter((item) => item !== reference));
   };
@@ -1218,7 +1232,7 @@ export default function ImageStudio() {
 
       </div>
 
-      {editorIntent && <StudioEditorLauncher kind="image" intent={editorIntent} current={activeImage?.url&&!activeImageExpired?{url:activeImage.url,name:activeGeneration?.prompt||"Generated image"}:null} onClose={()=>setEditorIntent(null)} onSaved={()=>{setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"image",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
+      {editorIntent && <StudioEditorLauncher kind="image" intent={editorIntent} suspended={editorSuspended} onResume={()=>setEditorSuspended(false)} generatedResult={activeGeneration&&activeImage?.url&&!activeImageExpired&&!submitting?{url:activeImage.url,name:activeGeneration.prompt||"Generated image"}:null} onAIEdit={editWithAI} aiTools={[TOOL_CATALOG.CREATE[0],...TOOL_CATALOG.EDIT].map(t=>({...t,available:t.requiresReference?models.some(m=>m.supported_parameters?.input_references?.type==="range"):models.length>0}))} current={activeImage?.url&&!activeImageExpired?{url:activeImage.url,name:activeGeneration?.prompt||"Generated image"}:null} onClose={()=>{setEditorSuspended(false);setEditorIntent(null);}} onSaved={()=>{setEditorSuspended(false);setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"image",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
     </div>
   );
 }
