@@ -96,7 +96,7 @@ Deno.test("video catalog exposes only workflows with matching modalities and ver
   assert(imageModel?.supports_references === true, "image reference model should be available");
   assertEquals(imageModel.hudby_input_image_cost_cents, 2, "cents-denominated image SKU should not be multiplied by 100");
   assertEquals(imageModel.hudby_frame_images_enabled, true);
-  assertEquals(catalog.tool_models.editing.map((model: any) => model.id), ["black-forest-labs/flux-video-edit", "provider/dynamic-video-editor"]);
+  assertEquals(catalog.tool_models.editing.map((model: any) => model.id), ["black-forest-labs/flux-video-edit", "provider/dynamic-video-editor", "x-ai/grok-imagine-video"]);
   const dynamicEditor = catalog.tool_models.editing.find((model: any) => model.id === "provider/dynamic-video-editor");
   assert(dynamicEditor?.hudby_capabilities?.includes("video_to_video"), "models advertising the edit task should be eligible for editing workflows");
   const upscaleModel = catalog.tool_models.upscale.find((model: any) => model.id === "black-forest-labs/flux-video-upscale");
