@@ -28,3 +28,17 @@ export function createScenePlan(total,supported,script){
  const parts=splitSceneScript(script,durations.length);
  return durations.map((seconds,i)=>({id:crypto.randomUUID(),seconds,prompt:parts[i],generationId:null}));
 }
+
+export const SCENE_LIMIT=12, PROJECT_SECONDS_LIMIT=180;
+export function sceneTotal(scenes){return scenes.reduce((sum,s)=>sum+Number(s.seconds||0),0);}
+export function nextSceneDuration(scenes,supported,target){
+ const remaining=Number(target)-sceneTotal(scenes);
+ const capacity=PROJECT_SECONDS_LIMIT-sceneTotal(scenes);
+ if(scenes.length>=SCENE_LIMIT)return null;
+ const options=supported.filter(d=>Number.isInteger(d)&&d>0&&d<=capacity).sort((a,b)=>b-a);
+ return options.find(d=>d<=remaining)??options[0]??null;
+}
+export function changeSceneDuration(scenes,id,seconds,supported){
+ if(!supported.includes(seconds)||sceneTotal(scenes)-Number(scenes.find(s=>s.id===id)?.seconds||0)+seconds>PROJECT_SECONDS_LIMIT)return scenes;
+ return scenes.map(s=>s.id===id&&s.seconds!==seconds?{...s,seconds,generationId:null}:s);
+}

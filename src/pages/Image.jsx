@@ -1160,15 +1160,15 @@ export default function ImageStudio() {
                     {supported.size?.type === "boolean" && <label className="image-control"><span>Custom size</span><input className="fld" value={settings.size || ""} onChange={(event) => updateSetting("size", event.target.value)} placeholder="e.g. 2048x2048" /></label>}
                   </div>
                 </section>}
-                {!isAnalyze && <section className="sec image-studio__additional-settings" data-sec="additional-settings">
-                  <div>
+                {!isAnalyze && (seedSupported||compressionRange&&["jpeg","webp"].includes(String(settings.output_format||"").toLowerCase())||supportsGif&&gifEnabled) && <details className="sec studio-advanced-settings" data-sec="additional-settings"><summary className="lab">Advanced <span>Optional</span></summary>
+                  <div className="studio-advanced-body">
                     {seedSupported && <label className="image-control"><span>Seed (optional)</span><input className="fld" type="number" min="0" value={settings.seed || ""} onChange={(event) => updateSetting("seed", event.target.value)} placeholder="Random" /></label>}
                     {compressionRange && ["jpeg", "webp"].includes(String(settings.output_format || "").toLowerCase()) && <label className="image-control"><span>Output compression · {settings.output_compression ?? 90}</span><input type="range" min={compressionRange.min} max={compressionRange.max} value={settings.output_compression ?? 90} onChange={(event) => updateSetting("output_compression", Number(event.target.value))} /> </label>}
                     {supportsGif && gifEnabled && <label className="image-control"><span>Animation frames</span><input className="fld" type="number" min="2" max="64" value={settings.frame_count || 8} onChange={(event) => updateSetting("frame_count", Math.max(2, Math.min(64, Number(event.target.value) || 2)))} /></label>}
                     {supportsGif && gifEnabled && <label className="image-control"><span>Frame duration (ms)</span><input className="fld" type="number" min="20" max="2000" value={settings.frame_duration_ms || 500} onChange={(event) => updateSetting("frame_duration_ms", Math.max(20, Math.min(2000, Number(event.target.value) || 20)))} /></label>}
                     {/* Provider routing and data-policy controls intentionally stay on automatic defaults in Image Studio. */}
                   </div>
-                </section>}
+                </details>}
               </> : <>
                 <div className="lh"><b>Your images</b><span>{generations.length} saved</span></div>
                 {loading && <div className="empty2">Loading your library…</div>}

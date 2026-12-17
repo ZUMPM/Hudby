@@ -166,6 +166,8 @@ export default function Video() {
   const [customStyle,setCustomStyle]=useState("");
   const [scenes,setScenes]=useState([]);
   const [selectedScene,setSelectedScene]=useState(null);
+  const [requestedPlanLength,setRequestedPlanLength]=useState(null);
+  const openLongPlan=(seconds)=>{setRequestedPlanLength({seconds,revision:crypto.randomUUID()});setSettingsTab("settings");};
   const [soundDirection, setSoundDirection] = useState("");
   const [composerExpanded, setComposerExpanded] = useState(true);
   const [mode, setMode] = useState("text");
@@ -1237,23 +1239,7 @@ export default function Video() {
                   </div>}
                   <input ref={videoFileRef} type="file" accept="video/mp4,.mp4" onChange={uploadVideoFile} className="hidden" />
                 </section>}
-                {activeTool.modelPool === "generation" && <details className="sec video-studio__creative-settings" data-sec="creative-direction">
-                  <summary className="lab">Creative direction <span>Optional</span></summary>
-                  <label className="hint" htmlFor="video-shot-composition">Shot composition</label>
-                  <select id="video-shot-composition" className="fld" value={shotComposition} onChange={(event) => setShotComposition(event.target.value)} disabled={submitting}>
-                    <option value="">Model decides</option><option value="wide establishing shot">Wide establishing shot</option><option value="medium shot">Medium shot</option><option value="close-up">Close-up</option><option value="extreme close-up">Extreme close-up</option><option value="over-the-shoulder shot">Over the shoulder</option><option value="tracking shot">Tracking shot</option><option value="aerial shot">Aerial shot</option>
-                  </select>
-                  <label className="hint" htmlFor="video-camera-movement">Camera movement</label>
-                  <select id="video-camera-movement" className="fld" value={cameraMovement} onChange={(event) => setCameraMovement(event.target.value)} disabled={submitting}>
-                    <option value="">Model decides</option><option value="slow cinematic dolly-in">Slow dolly in</option><option value="smooth dolly-out">Dolly out</option><option value="slow orbit around the subject">Orbit</option><option value="steady tracking movement">Tracking</option><option value="subtle handheld camera">Handheld</option><option value="crane rise">Crane rise</option><option value="locked-off static camera">Static camera</option>
-                  </select>
-                  <label className="hint" htmlFor="video-lighting-style">Lighting</label>
-                  <select id="video-lighting-style" className="fld" value={lightingStyle} onChange={(event) => setLightingStyle(event.target.value)} disabled={submitting}>
-                    <option value="">Model decides</option><option value="soft natural daylight">Natural daylight</option><option value="warm golden-hour light">Golden hour</option><option value="dramatic cinematic lighting">Cinematic dramatic</option><option value="soft studio lighting">Studio softbox</option><option value="neon practical lighting">Neon</option><option value="low-key moody lighting">Low-key moody</option>
-                  </select>
-                  <div className="scc-label"><span>Direction guidance</span><HelpTip text="Camera, lighting and style are translated into prompt guidance, not unsupported model parameters."/></div>
-                  <StoryBeats beats={storyBeats} onChange={setStoryBeats} disabled={submitting}/>
-                </details>}
+
                 {activeTool.modelPool === "avatar" && <section className="sec" data-sec="avatar-script">
                   <div className="lab">Spoken script <span>Optional when uploading your own audio</span></div>
                   <textarea className="fld" rows={5} maxLength={5000} value={speechScript} onChange={(event) => setSpeechScript(event.target.value)} placeholder="Write the exact words your presenter should speak…" aria-label="Presenter spoken script" disabled={submitting} />
@@ -1318,7 +1304,7 @@ export default function Video() {
                   <div className="rngl"><span>{selectedModel.upscale_factor?.min ?? 1}×</span><span>{selectedModel.upscale_factor?.max ?? 4}×</span></div>
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec" data-sec="video-format">
-                  <div className="lab">Duration {supportedDurations.length>0&&<HelpTip text={"Maximum "+Math.max(...supportedDurations)+" seconds per clip for the selected model and pricing mode."}/>} <b>{duration ? duration + "s" : "—"}</b></div>
+                  <div className="studio-setting-heading">Video format</div><div className="lab">Clip duration {supportedDurations.length>0&&<HelpTip text={"Maximum "+Math.max(...supportedDurations)+" seconds per clip for the selected model and pricing mode."}/>} <b>{duration ? duration + "s" : "—"}</b></div>
                   <div className="video-duration-control">
                     <input
                       className={`fld video-duration-input${durationDraftInvalid ? " is-invalid" : ""}`}
@@ -1373,6 +1359,7 @@ export default function Video() {
                           : `Supported durations: ${supportedDurations.join(", ")} seconds.`)
                         : "No verified durations are available for this model."}
                   </p>
+                  {activeTool.id==="text-to-video"&&supportedDurations.length>0&&<button type="button" className="studio-long-plan" disabled={submitting||busy} onClick={()=>{const cap=Math.max(...supportedDurations),draft=Number(durationDraft);const next=Math.min(180,draft>cap?draft:Math.max(cap*2,Number(duration)||cap));openLongPlan(next);setDurationDraft(String(duration||supportedDurations[0]));}}><Film size={14}/><span>{durationDraftOutOfRange&&Number(durationDraft)>Math.max(...supportedDurations)?"Plan this longer video":"Plan a longer video"}</span><small>Max {Math.max(...supportedDurations)}s / clip</small></button>}
                   <div className="lab" style={{ marginTop: 14 }}>Resolution <b>{resolution || "—"}</b></div>
                   <div className="seg" role="group" aria-label="Video resolution">{supportedResolutions.map((value) => <button key={value} type="button" className={resolution === value ? "on" : ""} aria-pressed={resolution === value} onClick={() => setResolution(value)}>{value}</button>)}</div>
                   <div className="lab" style={{ marginTop: 14 }}>Aspect ratio <b>{aspectRatio || "—"}</b></div>
@@ -1381,8 +1368,26 @@ export default function Video() {
                     return <button key={ratio} type="button" className={"rt " + (aspectRatio === ratio ? "on" : "")} aria-pressed={aspectRatio === ratio} onClick={() => setAspectRatio(ratio)}><i style={{ width: shape[0], height: shape[1] }} />{ratio}</button>;
                   })}</div>
                   {supportedDurations.length === 0 && <p className="hint">The selected model has no verified duration and resolution combinations.</p>}
-                  {activeTool.id==="text-to-video"&&<ScenePlanner supported={supportedDurations.filter(d=>pricedOptions.some(option=>Number(option.duration)===d&&String(option.resolution)===String(selectedResolution)&&String(option.aspect_ratio)===String(aspectRatio||supportedRatios[0]||"")&&String(option.quality||"")===String(selectedQuality||"")))} currentDuration={duration} priceForScene={seconds=>modelPrice(selectedModel,seconds,selectedResolution,multiplier,pricingAudioMode,aspectRatio||supportedRatios[0],0,selectedQuality)} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{setScenes(next);if(!next.some(s=>s.id===selectedScene))setSelectedScene(null);}} selected={selectedScene} disabled={submitting||busy||modelRefreshing} generations={generations} onSelect={scene=>{setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/>}
+
                 </section>}
+                {activeTool.id==="text-to-video"&&<section className="sec studio-scene-section" data-sec="scene-planning">{activeTool.id==="text-to-video"&&<ScenePlanner supported={supportedDurations.filter(d=>pricedOptions.some(option=>Number(option.duration)===d&&String(option.resolution)===String(selectedResolution)&&String(option.aspect_ratio)===String(aspectRatio||supportedRatios[0]||"")&&String(option.quality||"")===String(selectedQuality||"")))} currentDuration={duration} requestedLength={requestedPlanLength} priceForScene={seconds=>modelPrice(selectedModel,seconds,selectedResolution,multiplier,pricingAudioMode,aspectRatio||supportedRatios[0],0,selectedQuality)} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{const previous=scenes.find(s=>s.id===selectedScene),updated=next.find(s=>s.id===selectedScene);setScenes(next);if(!updated)setSelectedScene(null);else if(previous){if(updated.seconds!==previous.seconds){setDuration(String(updated.seconds));setDurationDraft(String(updated.seconds));}if(updated.prompt!==previous.prompt)setPrompt(updated.prompt);}}} selected={selectedScene} disabled={submitting||busy||modelRefreshing} generations={generations} onSelect={scene=>{setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/>}</section>}
+                {activeTool.modelPool === "generation" && <details className="sec video-studio__creative-settings" data-sec="creative-direction">
+                  <summary className="lab">Camera & direction <span>Optional</span></summary>
+                  <label className="hint" htmlFor="video-shot-composition">Shot composition</label>
+                  <select id="video-shot-composition" className="fld" value={shotComposition} onChange={(event) => setShotComposition(event.target.value)} disabled={submitting}>
+                    <option value="">Model decides</option><option value="wide establishing shot">Wide establishing shot</option><option value="medium shot">Medium shot</option><option value="close-up">Close-up</option><option value="extreme close-up">Extreme close-up</option><option value="over-the-shoulder shot">Over the shoulder</option><option value="tracking shot">Tracking shot</option><option value="aerial shot">Aerial shot</option>
+                  </select>
+                  <label className="hint" htmlFor="video-camera-movement">Camera movement</label>
+                  <select id="video-camera-movement" className="fld" value={cameraMovement} onChange={(event) => setCameraMovement(event.target.value)} disabled={submitting}>
+                    <option value="">Model decides</option><option value="slow cinematic dolly-in">Slow dolly in</option><option value="smooth dolly-out">Dolly out</option><option value="slow orbit around the subject">Orbit</option><option value="steady tracking movement">Tracking</option><option value="subtle handheld camera">Handheld</option><option value="crane rise">Crane rise</option><option value="locked-off static camera">Static camera</option>
+                  </select>
+                  <label className="hint" htmlFor="video-lighting-style">Lighting</label>
+                  <select id="video-lighting-style" className="fld" value={lightingStyle} onChange={(event) => setLightingStyle(event.target.value)} disabled={submitting}>
+                    <option value="">Model decides</option><option value="soft natural daylight">Natural daylight</option><option value="warm golden-hour light">Golden hour</option><option value="dramatic cinematic lighting">Cinematic dramatic</option><option value="soft studio lighting">Studio softbox</option><option value="neon practical lighting">Neon</option><option value="low-key moody lighting">Low-key moody</option>
+                  </select>
+                  <div className="scc-label"><span>Action sequence</span><HelpTip text="Camera, lighting and action are prompt guidance for a single clip."/></div>
+                  <StoryBeats beats={storyBeats} onChange={setStoryBeats} disabled={submitting}/>
+                </details>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && supportedQualities.length > 1 && <section className="sec" data-sec="quality">
                   <div className="lab">Quality <span>{selectedQuality || "Default"}</span></div>
                   <div className="seg" role="group" aria-label="Video quality">
@@ -1390,17 +1395,18 @@ export default function Video() {
                   </div>
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && selectedModel?.hudby_seed_enabled && <section className="sec" data-sec="seed">
-                  <div className="lab">Seed <span>Optional</span></div>
+                  <div className="lab">Seed <HelpTip text="Reuse a seed with identical settings for more consistent results. Determinism is not guaranteed."/></div>
                   <input className="fld" type="number" min="0" step="1" inputMode="numeric" value={seed} onChange={(event) => setSeed(event.target.value)} placeholder="Random seed" disabled={submitting} />
-                  <p className="hint">Use the same seed and settings to make repeated outputs more consistent. Provider determinism is not guaranteed.</p>
+
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec video-studio__additional-settings" data-sec="additional-settings">
                   <div className="sw">
-                    <div><b>Generate audio <HelpTip text={audioControlNote||"Generate synchronized sound using the selected model. Cost follows the existing model pricing."}/></b></div>
+                    <div><b>AI-generated sound <HelpTip text={audioControlNote||"Generate synchronized sound using the selected model. Cost follows the existing model pricing."}/></b></div>
                     <button type="button" role="switch" className={"tg " + (generateAudio && selectedModel?.generate_audio === true ? "on" : "")} aria-checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable || activeTool.forceAudio || submitting} onClick={() => setGenerateAudio((value) => !value)} />
                   </div>
                   {activeTool.modelPool==="generation"&&selectedModel?.generate_audio===true&&(generateAudio||activeTool.forceAudio)&&<div className="scc-native-audio"><label htmlFor="video-sound-direction">Sound direction <HelpTip text="Describe ambience, sound effects or music for native audio generation."/></label><textarea id="video-sound-direction" className="fld" rows={2} value={soundDirection} onChange={e=>setSoundDirection(e.target.value)} placeholder="Rain, quiet footsteps, soft ambience…" maxLength={400} disabled={submitting}/><label htmlFor="video-dialogue-direction">Dialogue / voice <HelpTip text="Guide the spoken words, language or voice. Exact speech and timing depend on the selected model."/></label><textarea id="video-dialogue-direction" className="fld" rows={3} value={dialogueDirection} onChange={e=>setDialogueDirection(e.target.value)} placeholder="Character says… (optional)" maxLength={800} disabled={submitting}/></div>}
-                  <SoundtrackInput key={"settings-"+(activeId||"draft")} track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/>
+                  </section>}
+                {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec studio-mix-section" data-sec="audio-mix"><SoundtrackInput key={"settings-"+(activeId||"draft")} track={activeSoundtrack} onChange={updateSoundtrack} disabled={submitting} onError={message=>toast.error(message)} canEdit={Boolean(previewUrl&&!activeOutputExpired)} onEdit={()=>setEditorIntent({media:"video",edit:"Audio",direct:true})}/>
                 </section>}
               </> : <>
                 <div className="lh"><b>Your videos</b><span>{generations.length} saved</span></div>
