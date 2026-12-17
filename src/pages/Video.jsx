@@ -136,6 +136,7 @@ export default function Video() {
   const [expiredOutput, setExpiredOutput] = useState(null);
   const [prompt, setPrompt] = useState("");
   const [speechScript, setSpeechScript] = useState("");
+  const [avatarMotionPrompt, setAvatarMotionPrompt] = useState("");
   const [avatarExpressiveness, setAvatarExpressiveness] = useState("medium");
   const [avatarRemoveBackground, setAvatarRemoveBackground] = useState(false);
   const [cameraMovement, setCameraMovement] = useState("");
@@ -196,7 +197,7 @@ export default function Video() {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Advanced provider options must be a JSON object.");
     providerOptions = { ...parsed };
     if (activeTool.modelPool === "avatar") {
-      if (prompt.trim() && allowedProviderOptions.has("motion_prompt")) providerOptions.motion_prompt = prompt.trim();
+      if (avatarMotionPrompt.trim() && allowedProviderOptions.has("motion_prompt")) providerOptions.motion_prompt = avatarMotionPrompt.trim();
       if (allowedProviderOptions.has("expressiveness")) providerOptions.expressiveness = avatarExpressiveness;
       if (allowedProviderOptions.has("remove_background")) providerOptions.remove_background = avatarRemoveBackground;
     }
@@ -570,6 +571,7 @@ export default function Video() {
     setMode(tool.mode || "text");
     setPrompt("");
     setSpeechScript("");
+    setAvatarMotionPrompt("");
     setAvatarExpressiveness("medium");
     setAvatarRemoveBackground(false);
     setCameraMovement("");
@@ -1250,6 +1252,10 @@ export default function Video() {
                 </section>}
                 {activeTool.modelPool === "avatar" && <section className="sec" data-sec="avatar-controls">
                   <div className="lab">Presenter controls <span>HeyGen</span></div>
+                  {allowedProviderOptions.has("motion_prompt") && <>
+                    <label className="hint" htmlFor="video-avatar-motion-prompt">Movement and gesture direction</label>
+                    <textarea id="video-avatar-motion-prompt" className="fld" rows={3} maxLength={800} value={avatarMotionPrompt} onChange={(event) => setAvatarMotionPrompt(event.target.value)} placeholder="e.g. Natural eye contact, gentle head nods, relaxed shoulders and subtle hand gestures." disabled={submitting}/>
+                  </>}
                   {allowedProviderOptions.has("expressiveness") && <>
                     <label className="hint" htmlFor="video-avatar-expressiveness">Expression intensity</label>
                     <select id="video-avatar-expressiveness" className="fld" value={avatarExpressiveness} onChange={(event) => setAvatarExpressiveness(event.target.value)} disabled={submitting}>
