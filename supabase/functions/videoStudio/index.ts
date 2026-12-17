@@ -697,7 +697,8 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
     if (settings.generate_audio === true && model.generate_audio === true) payload.generate_audio = true;
   } else {
     payload.input_references = [{ type: "video_url", video_url: { url: videoMetadata.signed_url } }];
-    if (!isUpscale && model.hudby_supported_tasks?.includes("edit")) payload.task = "edit";
+    if (isUpscale && model.hudby_supported_tasks?.includes("upscale")) payload.task = "upscale";
+    else if (!isUpscale && model.hudby_supported_tasks?.includes("edit")) payload.task = "edit";
     if (isUpscale) {
       payload.upscale_factor = settings.upscale_factor;
       if (settings.creativity !== undefined) payload.creativity = settings.creativity;
