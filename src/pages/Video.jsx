@@ -1,4 +1,4 @@
-import StudioWorkflowPanel, { VIDEO_CREATE_PRESETS, VIDEO_EDIT_PRESETS } from "@/components/hudby/StudioWorkflowPanel";
+import StudioWorkflowPanel from "@/components/hudby/StudioWorkflowPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
@@ -1015,7 +1015,7 @@ export default function Video() {
 
         <div className="body">
           <nav className="card tools" aria-label="Video workflows" data-component="ToolList">
-            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting} onSelect={selectTool} presets={activeTool.analysis || activeTool.requiresAudioUpload || activeTool.requiresParent || activeTool.id === "video-upscaling" ? [] : activeTool.workspace === "edit" ? VIDEO_EDIT_PRESETS : VIDEO_CREATE_PRESETS} onPreset={(value) => setPrompt((current) => current.trim() ? current.trim().replace(/[,\s]+$/, "") + ", " + value : value)} onLibrary={() => navigate("/library")} />
+            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting} onSelect={selectTool} kind="video" toolIcons={VIDEO_TOOL_ICONS} onLibrary={(options) => navigate("/library?" + new URLSearchParams(options).toString())} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
@@ -1053,7 +1053,7 @@ export default function Video() {
                   ? { ...row, settings: { ...(row.settings || {}), output_status: "expired", output_expired: true, output_expired_at: row.settings?.output_expired_at || new Date().toISOString() } }
                   : row));
               }} />}
-              <div className="studio-output-actions">
+              <div className="studio-output-actions"><button type="button" className="studio-output-action" title="Open timeline editor" disabled={!previewUrl || activeOutputExpired} onClick={() => navigate("/library?" + new URLSearchParams({media:"video",edit:"Clip",asset:"video:"+activeGeneration.id}).toString())}><Film size={14}/><span>Edit timeline</span></button>
                 <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
                 <button type="button" className="studio-output-action studio-output-action--primary" title="Download video" aria-label="Download video" onClick={downloadVideo} disabled={!previewUrl || activeOutputExpired}><ArrowDownToLine size={14} /><span>Download</span></button>
               </div>
@@ -1108,7 +1108,7 @@ export default function Video() {
               </div>
               <div className="cbox">
                 {activeTool.requiresImages && <div className="slots">
-                  {activeTool.mode !== "frames" && <p className="hint">Up to {imageInputLimit} reference images · 2 MB each · 40 MB total.</p>}
+                  {activeTool.mode !== "frames" && <p className="hint">Up to {imageInputLimit} reference images · 2 MB each.</p>}
                   {Array.from({ length: imageSlotCount }).map((_, index) => {
                     const image = images[index];
                     const label = activeTool.mode === "frames" ? (frameSlotRoles[index] === "first_frame" ? "First frame" : "Last frame") : "Reference " + (index + 1);
@@ -1189,7 +1189,7 @@ export default function Video() {
                   <input ref={videoFileRef} type="file" accept="video/mp4,.mp4" onChange={uploadVideoFile} className="hidden" />
                 </section>}
                 {activeTool.modelPool === "generation" && <details className="sec video-studio__creative-settings" data-sec="creative-direction">
-                  <summary className="lab">Advanced creative direction <span>Optional</span></summary>
+                  <summary className="lab">Creative direction <span>Optional</span></summary>
                   <label className="hint" htmlFor="video-shot-composition">Shot composition</label>
                   <select id="video-shot-composition" className="fld" value={shotComposition} onChange={(event) => setShotComposition(event.target.value)} disabled={submitting}>
                     <option value="">Model decides</option><option value="wide establishing shot">Wide establishing shot</option><option value="medium shot">Medium shot</option><option value="close-up">Close-up</option><option value="extreme close-up">Extreme close-up</option><option value="over-the-shoulder shot">Over the shoulder</option><option value="tracking shot">Tracking shot</option><option value="aerial shot">Aerial shot</option>

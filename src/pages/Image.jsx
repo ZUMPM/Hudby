@@ -1,4 +1,4 @@
-import StudioWorkflowPanel, { IMAGE_CREATE_PRESETS, IMAGE_EDIT_PRESETS } from "@/components/hudby/StudioWorkflowPanel";
+import StudioWorkflowPanel from "@/components/hudby/StudioWorkflowPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
@@ -902,7 +902,7 @@ export default function ImageStudio() {
               setPrompt("");
               if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
               setAnalysisResult(null);
-            }} presets={isAnalyze ? [] : activeWorkspace === "EDIT" ? IMAGE_EDIT_PRESETS : IMAGE_CREATE_PRESETS} onPreset={(value) => setPrompt((current) => current.trim() ? current.trim().replace(/[,\s]+$/, "") + ", " + value : value)} onLibrary={() => navigate("/library")} />
+            }} kind="image" toolIcons={IMAGE_TOOL_ICONS} onLibrary={(options) => navigate("/library?" + new URLSearchParams(options).toString())} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
@@ -934,7 +934,7 @@ export default function ImageStudio() {
             </div>
             {activeImages.length > 0 && activeGeneration && <div className="studio-output-toolbar" aria-label="Image output actions">
               {activeImage?.expires_at && <TemporaryOutputNotice compact expiresAt={activeImage.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} isProviderHosted={activeImage.hosted_by !== "supabase"} onExpired={() => setNow(Date.now())} />}
-              <div className="studio-output-actions">
+              <div className="studio-output-actions"><button type="button" className="studio-output-action" title="Open canvas editor" disabled={activeImageExpired || !activeImage?.url} onClick={() => navigate("/library?" + new URLSearchParams({media:"image",edit:"Adjust",asset:"image:"+activeGeneration.id+":"+activeImageIndex}).toString())}><ImageIcon size={14}/><span>Edit canvas</span></button>
                 <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
                 <button type="button" className="studio-output-action studio-output-action--primary" title="Download image" aria-label="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={14} /><span>Download</span></button>
               </div>

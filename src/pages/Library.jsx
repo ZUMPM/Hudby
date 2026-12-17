@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import CreativeEditor from "@/components/hudby/CreativeEditor";
+import { getCreativeTemplate, blankDesign, editorStartOptions } from "@/lib/creativeTemplates";
+import "@/components/hudby/StudioWorkflowPanel.css";
 import { listCreativeProjects, openCreativeProject, deleteCreativeProject, fetchCreativeMedia } from "@/lib/creativeProjects";
 import { supabase } from "@/lib/supabaseClient";
 import {
@@ -56,14 +58,23 @@ export default function Library() {
   const [editorError,setEditorError]=useState("");
   const [projectNotice,setProjectNotice]=useState("");
   const [searchParams,setSearchParams]=useSearchParams();
-  const uploadRef=useRef(null), previewRequest=useRef(0);
+  const uploadRef=useRef(null), previewRequest=useRef(0), openedAsset=useRef("");
+  const requestedKind=["image","video"].includes(searchParams.get("media"))?searchParams.get("media"):null;
+  const requestedTool=searchParams.get("edit");
+  const requestedTemplate=getCreativeTemplate(searchParams.get("template"),requestedKind);
+  const requestedAsset=searchParams.get("asset");
+  const editorIntent=Boolean(requestedTool||requestedTemplate);
+  const startOptions=(kind)=>editorStartOptions(kind,requestedTool,getCreativeTemplate(searchParams.get("template"),kind));
+  useEffect(()=>{if(searchParams.get("view")==="projects")setFilter("projects");else if(requestedKind)setFilter(requestedKind==="image"?"images":"videos");},[requestedKind,searchParams]);
+  const clearIntent=()=>setSearchParams({}, {replace:true});
+  const startBlank=async()=>{setEditorBusy(true);setEditorError("");try{setEditor(await blankDesign(requestedTemplate));}catch(e){setEditorError(e.message||"Could not start template.");}finally{setEditorBusy(false);}};
   const refreshProjects=useCallback(async()=>{try{setProjects(await listCreativeProjects());}catch(e){setEditorError(e.message||"Saved projects could not be loaded.");}},[]);
   const launchProject=useCallback(async(id)=>{setEditorBusy(true);setEditorError("");try{setEditor(await openCreativeProject(id));setPreview(null);}catch(e){setEditorError(e.message||"Could not open project.");}finally{setEditorBusy(false);}},[]);
   useEffect(()=>{refreshProjects();},[refreshProjects]);
   useEffect(()=>{const id=searchParams.get("project");if(id){launchProject(id);setSearchParams({}, {replace:true});}},[searchParams,launchProject,setSearchParams]);
-  const startUpload=(event)=>{const file=event.target.files?.[0];event.target.value="";if(!file)return;const kind=file.type.startsWith("image/")&&file.type!=="image/svg+xml"?"image":file.type.startsWith("video/")?"video":null;if(!kind){setEditorError("Choose a supported image or video file.");return;}setEditorError("");setEditor({kind,name:file.name.replace(/\\.[^.]+$/,""),source:{name:file.name,blob:file}});};
+  const startUpload=(event)=>{const file=event.target.files?.[0];event.target.value="";if(!file)return;const kind=file.type.startsWith("image/")&&file.type!=="image/svg+xml"?"image":file.type.startsWith("video/")?"video":null;if(!kind||requestedKind&&kind!==requestedKind){setEditorError("Choose a supported "+(requestedKind||"image or video")+" file.");return;}setEditorError("");setEditor({kind,name:file.name.replace(/\.[^.]+$/,""),source:{name:file.name,blob:file},...startOptions(kind)});};
   const mediaKind=(item)=>item?.kind==="image"||item?.mime_type?.startsWith("image/")?"image":item?.kind==="video"||item?.mime_type?.startsWith("video/")?"video":null;
-  const editPreview=async()=>{const kind=mediaKind(preview),url=preview?.url||preview?.preview_url||previewUrl;if(!kind||!url)return;setEditorBusy(true);setPreviewError("");try{const source=await fetchCreativeMedia(url,preview.title,kind);setEditor({kind,name:preview.title.slice(0,100),source});setPreview(null);}catch(e){setPreviewError(e.message||"Could not open editor.");}finally{setEditorBusy(false);}};
+  const editPreview=async()=>{const kind=mediaKind(preview),url=preview?.url||preview?.preview_url||previewUrl;if(!kind||!url)return;setEditorBusy(true);setPreviewError("");try{const source=await fetchCreativeMedia(url,preview.title,kind);setEditor({kind,name:preview.title.slice(0,100),source,...startOptions(kind)});setPreview(null);}catch(e){setPreviewError(e.message||"Could not open editor.");}finally{setEditorBusy(false);}};
   const removeProject=async(id)=>{if(!window.confirm("Delete this saved creative project and its private copies? The original media will not be affected."))return;try{await deleteCreativeProject(id);setProjects(current=>current.filter(p=>p.id!==id));}catch(e){setEditorError(e.message||"Could not delete project.");}};
 
   const loadLibrary = useCallback(async (refresh = false) => {
@@ -180,6 +191,7 @@ export default function Library() {
     return [...fileItems, ...imageItems, ...videoItems, ...audioItems].sort((a, b) => Date.parse(b.date || 0) - Date.parse(a.date || 0));
   }, [files, images, videos, audio]);
 
+  useEffect(()=>{if(!requestedAsset||loading||openedAsset.current===requestedAsset)return;openedAsset.current=requestedAsset;const item=items.find(entry=>entry.id===requestedAsset);if(item&&!isExpired(item,Date.now()))openPreview(item);else setEditorError("That output is not available. Choose another asset or import a file.");},[requestedAsset,loading,items]);
   const visibleItems = items.filter((item) => {
     const uploadedImage = item.kind === "file" && String(item.mime_type || "").toLowerCase().startsWith("image/");
     const categoryMatch = filter === "all" || filter === "files" && item.kind === "file" || filter === "images" && (item.kind === "image" || uploadedImage) || filter === "videos" && (item.kind === "video" || item.mime_type?.startsWith("video/")) || filter === "audio" && item.kind === "audio";
@@ -208,11 +220,12 @@ export default function Library() {
             <h1 className="hudby-thinking-shimmer text-[25px] font-semibold tracking-tight" style={{ fontFamily: "var(--font-heading)" }}>Library</h1>
             <p className="hudby-muted mt-1 text-[12px]">Your uploaded files and HUDBY creations, all in one place.</p>
           </div>
-          <div className="flex gap-2"><input ref={uploadRef} type="file" accept="image/*,video/*" hidden onChange={startUpload}/><button type="button" onClick={()=>uploadRef.current?.click()} className="hudby-glass-btn flex items-center gap-2 rounded-lg px-3 py-2 text-[11.5px]"><Upload size={13}/> Edit media</button><button type="button" onClick={() => {loadLibrary(true);refreshProjects();}} disabled={refreshing} className="hudby-glass-btn-ghost flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] disabled:opacity-50">
+          <div className="flex gap-2"><input ref={uploadRef} type="file" accept={requestedKind?requestedKind+"/*":"image/*,video/*"} hidden onChange={startUpload}/><button type="button" onClick={()=>uploadRef.current?.click()} className="hudby-glass-btn flex items-center gap-2 rounded-lg px-3 py-2 text-[11.5px]"><Upload size={13}/> Edit media</button><button type="button" onClick={() => {loadLibrary(true);refreshProjects();}} disabled={refreshing} className="hudby-glass-btn-ghost flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] disabled:opacity-50">
             {refreshing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} Refresh
           </button></div>
         </div>
 
+        {editorIntent && <section className="swp-intent"><div className="swp-intent-copy"><div className="swp-eyebrow">{requestedTemplate?"Editable template":"Editing workspace"}</div><h2>{requestedTemplate?.name||({Adjust:"Crop & transform",Filters:"Photo adjustments",Layers:"Text & layers",Clip:"Timeline editor",Color:"Color grading",Text:"Titles & overlays",Audio:"Audio mixer"}[requestedTool]||"Edit media")}</h2><p>{requestedTemplate?.kind==="image"?"Start with a ready-made canvas, or apply the editable layout to your own image.":"Choose an existing asset below, or import a source file to open the requested tool."}</p></div><div className="swp-intent-actions">{requestedTemplate?.kind==="image"&&<button type="button" disabled={editorBusy} onClick={startBlank}>Start template</button>}<button type="button" disabled={editorBusy} onClick={()=>uploadRef.current?.click()}><Upload size={14}/> Import media</button><button type="button" onClick={clearIntent} aria-label="Clear editing selection"><X size={15}/></button></div></section>}
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border p-1 hudby-border hudby-surface-2">
             {FILTERS.map(({ id, label, icon: Icon }) => (
@@ -296,7 +309,7 @@ export default function Library() {
           </div>
         </div>
       )}
-      {editor && <CreativeEditor key={editor.id||editor.source.name} project={editor} onClose={()=>setEditor(null)} onSaved={(record)=>{setProjects(current=>[record,...current]);setProjectNotice("Saved a new private creative project.");setEditor(null);setFilter("projects");}}/>}
+      {editor && <CreativeEditor key={editor.id||editor.source.name} project={editor} onClose={()=>{setEditor(null);clearIntent();}} onSaved={(record)=>{clearIntent();setProjects(current=>[record,...current]);setProjectNotice("Saved a new private creative project.");setEditor(null);setFilter("projects");}}/>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { applyPresetToImageData } from "./creativeImageFilters.js";
 
 export const IMAGE_DEFAULTS = { ratio: "original", rotation: 0, flipX: false, flipY: false, brightness: 100, contrast: 100, saturation: 100, filter: "none", intensity: 100, layers: [] };
-export const VIDEO_DEFAULTS = { segments: [], brightness: 100, contrast: 100, saturation: 100, speed: 1, originalVolume: 100, musicVolume: 40, voiceVolume: 100, musicOffset: 0, voiceOffset: 0, caption: "", captionColor: "#ffffff" };
+export const VIDEO_DEFAULTS = { segments: [], brightness: 100, contrast: 100, saturation: 100, speed: 1, originalVolume: 100, musicVolume: 40, voiceVolume: 100, musicOffset: 0, voiceOffset: 0, caption: "", captionColor: "#ffffff", captionPosition: "bottom", captionBackground: "#000000", letterbox: 0, progressBar: false, progressColor: "#65dfba" };
 // Color-only adaptations of OpenReel filter presets. No unsupported grain,
 // sharpen, or vignette effects are advertised. See licenses/creative-editors.txt.
 export const VIDEO_LOOKS = [
@@ -43,7 +43,7 @@ export function drawImageEdit(canvas, image, s, limit = 4096) {
     const x = layer.x/100*canvas.width, y = layer.y/100*canvas.height;
     ctx.save(); ctx.fillStyle = layer.color; ctx.globalAlpha = layer.opacity/100;
     if (layer.type === "text") { ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "600 " + Math.max(10, layer.size/100*canvas.width) + "px " + (layer.font || "sans-serif"); ctx.fillText(layer.text,x,y,canvas.width*.95); }
-    else { const lw = layer.size/100*canvas.width, lh = lw * .65; if (layer.type === "circle") { ctx.beginPath();ctx.arc(x,y,lw/2,0,Math.PI*2);ctx.fill(); } else ctx.fillRect(x-lw/2,y-lh/2,lw,lh); }
+    else { const lw = layer.size/100*canvas.width, lh = Number.isFinite(layer.height) ? layer.height/100*canvas.height : lw * .65; if (layer.type === "circle") { ctx.beginPath();ctx.arc(x,y,lw/2,0,Math.PI*2);ctx.fill(); } else ctx.fillRect(x-lw/2,y-lh/2,lw,lh); }
     ctx.restore();
   }
 }
@@ -87,7 +87,7 @@ export async function renderVideo({ source, music, voice, settings:s, signal, on
     }
     stream=canvas.captureStream(30);destination.stream.getAudioTracks().forEach((track)=>stream.addTrack(track));
     const total=durationOf(s.segments,s.speed), chunks=[];
-    const paint=()=>{ctx.filter=filterCSS(s);ctx.drawImage(video,0,0,canvas.width,canvas.height);ctx.filter="none";if(s.caption){ctx.fillStyle="rgba(0,0,0,.68)";ctx.fillRect(0,canvas.height*.84,canvas.width,canvas.height*.13);ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="600 "+Math.max(16,canvas.width*.04)+"px sans-serif";ctx.fillStyle=s.captionColor;ctx.fillText(s.caption,canvas.width/2,canvas.height*.905,canvas.width*.94);}};
+    const paint=(progress=0)=>{ctx.filter=filterCSS(s);ctx.drawImage(video,0,0,canvas.width,canvas.height);ctx.filter="none";const w=canvas.width,h=canvas.height,bar=clamp(s.letterbox,0,20)/100*h;if(bar){ctx.fillStyle="#000";ctx.fillRect(0,0,w,bar);ctx.fillRect(0,h-bar,w,bar);}if(s.caption){const center=s.captionPosition==="center"?.5:s.captionPosition==="top"?.15:.82;ctx.save();ctx.globalAlpha=.78;ctx.fillStyle=s.captionBackground||"#000000";ctx.fillRect(w*.05,h*(center-.065),w*.9,h*.13);ctx.restore();ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="600 "+Math.max(16,w*.04)+"px sans-serif";ctx.fillStyle=s.captionColor;ctx.fillText(s.caption,w/2,h*center,w*.84);}if(s.progressBar){ctx.fillStyle=s.progressColor||"#65dfba";ctx.fillRect(0,h-Math.max(3,h*.012),w*clamp(progress,0,1),Math.max(3,h*.012));}};
     await seek(video,s.segments[0].start);paint();
     recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:5000000});
     recording=new Promise((resolve,reject)=>{recorder.ondataavailable=(event)=>{if(event.data.size)chunks.push(event.data);};recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType||mime}));recorder.onerror=()=>reject(new Error("Video encoding failed."));});
@@ -103,7 +103,7 @@ export async function renderVideo({ source, music, voice, settings:s, signal, on
         await video.play();
         await new Promise((resolve,reject)=>{
           const start=performance.now();let lastTime=video.currentTime,lastProgress=start;
-          const frame=()=>{if(signal.aborted){reject(new Error("Export cancelled."));return;}if(video.currentTime>lastTime+.01){lastTime=video.currentTime;lastProgress=performance.now();}if(performance.now()-lastProgress>12000){reject(new Error("Video playback stalled during export."));return;}paint();onProgress(Math.min(.99,(elapsed+(video.currentTime-clip.start)/s.speed)/total));if(video.currentTime>=clip.end-.025||video.ended||performance.now()-start>(clipLength+4)*1000){resolve();return;}raf=requestAnimationFrame(frame);};frame();
+          const frame=()=>{if(signal.aborted){reject(new Error("Export cancelled."));return;}if(video.currentTime>lastTime+.01){lastTime=video.currentTime;lastProgress=performance.now();}if(performance.now()-lastProgress>12000){reject(new Error("Video playback stalled during export."));return;}const progress=Math.min(1,(elapsed+(video.currentTime-clip.start)/s.speed)/total);paint(progress);onProgress(Math.min(.99,progress));if(video.currentTime>=clip.end-.025||video.ended||performance.now()-start>(clipLength+4)*1000){resolve();return;}raf=requestAnimationFrame(frame);};frame();
         });
       } finally {video.pause();for(const node of nodes){try{node.stop();}catch{/* already ended */}}}
       elapsed+=clipLength;
