@@ -52,7 +52,7 @@ export function StudioCharacterGallery({onAttach,canAttach=false,busy=false,unav
  {current&&<div className="si-character-selection"><strong>{current.name}</strong>{current.description&&<p>{current.description}</p>}</div>}
  {!canAttach&&<p className="si-character-intro">{unavailableReason}</p>}
  {onSwitch&&!canAttach&&<button type="button" className="si-element-secondary" disabled={busy} onClick={onSwitch}>Switch to Image to Video</button>}
- <button type="button" className="si-element-primary si-character-attach" disabled={!current||!canAttach||busy||loading} onClick={()=>onAttach({type:"element",elementId:current.id,title:current.name})}>{busy?<Loader2 size={14} className="animate-spin"/>:<Check size={14}/>} {busy?"Attaching…":"Use selected character"}</button>
+ <button type="button" className="si-element-primary si-character-attach" disabled={!current||!canAttach||busy||loading} onClick={()=>onAttach({type:"element",elementId:current.id,title:current.name,elementType:"Character"})}>{busy?<Loader2 size={14} className="animate-spin"/>:<Check size={14}/>} {busy?"Attaching…":"Use selected character"}</button>
  </>}
  </div>;
 }

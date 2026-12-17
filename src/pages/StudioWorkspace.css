@@ -2256,3 +2256,10 @@
 :is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-character-gallery button:is(.si-element-primary,.si-element-secondary),:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-element-form button{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;padding:8px 10px!important;min-height:34px!important;width:auto!important;border-radius:8px!important;border:1px solid rgb(var(--hudby-border-rgb))!important;background:rgb(var(--hudby-surface-2-rgb))!important;font-size:11px!important;color:rgb(var(--hudby-text-rgb))!important}
 :is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-character-gallery .si-element-primary{background:rgb(var(--hudby-accent-rgb)/.15)!important;border-color:rgb(var(--hudby-accent-rgb)/.45)!important}
 :is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-character-gallery .si-character-attach{width:100%!important}
+
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links>.si-group-label{grid-column:1/-1;margin:0 0 2px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links>.si-inspector-link{min-height:56px!important;padding:9px!important;gap:7px!important;border-color:rgb(var(--hudby-border-rgb))!important;background:rgb(var(--hudby-surface-2-rgb)/.6)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links>.si-inspector-link>svg:last-child{display:none}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-link small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+@media(max-width:420px){:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links{grid-template-columns:1fr}}

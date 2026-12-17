@@ -366,6 +366,8 @@ export default function VoiceAudio() {
   const [now, setNow] = useState(Date.now());
   const previewRequestRef = useRef(0);
   const handoffHandledRef = useRef(false);
+  // Session-only context; do not store character information in audio generation requests.
+  const presenterContextRef=useRef(null);
   const fileInputRef = useRef(null);
 
   const activeCategory = categories.find((item) => item.id === categoryId) || categories[0];
@@ -394,6 +396,7 @@ export default function VoiceAudio() {
       return;
     }
     handoffHandledRef.current = true;
+    presenterContextRef.current=handoff.source==="video-presenter-script"&&handoff.toolId==="voiceover"&&typeof handoff.characterId==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(handoff.characterId)?{characterId:handoff.characterId,motionPrompt:String(handoff.motionPrompt||"").slice(0,1000),generationIds:new Set()}:null;
     setCategoryId(category.id);
     setToolId(handoff.toolId);
     setPrompt(String(handoff.prompt || "").slice(0, 2000));
@@ -891,6 +894,7 @@ export default function VoiceAudio() {
   const chooseCategory = (nextCategory) => {
     const category = categories.find((item) => item.id === nextCategory);
     if (!category) return;
+    presenterContextRef.current=null;
     setCategoryId(nextCategory);
     setToolId(category.tools[0].id);
     setActiveId(null);
@@ -937,6 +941,7 @@ export default function VoiceAudio() {
         } : {}),
       });
       const created = data.generation;
+      if(toolId==="voiceover"&&presenterContextRef.current)presenterContextRef.current.generationIds.add(created.id);
       if (isScriptedTool) {
         setGeneratedScript(data.script || "");
         setGeneratedScriptTitle(data.script_title || "");
@@ -1188,6 +1193,7 @@ export default function VoiceAudio() {
             toolId,
             file: wavFile,
             script: String(activeGeneration.prompt || prompt || "").slice(0, 5000),
+            ...(presenterContextRef.current?.generationIds.has(activeGeneration.id)?{characterId:presenterContextRef.current.characterId,motionPrompt:presenterContextRef.current.motionPrompt}:{}),
           },
         },
       });

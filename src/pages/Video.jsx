@@ -528,7 +528,7 @@ export default function Video() {
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [generations]);
 
-  const onSelectImages = async (event) => {
+  const onSelectImages = async (event,characterId=null) => {
     if(imageUploadingRef.current)return false;
     const selectedFiles = Array.from(event.target.files || []);
     if(!selectedFiles.length)return false;
@@ -563,7 +563,7 @@ export default function Video() {
         uploadedPaths.push(path);
         const { data: signedData, error: signedError } = await supabase.storage.from("chat-attachments").createSignedUrl(path, 3600);
         if (signedError || !signedData?.signedUrl) throw signedError || new Error("Could not create a secure image URL.");
-        next.push({ name: file.name, data: signedData.signedUrl, path, type: file.type, size: file.size });
+        next.push({ name: file.name, data: signedData.signedUrl, path, type: file.type, size: file.size, characterId });
       }
       setImages((current) => [...current, ...next].slice(0, limit));
       return true;
@@ -578,7 +578,7 @@ export default function Video() {
     if(referenceBusy||imageUploading||submitting||images.length>=imageInputLimit)return;
     setReferenceBusy(true);
     try{const {source}=await openStudioMedia(item,"image");if(!source?.blob)throw new Error("Choose an image.");
-      const attached=await onSelectImages({target:{files:[new File([source.blob],source.name,{type:source.blob.type})],value:""}});
+      const attached=await onSelectImages({target:{files:[new File([source.blob],source.name,{type:source.blob.type})],value:""}},item.elementType==="Character"?item.elementId:null);
       if(attached){setComposerExpanded(true);setInspector("main");}
     }catch(error){toast.error(error.message||"Could not attach image.");}finally{setReferenceBusy(false);}
   };
@@ -694,7 +694,7 @@ export default function Video() {
 
   useEffect(() => {
     const handoff = pendingHandoffRef.current;
-    if (!handoff || activeToolId !== handoff.toolId) return;
+    if (!handoff || activeToolId !== handoff.toolId || !selectedModel || activeTool.id!==handoff.toolId) return;
     pendingHandoffRef.current = null;
     navigate(location.pathname, { replace: true, state: null });
     if (handoff.kind === "image") {
@@ -705,9 +705,12 @@ export default function Video() {
       setSpeechScript(String(handoff.script || "").slice(0, 5000));
       setPrompt(String(handoff.motionPrompt || "").slice(0, 1000));
       void uploadAudioFile({ file: handoff.file, target: { value: "" } });
-      toast.info("Narration attached. Add a portrait and motion direction to finish your presenter video.");
+      if(typeof handoff.characterId==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(handoff.characterId)){
+        // Re-open the private saved character using the current authenticated owner.
+        void attachLibraryReference({type:"element",elementId:handoff.characterId,elementType:"Character"});
+      }else toast.info("Add a portrait and motion direction to finish your presenter video.");
     }
-  }, [activeToolId, location.pathname, navigate, onSelectImages]);
+  }, [activeToolId, selectedModel?.id, location.pathname, navigate, onSelectImages]);
 
   const uploadVideoFile = async (event, limits=null) => {
     const file = event instanceof File ? event : event.target?.files?.[0];
@@ -1299,10 +1302,10 @@ export default function Video() {
                 {activeTool.modelPool === "avatar" && <section className="sec" data-sec="avatar-script">
                   <div className="lab">Spoken script <span>Optional when uploading your own audio</span></div>
                   <textarea className="fld" rows={5} maxLength={5000} value={speechScript} onChange={(event) => setSpeechScript(event.target.value)} placeholder="Write the exact words your presenter should speak…" aria-label="Presenter spoken script" disabled={submitting} />
-                  <button type="button" className="ab" disabled={!speechScript.trim() || submitting} onClick={() => navigate("/voice-audio", {
-                    state: { hudbyHandoff: { target: "voice-audio", toolId: "voiceover", prompt: speechScript.trim(), source: "video-presenter-script" } },
+                  <button type="button" className="ab" disabled={!speechScript.trim() || submitting||imageUploading||referenceBusy||audioUploading} onClick={() => navigate("/voice-audio", {
+                    state: { hudbyHandoff: { target: "voice-audio", toolId: "voiceover", prompt: speechScript.trim(), source: "video-presenter-script", characterId: images[0]?.characterId||null, motionPrompt:prompt.trim().slice(0,1000) } },
                   })}><Mic size={13}/>Generate voice track</button>
-                  <p className="hint">Generate narration in Voice &amp; Audio and return with “Use in Talking Photo” or “Use in Presenter”. Save your character first so you can select the same portrait again.</p>
+                  <p className="hint">Generate narration in Voice &amp; Audio and return with “Use in Talking Photo” or “Use in Presenter”. {images[0]?.characterId?"Your saved character will return with this narration.":"Select a saved character first to bring the same portrait back automatically."}</p>
                 </section>}
                 {activeTool.modelPool === "avatar" && <section className="sec" data-sec="avatar-controls">
                   <div className="lab">Presenter controls <span>{selectedModel?.hudby_provider_slug||"Model-specific"}</span></div>
@@ -1479,7 +1482,7 @@ export default function Video() {
               </>}
             </div>
             <div className="costbox">
-              <div><small>Estimated credits</small><b><Sparkles size={14} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}<em>credits</em></b></div>
+              <div><small>{sceneCapable&&scenes.length?"Estimated credits · current clip":"Estimated credits"}</small><b><Sparkles size={14} />{estimatedCost === null ? "—" : formatCredits(estimatedCost)}<em>credits</em></b></div>
               <span>{estimatedCost === null ? "Set model and options to see estimate." : "Provider estimate · final charge may vary."}</span>
             </div>
             <div className="note"><Clock3 size={14} />Outputs are kept privately for 24 hours, then deleted.</div>
