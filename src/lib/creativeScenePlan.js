@@ -23,7 +23,7 @@ export function splitSceneScript(script,count){
  return result;
 }
 export function createScenePlan(total,supported,script){
- const durations=planSceneDurations(total,supported);
+ const durations=planStoryDurations(total,supported,script);
  if(!durations)return null;
  const parts=splitSceneScript(script,durations.length);
  return durations.map((seconds,i)=>({id:crypto.randomUUID(),seconds,prompt:parts[i],generationId:null}));
@@ -41,4 +41,18 @@ export function nextSceneDuration(scenes,supported,target){
 export function changeSceneDuration(scenes,id,seconds,supported){
  if(!supported.includes(seconds)||sceneTotal(scenes)-Number(scenes.find(s=>s.id===id)?.seconds||0)+seconds>PROJECT_SECONDS_LIMIT)return scenes;
  return scenes.map(s=>s.id===id&&s.seconds!==seconds?{...s,seconds,generationId:null}:s);
+}
+
+export function planStoryDurations(total,supported,script){
+ const blocks=String(script||"").trim().split(/\n\s*\n|\n(?=\s*(?:scene|shot)\s+\d+[:.\-])/i).filter(p=>p.trim());
+ if(blocks.length<2)return planSceneDurations(total,supported);
+ const target=Number(total),count=blocks.length,options=[...new Set(supported.map(Number).filter(n=>Number.isInteger(n)&&n>0&&n<=30))].sort((a,b)=>a-b);
+ if(count>SCENE_LIMIT||!Number.isInteger(target)||target<1||target>PROJECT_SECONDS_LIMIT)return null;
+ const best=Array.from({length:count+1},()=>Array(target+1).fill(null));best[0][0]={cost:0,clips:[]};
+ for(let i=1;i<=count;i++)for(let t=1;t<=target;t++)for(const d of options){
+  const prev=t>=d?best[i-1][t-d]:null;if(!prev)continue;
+  const cost=prev.cost+(d-target/count)**2;
+  if(!best[i][t]||cost<best[i][t].cost)best[i][t]={cost,clips:[...prev.clips,d]};
+ }
+ return best[count][target]?.clips||null;
 }
