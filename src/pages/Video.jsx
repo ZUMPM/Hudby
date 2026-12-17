@@ -11,7 +11,7 @@ import DotGrid from "@/components/DotGrid";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, Captions, ChevronDown, Clock3, Mic, Music2,
-  Film, Loader2, Plus, Copy, ChevronUp,
+  Film, Clapperboard, Loader2, Plus, Copy, ChevronUp,
   Sparkles, Trash2, Upload, X, ImagePlus, Images, Package, MessageCircle, Presentation, Scissors, Palette, Languages, Mic2, ArrowUpRight, ScanEye, FileText,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -168,6 +168,7 @@ export default function Video() {
   const [scenes,setScenes]=useState([]);
   const [selectedScene,setSelectedScene]=useState(null);
   const [requestedPlanLength,setRequestedPlanLength]=useState(null);
+  const [clipLayout,setClipLayout]=useState("single");
   const openLongPlan=(seconds)=>{setRequestedPlanLength({seconds,revision:crypto.randomUUID()});setSettingsTab("settings");};
   const [soundDirection, setSoundDirection] = useState("");
   const [composerExpanded, setComposerExpanded] = useState(true);
@@ -1326,7 +1327,12 @@ export default function Video() {
                   <div className="rngl"><span>{selectedModel.upscale_factor?.min ?? 1}×</span><span>{selectedModel.upscale_factor?.max ?? 4}×</span></div>
                 </section>}
                 {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="sec" data-sec="video-format">
-                  <div className="studio-setting-heading">Video format</div><div className="lab">Clip duration {supportedDurations.length>0&&<HelpTip text={"Maximum "+Math.max(...supportedDurations)+" seconds per clip for the selected model and pricing mode."}/>} <b>{duration ? duration + "s" : "—"}</b></div>
+                  <div className="studio-setting-heading">Video format</div>
+                  {activeTool.id==="text-to-video"&&<div className="studio-clip-switch" role="group" aria-label="Video creation mode">
+                    <button type="button" aria-pressed={clipLayout==="single"} disabled={submitting||busy} onClick={()=>{setClipLayout("single");setSelectedScene(null);}}><Film size={15}/><span>Single clip</span></button>
+                    <button type="button" aria-pressed={clipLayout==="scenes"} disabled={submitting||busy} onClick={()=>{if(clipLayout==="scenes")return;setClipLayout("scenes");if(!requestedPlanLength&&!scenes.length&&supportedDurations.length){const cap=Math.max(...supportedDurations),draft=Number(durationDraft);openLongPlan(Math.min(180,draft>cap?draft:Math.max(cap*2,Number(duration)||cap)));}if(durationDraftInvalid)setDurationDraft(String(duration||supportedDurations[0]||""));}}><Clapperboard size={15}/><span>Scenes</span>{scenes.length>0&&<small>{scenes.length}</small>}</button>
+                  </div>}
+                  {(activeTool.id!=="text-to-video"||clipLayout==="single")&&<><div className="lab">Clip duration {supportedDurations.length>0&&<HelpTip text={"Maximum "+Math.max(...supportedDurations)+" seconds per clip for the selected model and pricing mode."}/>} <b>{duration ? duration + "s" : "—"}</b></div>
                   <div className="video-duration-control">
                     <input
                       className={`fld video-duration-input${durationDraftInvalid ? " is-invalid" : ""}`}
@@ -1381,7 +1387,9 @@ export default function Video() {
                           : `Supported durations: ${supportedDurations.join(", ")} seconds.`)
                         : "No verified durations are available for this model."}
                   </p>
-                  {activeTool.id==="text-to-video"&&supportedDurations.length>0&&<button type="button" className="studio-long-plan" disabled={submitting||busy} onClick={()=>{const cap=Math.max(...supportedDurations),draft=Number(durationDraft);const next=Math.min(180,draft>cap?draft:Math.max(cap*2,Number(duration)||cap));openLongPlan(next);setDurationDraft(String(duration||supportedDurations[0]));}}><Film size={14}/><span>{durationDraftOutOfRange&&Number(durationDraft)>Math.max(...supportedDurations)?"Plan this longer video":"Plan a longer video"}</span><small>Max {Math.max(...supportedDurations)}s / clip</small></button>}
+                  </>}
+                  {activeTool.id==="text-to-video"&&<div className="studio-scene-mode" style={clipLayout==="scenes"?undefined:{display:"none"}}>{activeTool.id==="text-to-video"&&<ScenePlanner supported={supportedDurations.filter(d=>pricedOptions.some(option=>Number(option.duration)===d&&String(option.resolution)===String(selectedResolution)&&String(option.aspect_ratio)===String(aspectRatio||supportedRatios[0]||"")&&String(option.quality||"")===String(selectedQuality||"")))} currentDuration={duration} requestedLength={requestedPlanLength} priceForScene={seconds=>modelPrice(selectedModel,seconds,selectedResolution,multiplier,pricingAudioMode,aspectRatio||supportedRatios[0],0,selectedQuality)} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{const previous=scenes.find(s=>s.id===selectedScene),updated=next.find(s=>s.id===selectedScene);setScenes(next);if(!updated)setSelectedScene(null);else if(previous){if(updated.seconds!==previous.seconds){setDuration(String(updated.seconds));setDurationDraft(String(updated.seconds));}if(updated.prompt!==previous.prompt)setPrompt(updated.prompt);}}} selected={selectedScene} disabled={submitting||busy||modelRefreshing} generations={generations} onSelect={scene=>{setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/>}</div>}
+
                   <div className="lab" style={{ marginTop: 14 }}>Resolution <b>{resolution || "—"}</b></div>
                   <div className="seg" role="group" aria-label="Video resolution">{supportedResolutions.map((value) => <button key={value} type="button" className={resolution === value ? "on" : ""} aria-pressed={resolution === value} onClick={() => setResolution(value)}>{value}</button>)}</div>
                   <div className="lab" style={{ marginTop: 14 }}>Aspect ratio <b>{aspectRatio || "—"}</b></div>
@@ -1392,7 +1400,7 @@ export default function Video() {
                   {supportedDurations.length === 0 && <p className="hint">The selected model has no verified duration and resolution combinations.</p>}
 
                 </section>}
-                {activeTool.id==="text-to-video"&&<section className="sec studio-scene-section" data-sec="scene-planning">{activeTool.id==="text-to-video"&&<ScenePlanner supported={supportedDurations.filter(d=>pricedOptions.some(option=>Number(option.duration)===d&&String(option.resolution)===String(selectedResolution)&&String(option.aspect_ratio)===String(aspectRatio||supportedRatios[0]||"")&&String(option.quality||"")===String(selectedQuality||"")))} currentDuration={duration} requestedLength={requestedPlanLength} priceForScene={seconds=>modelPrice(selectedModel,seconds,selectedResolution,multiplier,pricingAudioMode,aspectRatio||supportedRatios[0],0,selectedQuality)} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{const previous=scenes.find(s=>s.id===selectedScene),updated=next.find(s=>s.id===selectedScene);setScenes(next);if(!updated)setSelectedScene(null);else if(previous){if(updated.seconds!==previous.seconds){setDuration(String(updated.seconds));setDurationDraft(String(updated.seconds));}if(updated.prompt!==previous.prompt)setPrompt(updated.prompt);}}} selected={selectedScene} disabled={submitting||busy||modelRefreshing} generations={generations} onSelect={scene=>{setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/>}</section>}
+
                 {activeTool.modelPool === "generation" && <details className="sec video-studio__creative-settings" data-sec="creative-direction">
                   <summary className="lab">Camera & direction <span>Optional</span></summary>
                   <label className="hint" htmlFor="video-shot-composition">Shot composition</label>
