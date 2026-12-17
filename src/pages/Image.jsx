@@ -1,3 +1,4 @@
+import StudioWorkflowPanel, { IMAGE_CREATE_PRESETS, IMAGE_EDIT_PRESETS } from "@/components/hudby/StudioWorkflowPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
@@ -163,7 +164,6 @@ export default function ImageStudio() {
   const [submitting, setSubmitting] = useState(false);
   const [showReferences, setShowReferences] = useState(true);
   const [settingsTab, setSettingsTab] = useState("settings");
-  const [toolSearch, setToolSearch] = useState("");
   const [activeWorkspace, setActiveWorkspace] = useState("CREATE");
   const [selectedTool, setSelectedTool] = useState("text-to-image");
   const [visionModels, setVisionModels] = useState([]);
@@ -864,9 +864,8 @@ export default function ImageStudio() {
   const imageToolGroups = Object.entries(TOOL_CATALOG).map(([workspace, tools]) => ({
     workspace,
     label: workspace === "CREATE" ? "Create" : workspace === "EDIT" ? "Edit" : "Understand",
-    tools: tools.filter((tool) => !toolSearch.trim() || (tool.label + " " + tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase())),
+    tools,
   })).filter((group) => group.tools.length > 0);
-  const imageToolCount = Object.values(TOOL_CATALOG).reduce((count, tools) => count + tools.length, 0);
   const ActiveToolIcon = IMAGE_TOOL_ICONS[selectedTool] || ImageIcon;
   const canSubmit = !loading && !loadingEndpoints && !submitting && (isAnalyze
     ? Boolean(visionModelId && references.length && !visionLoading && !analysisPendingId)
@@ -895,60 +894,15 @@ export default function ImageStudio() {
 
         <div className="body">
           <nav className="card tools" aria-label="Image workflows" data-component="ToolList">
-            <label className="srch"><ScanSearch size={15} />
-              <input type="search" value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder={"Search " + imageToolCount + " workflows…"} aria-label="Search image workflows" />
-            </label>
-            <div className="tl">
-              {toolSearch.trim()
-                ? imageToolGroups.length
-                  ? imageToolGroups.map((group) => <section key={group.workspace}>
-                      <div className="tgh"><span>{group.label}</span><span>{group.tools.length}</span></div>
-                      {group.tools.map((tool) => {
-                        const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
-                        return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onMouseOver={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => {
-                          setActiveWorkspace(group.workspace);
-
-                          setSelectedTool(tool.id);
-
-                          setActiveId(null);
-
-                          setActiveImageIndex(0);
-
-                          setPrompt("");
-
-                          if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
-                          setAnalysisResult(null);
-                          setToolSearch("");
-                        }}>
-                          <span className="ic"><ToolIcon size={16} /></span><span className="n">{tool.label}</span>
-                        </button>;
-                      })}
-                    </section>)
-                  : <div className="none">No workflows match your search.</div>
-                : imageToolGroups.map((group) => <section key={group.workspace}>
-                    <div className="tgh"><span>{group.label}</span><span>{group.tools.length}</span></div>
-                    {group.tools.map((tool) => {
-                      const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
-                      return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onMouseOver={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => {
-                        setActiveWorkspace(group.workspace);
-
-                        setSelectedTool(tool.id);
-
-                        setActiveId(null);
-
-                        setActiveImageIndex(0);
-
-                        setPrompt("");
-
-                        if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
-                        setAnalysisResult(null);
-                        setToolSearch("");
-                      }}>
-                        <span className="ic"><ToolIcon size={16} /></span><span className="n">{tool.label}</span>
-                      </button>;
-                    })}
-                  </section>)}
-            </div>
+            <StudioWorkflowPanel groups={imageToolGroups} value={selectedTool} disabled={submitting} onSelect={(tool, group) => {
+              setActiveWorkspace(group.workspace);
+              setSelectedTool(tool.id);
+              setActiveId(null);
+              setActiveImageIndex(0);
+              setPrompt("");
+              if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
+              setAnalysisResult(null);
+            }} presets={isAnalyze ? [] : activeWorkspace === "EDIT" ? IMAGE_EDIT_PRESETS : IMAGE_CREATE_PRESETS} onPreset={(value) => setPrompt((current) => current.trim() ? current.trim().replace(/[,\s]+$/, "") + ", " + value : value)} onLibrary={() => navigate("/library")} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">

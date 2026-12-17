@@ -1,3 +1,4 @@
+import StudioWorkflowPanel, { VIDEO_CREATE_PRESETS, VIDEO_EDIT_PRESETS } from "@/components/hudby/StudioWorkflowPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
@@ -158,7 +159,6 @@ export default function Video() {
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [extractingCaptions, setExtractingCaptions] = useState(false);
-  const [toolSearch, setToolSearch] = useState("");
   const [settingsTab, setSettingsTab] = useState("settings");
   const fileRef = useRef(null);
   const previewRequestRef = useRef(0);
@@ -959,10 +959,6 @@ export default function Video() {
   const activeOutputExpired = isVideoOutputExpired(activeGeneration);
   const busy = submitting || (activeGeneration && ["submitting","queued","pending","processing","in_progress","submission_unknown"].includes(activeGeneration.status));
   const ActiveToolIcon = VIDEO_TOOL_ICONS[activeToolId] || Film;
-  const visibleTools = VIDEO_STUDIO_TOOLS.filter((tool) => {
-    if (!toolSearch.trim()) return tool.workspace === activeWorkspace;
-    return (tool.label + " " + tool.description + " " + tool.workspace).toLowerCase().includes(toolSearch.trim().toLowerCase());
-  });
   const selectedParentGeneration = generations.find((item) =>
     item.id === parentGenerationId && item.status === "completed" && item.model === modelId && Boolean(item.openrouter_job_id)
   );
@@ -1019,34 +1015,7 @@ export default function Video() {
 
         <div className="body">
           <nav className="card tools" aria-label="Video workflows" data-component="ToolList">
-            <label className="srch"><ScanEye size={15} />
-              <input type="search" value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder={"Search " + VIDEO_STUDIO_TOOLS.length + " workflows…"} aria-label="Search video workflows" />
-            </label>
-            <div className="tl">
-              {toolSearch.trim()
-                ? visibleTools.length
-                  ? visibleTools.map((tool) => {
-                      const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
-                      const unavailable = tool.enabled === false;
-                      return <button key={tool.id} type="button" className={"ti " + (activeToolId === tool.id ? "on" : "")} aria-pressed={activeToolId === tool.id} disabled={unavailable || submitting} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} data-tooltip={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} onMouseEnter={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => selectTool(tool)}>
-                        <span className="ic"><ToolIcon size={16} /></span><span className="n">{tool.label}</span>
-                      </button>;
-                    })
-                  : <div className="none">No workflows match your search.</div>
-                : VIDEO_STUDIO_WORKSPACES.map((workspace) => {
-                    const workspaceTools = VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id);
-                    return <section key={workspace.id}>
-                      <div className="tgh"><span>{workspace.label}</span><span>{workspaceTools.length}</span></div>
-                      {workspaceTools.map((tool) => {
-                        const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
-                        const unavailable = tool.enabled === false;
-                        return <button key={tool.id} type="button" className={"ti " + (activeToolId === tool.id ? "on" : "")} aria-pressed={activeToolId === tool.id} disabled={unavailable} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} data-tooltip={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} onMouseEnter={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onFocus={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--tool-tooltip-x", `${rect.right + 9}px`); event.currentTarget.style.setProperty("--tool-tooltip-y", `${rect.top + rect.height / 2}px`); }} onClick={() => selectTool(tool)}>
-                          <span className="ic"><ToolIcon size={16} /></span><span className="n">{tool.label}</span>{tool.id === "ai-video-editor" && <em>New</em>}
-                        </button>;
-                      })}
-                    </section>;
-                  })}
-            </div>
+            <StudioWorkflowPanel groups={VIDEO_STUDIO_WORKSPACES.map((workspace) => ({ ...workspace, tools: VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id) }))} value={activeToolId} disabled={submitting} onSelect={selectTool} presets={activeTool.analysis || activeTool.requiresAudioUpload || activeTool.requiresParent || activeTool.id === "video-upscaling" ? [] : activeTool.workspace === "edit" ? VIDEO_EDIT_PRESETS : VIDEO_CREATE_PRESETS} onPreset={(value) => setPrompt((current) => current.trim() ? current.trim().replace(/[,\s]+$/, "") + ", " + value : value)} onLibrary={() => navigate("/library")} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
