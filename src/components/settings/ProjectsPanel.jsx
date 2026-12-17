@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Folder, Loader2, ArrowUpRight, Globe, Code2, ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import { listCreativeProjects } from "@/lib/creativeProjects";
+import { Image as ImageIcon, Film } from "lucide-react";
 
 const PAGE_SIZE = 8;
 
@@ -12,6 +14,10 @@ export default function ProjectsPanel() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
+  const [creative,setCreative]=useState([]);
+  const [creativeLoading,setCreativeLoading]=useState(true);
+  const [creativeError,setCreativeError]=useState("");
+  useEffect(()=>{let live=true;listCreativeProjects().then(rows=>{if(live)setCreative(rows);}).catch(e=>{if(live)setCreativeError(e.message);}).finally(()=>{if(live)setCreativeLoading(false);});return()=>{live=false;};},[]);
 
   useEffect(() => {
     (async () => {
@@ -74,8 +80,9 @@ export default function ProjectsPanel() {
             )}
             <span className="relative flex items-center gap-1.5"><Code2 size={12} /> Code</span>
           </button>
+          <button onClick={()=>switchTab("creative")} className={"relative rounded-lg px-3.5 py-1.5 text-[13px] font-medium "+(tab==="creative"?"hudby-surface-3 hudby-text-bright":"hudby-muted")}>Creative</button>
         </div>
-        {!loading && filtered.length > 0 && (
+        {tab!=="creative" && !loading && filtered.length > 0 && (
           <span className="hudby-muted text-[11.5px] font-medium">
             {filtered.length} {filtered.length === 1 ? "project" : "projects"}
           </span>
@@ -84,7 +91,7 @@ export default function ProjectsPanel() {
 
       {/* Scrollable list — shows PAGE_SIZE items before scroll */}
       <div className="hudby-scroll max-h-[420px] min-h-0 flex-1 overflow-y-auto pr-1">
-        {loading ? (
+        {tab==="creative" ? creativeLoading ? <div className="p-6 flex justify-center"><Loader2 size={16} className="animate-spin"/></div> : creativeError ? <p className="p-4 text-xs hudby-muted">{creativeError}</p> : !creative.length ? <div className="py-10 text-center text-xs hudby-muted">No creative projects yet. <Link to="/library" className="underline">Open Library</Link> to create one.</div> : <div className="space-y-2">{creative.map(p=><Link key={p.id} to={"/library?project="+encodeURIComponent(p.id)} className="flex items-center gap-3 rounded-xl border hudby-border hudby-surface p-3"><span className="rounded-lg hudby-surface-2 p-3">{p.kind==="image"?<ImageIcon size={17}/>:<Film size={17}/>}</span><span className="flex-1 min-w-0"><span className="block truncate text-[13px] font-semibold">{p.name}</span><span className="hudby-muted text-[11px] capitalize">{p.kind} · {fmtDate(p.createdAt)}</span></span><ArrowUpRight size={14}/></Link>)}</div> : loading ? (
           <div className="flex items-center justify-center py-10">
             <Loader2 size={16} className="animate-spin hudby-muted" />
           </div>
@@ -142,7 +149,7 @@ export default function ProjectsPanel() {
       </div>
 
       {/* Pagination — next/back buttons */}
-      {!loading && filtered.length > PAGE_SIZE && (
+      {tab!=="creative" && !loading && filtered.length > PAGE_SIZE && (
         <div className="hudby-border mt-3 flex items-center justify-between border-t pt-3">
           <button
             onClick={() => setPage((p) => Math.max(0, p - 1))}
