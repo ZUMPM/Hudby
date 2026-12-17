@@ -10,7 +10,7 @@ export const VIDEO_STUDIO_TOOLS = [
   { id: "first-last-frame", workspace: "generate", label: "First / Last Frame", description: "Set opening and optional ending frames.", modelPool: "generation", mode: "frames", requiresImages: true, maxImages: 2, promptLabel: "VIDEO PROMPT", promptPlaceholder: "Describe the motion and transition between the supplied frames…", buttonLabel: "Generate from frames" },
   { id: "product-video", workspace: "generate", label: "Product Video", description: "Build a product showcase from imagery.", modelPool: "generation", mode: "references", requiresImages: true, maxImages: 3, promptLabel: "PRODUCT STORY", promptPlaceholder: "Describe the product, its key benefits, the setting, camera movement and the feeling the video should convey…", buttonLabel: "Create product video" },
   { id: "talking-photo", workspace: "generate", label: "Talking Photo", description: "Animate a portrait with your script.", modelPool: "avatar", mode: "references", requiresImages: true, maxImages: 1, requiresConsent: true, promptLabel: "SPOKEN SCRIPT", promptPlaceholder: "Write the exact words the person should say…", buttonLabel: "Create talking photo" },
-  { id: "lip-sync", workspace: "generate", label: "Lip Sync", description: "Sync portrait speech to your script.", modelPool: "avatar", mode: "references", requiresImages: true, maxImages: 1, requiresConsent: true, promptLabel: "SPOKEN SCRIPT", promptPlaceholder: "Write the exact words to synchronize to the portrait…", buttonLabel: "Create lip-sync video" },
+  { id: "lip-sync", workspace: "generate", label: "Lip Sync", description: "Synchronize a portrait to an uploaded audio track.", modelPool: "avatar", mode: "references", requiresImages: true, requiresAudioUpload: true, maxImages: 1, requiresConsent: true, promptLabel: "MOTION NOTES", promptPlaceholder: "Optional: describe the expression, framing or subtle movement…", buttonLabel: "Create lip-sync video" },
   { id: "video-presenter", workspace: "generate", label: "Presenter", description: "Create a presenter video from a script.", modelPool: "avatar", mode: "references", requiresImages: true, maxImages: 1, requiresConsent: true, promptLabel: "PRESENTER SCRIPT", promptPlaceholder: "Write the presentation script…", buttonLabel: "Create presenter video" },
   { id: "video-to-video", workspace: "edit", label: "Video to Video", description: "Restyle a clip while retaining its motion.", modelPool: "editing", requiresVideoUpload: true, promptLabel: "EDIT PROMPT", promptPlaceholder: "Describe the visual changes you want…", buttonLabel: "Transform video" },
   { id: "ai-video-editor", workspace: "edit", label: "Video Editor", description: "Edit a clip with written instructions.", modelPool: "editing", requiresVideoUpload: true, promptLabel: "EDIT INSTRUCTIONS", promptPlaceholder: "Describe the edits, changes or refinements to make…", buttonLabel: "Edit video" },
@@ -25,6 +25,11 @@ export const VIDEO_STUDIO_TOOLS = [
 ];
 
 export const VIDEO_STUDIO_TOOL_MAP = Object.fromEntries(VIDEO_STUDIO_TOOLS.map((tool) => [tool.id, tool]));
+
+export function getVideoStudioFrameRoles(model) {
+  const supported = Array.isArray(model?.supported_frame_images) ? model.supported_frame_images : [];
+  return ["first_frame", "last_frame"].filter((role) => supported.includes(role));
+}
 
 export function getVideoStudioModelPool(tool, catalog) {
   if (!tool || !catalog) return [];
@@ -44,8 +49,24 @@ export function getVideoStudioModelPool(tool, catalog) {
   const capability = capabilityByTool[tool.id];
   return models.filter((model) => {
     if (capability && !model.hudby_capabilities?.includes(capability)) return false;
-    if (tool.mode === "frames" && (!model.hudby_frame_images_enabled || !model.supported_frame_images?.length)) return false;
+    if (tool.mode === "frames" && (!model.hudby_frame_images_enabled || getVideoStudioFrameRoles(model).length === 0)) return false;
     if (tool.mode === "references" && !model.supports_references) return false;
+    if (tool.requiresAudioUpload && !model.input_modalities?.includes("audio")) return false;
+    if (tool.modelPool === "avatar" && !tool.requiresAudioUpload &&
+        (!model.input_modalities?.includes("text") || !model.hudby_provider_slug || !model.hudby_allowed_passthrough_parameters?.includes("voice_id"))) return false;
+    if (tool.mode === "text" && !(model.hudby_pricing_options || []).some((option) => option.provider_cost_cents !== null)) return false;
+    if (tool.analysis) {
+      const required = Array.isArray(model.hudby_required_input_modalities) ? model.hudby_required_input_modalities : [];
+      if (required.some((modality) => !["text", "video"].includes(modality))) return false;
+    }
+    // Required modalities are request constraints, not just general model capabilities.
+    // Avatar IV is the documented exception: a text script plus HeyGen voice_id
+    // satisfies its image/audio baseline without an audio reference.
+    if (tool.modelPool !== "avatar") {
+      const required = Array.isArray(model.hudby_required_input_modalities) ? model.hudby_required_input_modalities : [];
+      const satisfiable = tool.mode === "text" ? ["text"] : tool.mode === "references" || tool.mode === "frames" ? ["text", "image"] : null;
+      if (satisfiable && required.some((modality) => !satisfiable.includes(modality))) return false;
+    }
     return true;
   });
 }
