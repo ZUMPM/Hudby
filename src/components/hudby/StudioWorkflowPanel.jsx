@@ -12,6 +12,7 @@ function DesignThumbnail({template:t}) {
   const w=t.width,h=t.height;
   return <svg className="swp-template-art" viewBox={"0 0 "+w+" "+h} aria-hidden="true"><rect width={w} height={h} fill={t.background}/>{t.settings.layers.filter(l=>!l.hidden).map(l=>{const x=l.x*w/100,y=l.y*h/100,size=l.size*w/100;return l.type==="text"?<text key={l.id} x={x} y={y} fill={l.color} opacity={l.opacity/100} fontSize={size} fontFamily={l.font||"sans-serif"} fontWeight="600" textAnchor="middle" dominantBaseline="central">{l.text}</text>:l.type==="circle"?<circle key={l.id} cx={x} cy={y} r={size/2} fill={l.color} opacity={l.opacity/100}/>:<rect key={l.id} x={x-size/2} y={y-(Number.isFinite(l.height)?l.height*h/100:size*.65)/2} width={size} height={Number.isFinite(l.height)?l.height*h/100:size*.65} fill={l.color} opacity={l.opacity/100}/>;})}</svg>;
 }
+/** @type {Record<string, Array<[string,string,any,string]>>} */
 const EDITORS = {
   image:[["Adjust","Crop & transform",Crop,"Resize the canvas, rotate and flip"],["Filters","Photo adjustments",Palette,"Color filters and adjustments"],["Layers","Text & layers",Layers,"Editable typography and shapes"]],
   video:[["Clip","Timeline editor",Scissors,"Trim, split and arrange clips"],["Color","Color grading",SlidersHorizontal,"Adjust light and color"],["Text","Titles & overlays",Type,"Add captions and graphics"],["Audio","Audio mixer",AudioLines,"Music, narration and sound levels"]],

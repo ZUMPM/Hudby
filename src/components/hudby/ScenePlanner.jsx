@@ -4,7 +4,7 @@ import {createScenePlan,planSceneDurations,sceneTotal,nextSceneDuration,changeSc
 import {HelpTip} from "./StudioCreativeControls";
 import "./ScenePlanner.css";
 
-export default function ScenePlanner({supported,currentDuration,scenes,onScenes,selected,onSelect,disabled,generations=[],priceForScene,onView,requestedLength,onOpenChange,forceOpen=false}){
+export default function ScenePlanner({supported,currentDuration,scenes,onScenes,selected,onSelect,disabled,generations=[],priceForScene,onView,requestedLength,onOpenChange=null,forceOpen=false}){
  const max=Math.max(0,...supported);
  const [target,setTarget]=useState(null),[committedTarget,setCommittedTarget]=useState(null),[script,setScript]=useState(""),[open,setOpen]=useState(false),[expanded,setExpanded]=useState(null),[configure,setConfigure]=useState(false);
  const actual=sceneTotal(scenes),targetValue=target===null?Math.min(PROJECT_SECONDS_LIMIT,max*2||Number(currentDuration)||10):Number(target);
