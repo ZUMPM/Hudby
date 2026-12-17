@@ -1090,7 +1090,6 @@ export default function ImageStudio() {
                   <details className="si-prompt-suggestions"><summary>{isAnalyze?"Example questions":"Prompt ideas"}</summary><div className="pre">
                     {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
                   </div></details>
-                  {!isAnalyze && <div className="si-prompt-improve"><button type="button" className="pp" onClick={() => improvePrompt("detail")} disabled={submitting}><WandSparkles size={13} />Improve prompt</button></div>}
               <div className="cbox">
                 {showReferences && (isAnalyze || maxReferences > 0) && <div className="slots">
                   {Array.from({ length: isAnalyze ? 1 : Math.max(1, Math.min(4, effectiveMaxReferences || maxReferences, references.length+1)) }).map((_, index) => {
@@ -1112,6 +1111,7 @@ export default function ImageStudio() {
                 {markupReference && (!supportsMarkup || isAnalyze) && <div className="image-studio__notice"><AlertCircle size={13} /><span className="flex-1">This model or workflow does not support markup overlays.</span><button type="button" onClick={removeMarkup} className="underline">Remove</button></div>}
                 {!isAnalyze&&imageStyle&&<div className="scc-composer-assets"><SelectedStyle value={imageStyle} custom={customStyle} onClear={()=>setImageStyle("")} disabled={submitting}/></div>}
                 <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the image you want to create…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
+                {!isAnalyze && <div className="si-prompt-improve"><button type="button" className="pp" onClick={() => improvePrompt("detail")} disabled={submitting}><WandSparkles size={13} />Improve prompt</button></div>}
               </div>
                 <div className="crow">
                 {activeImages.length > 0 && activeGeneration && (
