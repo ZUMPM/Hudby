@@ -1,4 +1,6 @@
 import StudioWorkflowPanel from "@/components/hudby/StudioWorkflowPanel";
+import StudioEditorLauncher from "@/components/hudby/StudioEditorLauncher";
+import { HelpTip, StylePicker, styleDirection } from "@/components/hudby/StudioCreativeControls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
@@ -150,6 +152,9 @@ export default function ImageStudio() {
   const [expiredOutput, setExpiredOutput] = useState(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [prompt, setPrompt] = useState("");
+  const [editorIntent,setEditorIntent]=useState(null);
+  const openWorkspace=(options)=>{if(options.edit||options.template)setEditorIntent(options);else navigate("/library?"+new URLSearchParams(options).toString());};
+  const [imageStyle,setImageStyle]=useState("");
   const [composerExpanded, setComposerExpanded] = useState(true);
   const [settings, setSettings] = useState({});
   const [providerOptionsText, setProviderOptionsText] = useState("{}");
@@ -503,7 +508,10 @@ export default function ImageStudio() {
         return { generation_id: item.generation_id, image_index: item.image_index || 0 };
       });
       const guidance = TOOL_PROMPT_GUIDANCE[selectedTool];
-      const finalPrompt = guidance && !isAnalyze ? guidance + "\n\nUser direction: " + prompt.trim() : prompt.trim();
+      const basePrompt = guidance && !isAnalyze ? guidance + "\n\nUser direction: " + prompt.trim() : prompt.trim();
+      const style = !isAnalyze ? styleDirection(imageStyle) : "";
+      const finalPrompt = style ? basePrompt + "\n\nVisual style: " + style : basePrompt;
+      if (style && finalPrompt.length > 4000) throw new Error("Shorten the image prompt or clear the visual style to stay within 4,000 characters.");
       const formData = new FormData();
       formData.append("action", "create");
       formData.append("request_id", requestId);
@@ -897,12 +905,13 @@ export default function ImageStudio() {
             <StudioWorkflowPanel groups={imageToolGroups} value={selectedTool} disabled={submitting} onSelect={(tool, group) => {
               setActiveWorkspace(group.workspace);
               setSelectedTool(tool.id);
+              setImageStyle("");
               setActiveId(null);
               setActiveImageIndex(0);
               setPrompt("");
               if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
               setAnalysisResult(null);
-            }} kind="image" toolIcons={IMAGE_TOOL_ICONS} onLibrary={(options) => navigate("/library?" + new URLSearchParams(options).toString())} />
+            }} kind="image" toolIcons={IMAGE_TOOL_ICONS} onLibrary={openWorkspace} />
           </nav>
 
           <section className="card canvas" data-component="Canvas">
@@ -934,7 +943,7 @@ export default function ImageStudio() {
             </div>
             {activeImages.length > 0 && activeGeneration && <div className="studio-output-toolbar" aria-label="Image output actions">
               {activeImage?.expires_at && <TemporaryOutputNotice compact expiresAt={activeImage.expires_at} isBillingPending={activeGeneration.status === "completed_settlement_pending"} isProviderHosted={activeImage.hosted_by !== "supabase"} onExpired={() => setNow(Date.now())} />}
-              <div className="studio-output-actions"><button type="button" className="studio-output-action" title="Open canvas editor" disabled={activeImageExpired || !activeImage?.url} onClick={() => navigate("/library?" + new URLSearchParams({media:"image",edit:"Adjust",asset:"image:"+activeGeneration.id+":"+activeImageIndex}).toString())}><ImageIcon size={14}/><span>Edit canvas</span></button>
+              <div className="studio-output-actions"><button type="button" className="studio-output-action" title="Open canvas editor" disabled={activeImageExpired || !activeImage?.url} onClick={() => setEditorIntent({media:"image",edit:"Adjust",direct:true})}><ImageIcon size={14}/><span>Edit canvas</span></button>
                 <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
                 <button type="button" className="studio-output-action studio-output-action--primary" title="Download image" aria-label="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={14} /><span>Download</span></button>
               </div>
@@ -1122,8 +1131,9 @@ export default function ImageStudio() {
                     ? <ModelPicker kind="image" models={availableImageModels} value={modelId} onChange={setModelId} disabled={loading || loadingEndpoints} loading={loading} error={modelsError} onRetry={() => loadModels().catch((error) => toast.error(error.message || "Could not reload image models."))} preferAbove />
                     : <ModelPicker kind="image" models={visionModels} value={visionModelId} onChange={setVisionModelId} disabled={visionLoading || !visionModels.length} loading={visionLoading} preferAbove />}
                 </section>
+                {!isAnalyze && <section className="sec" data-sec="visual-style"><details className="scc-disclosure" style={{marginTop:0}}><summary>Art direction <span>{imageStyle?"Selected":"Optional"}</span></summary><div className="scc-disclosure-body"><StylePicker value={imageStyle} onChange={setImageStyle} disabled={submitting}/></div></details></section>}
                 {!isAnalyze && <section className="sec" data-sec="output-settings">
-                  <div className="lab">Output settings <span>Based on model capabilities</span></div>
+                  <div className="lab">Output settings <HelpTip text="Only settings supported by your selected model are shown."/></div>
                   <div className="image-studio__controls">
                     {enumValues(supported, "aspect_ratio").length > 0 && <div className="image-control image-control--aspect"><span>Aspect ratio</span><div className="image-studio__aspect-ratios" role="group" aria-label="Image aspect ratio">
                       {enumValues(supported, "aspect_ratio").map((ratio) => {
@@ -1191,6 +1201,7 @@ export default function ImageStudio() {
 
       </div>
 
+      {editorIntent && <StudioEditorLauncher kind="image" intent={editorIntent} current={activeImage?.url&&!activeImageExpired?{url:activeImage.url,name:activeGeneration?.prompt||"Generated image"}:null} onClose={()=>setEditorIntent(null)} onSaved={()=>{setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"image",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
     </div>
   );
 }
