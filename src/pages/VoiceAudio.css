@@ -1136,3 +1136,45 @@
   outline-offset: 0 !important;
   box-shadow: none !important;
 }
+
+/* Workflow descriptions: match the Image Studio tool-rail hover and keyboard tooltip. */
+.voice-audio-scope .tools .ti[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: fixed;
+  z-index: 10000;
+  top: var(--tool-tooltip-y, 50vh);
+  left: var(--tool-tooltip-x, 240px);
+  right: auto;
+  bottom: auto;
+  width: max-content;
+  max-width: min(230px, calc(100vw - var(--tool-tooltip-x, 240px) - 16px));
+  padding: 8px 10px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .92);
+  border-radius: 8px;
+  background: rgb(var(--hudby-surface-rgb));
+  color: rgb(var(--hudby-text-bright-rgb));
+  box-shadow: 0 8px 24px rgb(0 0 0 / .28);
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.4;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-50%);
+  transition: opacity .12s ease, visibility .12s ease;
+}
+.voice-audio-scope .tools .ti[data-tooltip]:hover::after,
+.voice-audio-scope .tools .ti[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(-50%);
+}
+@media (max-width: 900px) {
+  .voice-audio-scope .tools .ti[data-tooltip]::after {
+    max-width: min(220px, calc(100vw - 24px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-audio-scope .tools .ti[data-tooltip]::after { transition: none; }
+}
