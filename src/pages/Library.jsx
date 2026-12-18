@@ -105,8 +105,8 @@ export default function Library() {
           signed=data;
         }catch{
           signed=await Promise.all(paths.map(async path=>{
-            const {data:single}=await supabase.storage.from("chat-attachments").createSignedUrl(path,3600).catch(()=>({}));
-            return {path,signedUrl:single?.signedUrl||""};
+            const response=await supabase.storage.from("chat-attachments").createSignedUrl(path,3600).catch(()=>null);
+            return {path,signedUrl:response?.data?.signedUrl||""};
           }));
         }
       }

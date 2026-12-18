@@ -72,16 +72,16 @@ const invokeVideo = async (body) => {
       if (typeof error.context?.clone === "function") payload = await error.context.clone().json();
     } catch { /* Use original request error when the body is not JSON. */ }
     const message = typeof payload?.error === "string" ? payload.error : payload?.error?.message || error.message || "Video service request failed.";
-    const failure = new Error(message);
-    failure.status = Number(error.context?.status || payload?.status || 0);
-    failure.code = payload?.code || "";
-    throw failure;
+    throw Object.assign(new Error(message),{
+      status:Number(error.context?.status || payload?.status || 0),
+      code:String(payload?.code || ""),
+    });
   }
   if (data?.error) {
-    const failure = new Error(typeof data.error === "string" ? data.error : data.error.message || "Video service request failed.");
-    failure.status = Number(data.status || 0);
-    failure.code = data.code || "";
-    throw failure;
+    throw Object.assign(new Error(typeof data.error === "string" ? data.error : data.error.message || "Video service request failed."),{
+      status:Number(data.status || 0),
+      code:String(data.code || ""),
+    });
   }
   return data;
 };
@@ -1077,7 +1077,8 @@ export default function Video() {
     }catch(error){
       const remaining=prepared.length-accepted;
       const prefix=accepted+" of "+prepared.length+" new scenes submitted. ";
-      if(error.status===402||error.code==="insufficient_credits"){
+      const backendFailure=/** @type {Error & {status?:number,code?:string}} */ (error);
+      if(backendFailure.status===402||backendFailure.code==="insufficient_credits"){
         // A confirmed credit rejection occurs before any provider request or charge.
         // Clear only its idempotency lock so a lower-cost model can be selected.
         if(attemptSceneId)batchRequests.current.delete(attemptSceneId);
