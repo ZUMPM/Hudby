@@ -35,7 +35,7 @@ function useEdits(initial) {
   return {s:history.current,edit,initialize,undo,redo,canUndo:!!history.past.length,canRedo:!!history.future.length};
 }
 function ImageWorkspace({url,s,edit,canvasRef,onReady,onError,initialTab,busy,aiPanel}) {
-  const [inspectorMode,setInspectorMode]=useState(initialTab?"tools":"ai");
+  const [inspectorMode,setInspectorMode]=useState("ai");
   const [tab,setTab]=useState(initialTab||"Adjust"),[selected,setSelected]=useState(()=>s.layers.find(l=>l.type==="text")?.id||s.layers[0]?.id||null),[image,setImage]=useState(null);
   useEffect(()=>{if(!url)return;const img=new Image();let alive=true;img.onload=()=>{if(alive){setImage(img);onReady(true);}};img.onerror=()=>{if(alive)onError("This image could not be decoded.");};img.src=url;return()=>{alive=false;};},[url]);
   const drag=useRef(null),[draft,setDraft]=useState(null);
@@ -57,7 +57,7 @@ function ImageWorkspace({url,s,edit,canvasRef,onReady,onError,initialTab,busy,ai
   </div>;
 }
 function VideoWorkspace({url,s,edit,initialize,music,voice,setMusic,setVoice,onReady,onError,initialTab,busy,onClipSelection,aiPanel}) {
-  const [inspectorMode,setInspectorMode]=useState(initialTab?"tools":"ai");
+  const [inspectorMode,setInspectorMode]=useState("ai");
   const video=useRef(null),musicEl=useRef(null),voiceEl=useRef(null),[duration,setDuration]=useState(0),[selected,setSelected]=useState(0),[time,setTime]=useState(0),[playing,setPlaying]=useState(false),[tab,setTab]=useState(initialTab||"Clip");
   const musicUrl=useObjectURL(music),voiceUrl=useObjectURL(voice);
   const [audioLibrary,setAudioLibrary]=useState("");
