@@ -10,7 +10,7 @@ import { listCreativeProjects, openCreativeProject, deleteCreativeProject, fetch
 import { supabase } from "@/lib/supabaseClient";
 import {
   LibraryBig, Files, Image as ImageIcon, Film, AudioLines, Search, RefreshCw,
-  FileText, Download, Play, ExternalLink, Clock3, Loader2, AlertCircle, X, Folder, Pencil, Upload, Trash2, Grid2X2, List,
+  FileText, Download, Play, ExternalLink, Clock3, Loader2, AlertCircle, X, Folder, Pencil, Upload, Trash2,
 } from "lucide-react";
 
 const CreativeEditor=lazy(()=>import("@/components/hudby/CreativeEditor"));
@@ -46,7 +46,7 @@ export default function Library() {
   const [filter, setFilter] = useState("all");
   const [now, setNow] = useState(Date.now());
   const [search, setSearch] = useState("");
-  const [view,setView]=useState("grid"),[showExpired,setShowExpired]=useState(false);
+  const [showExpired,setShowExpired]=useState(false);
   const [files, setFiles] = useState([]);
   const [images, setImages] = useState([]);
   const [videos, setVideos] = useState([]);
@@ -235,28 +235,13 @@ export default function Library() {
         </div>
 
         {editorIntent && <section className="swp-intent"><div className="swp-intent-copy"><div className="swp-eyebrow">{requestedTemplate?"Editable template":"Editing workspace"}</div><h2>{requestedTemplate?.name||({Adjust:"Crop & transform",Filters:"Photo adjustments",Layers:"Text & layers",Clip:"Timeline editor",Color:"Color grading",Text:"Titles & overlays",Audio:"Audio mixer"}[requestedTool]||"Edit media")}</h2><p>{requestedTemplate?.kind==="image"?"Start with a ready-made canvas, or apply the editable layout to your own image.":"Choose an existing asset below, or import a source file to open the requested tool."}</p></div><div className="swp-intent-actions">{requestedTemplate?.kind==="image"&&<button type="button" disabled={editorBusy} onClick={startBlank}>Start template</button>}<button type="button" disabled={editorBusy} onClick={()=>uploadRef.current?.click()}><Upload size={14}/> Import media</button><button type="button" onClick={clearIntent} aria-label="Clear editing selection"><X size={15}/></button></div></section>}
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border p-1 hudby-border hudby-surface-2">
-            {FILTERS.map(({ id, label, icon: Icon }) => (
-              <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] font-medium transition-colors ${filter === id ? "hudby-text-bright" : "hudby-muted hover:hudby-text"}`}
-                style={filter === id ? { background: "rgba(var(--hudby-accent-rgb),0.14)", boxShadow: "inset 0 0 0 1px rgba(var(--hudby-accent-rgb),0.18)" } : undefined}>
-                <Icon size={13} />{label}
-              </button>
-            ))}
-          </div>
-          <div className="hudby-popup-search min-w-0 flex-1 rounded-xl border hudby-border">
-            <Search size={13} />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search library…" aria-label="Search library" className="hudby-search-input" />
-          </div>
-        </div>
-
-        {filter!=="elements"&&filter!=="projects"&&<div className="cl-viewbar"><span>{loading?"Loading…":visibleItems.length+" "+(visibleItems.length===1?"asset":"assets")}</span>{expiredCount>0&&<button type="button" className="cl-expired" aria-pressed={showExpired} onClick={()=>setShowExpired(v=>!v)}>{showExpired?"Hide expired":"Show expired ("+expiredCount+")"}</button>}<div className="cl-viewswitch" role="group" aria-label="Library view"><button type="button" aria-pressed={view==="grid"} aria-label="Grid view" onClick={()=>setView("grid")}><Grid2X2 size={15}/></button><button type="button" aria-pressed={view==="list"} aria-label="List view" onClick={()=>setView("list")}><List size={16}/></button></div></div>}
+        <div className="cl-toolbar"><nav aria-label="Library sections" className="cl-sections">{[{id:"all",label:"Media"},{id:"projects",label:"Projects"},{id:"elements",label:"Elements"}].map(t=><button key={t.id} type="button" aria-pressed={t.id==="all"?!["projects","elements"].includes(filter):filter===t.id} onClick={()=>setFilter(t.id)}>{t.label}</button>)}</nav><div className="hudby-popup-search min-w-0 flex-1 rounded-lg border hudby-border"><Search size={15}/><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search library…" aria-label="Search library" className="hudby-search-input"/></div></div>
+        {!["elements","projects"].includes(filter)&&<div className="cl-viewbar"><span>{loading?"Loading…":visibleItems.length+" "+(visibleItems.length===1?"asset":"assets")}</span>{expiredCount>0&&<button type="button" className="cl-expired" aria-pressed={showExpired} onClick={()=>setShowExpired(v=>!v)}>{showExpired?"Hide expired":"Show expired ("+expiredCount+")"}</button>}<select className="cl-type" aria-label="Media type" value={filter} onChange={e=>setFilter(e.target.value)}>{FILTERS.filter(t=>!["projects","elements"].includes(t.id)).map(t=><option key={t.id} value={t.id}>{t.id==="all"?"All media":t.label}</option>)}</select></div>}
         {errors.length > 0 && <div role="status" className="mb-4 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[11px] hudby-border hudby-surface-2"><AlertCircle size={14} className="mt-0.5 shrink-0" /><div>{errors.join(" ")}</div></div>}
         {editorError && <div role="alert" className="mb-3 rounded-lg border hudby-border p-3 text-xs text-red-400">{editorError}</div>}
         {projectNotice && <div role="status" className="mb-3 rounded-lg border hudby-border p-3 text-xs">{projectNotice}</div>}
         {editorBusy && !preview && <div role="status" className="mb-3 flex items-center gap-2 text-xs hudby-muted"><Loader2 size={14} className="animate-spin"/> Opening project…</div>}
-        {(filter==="all"||filter==="projects") && projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).length>0 && <section className="mb-5"><h2 className="mb-3 text-xs font-semibold hudby-text-bright">Saved creative projects</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 si-library-grid">{projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).map(p=><article key={p.id} className="hudby-surface hudby-border rounded-xl border p-3 flex items-center gap-3"><button className="flex items-center gap-3 min-w-0 flex-1 text-left" disabled={editorBusy} onClick={()=>launchProject(p.id)}><span className="hudby-surface-2 rounded-lg p-3">{p.kind==="image"?<ImageIcon size={20}/>:<Film size={20}/>}</span><span className="min-w-0"><span className="block truncate text-xs font-semibold">{p.name}</span><span className="block hudby-muted text-[10px] mt-1 capitalize">{p.kind} project · {formatDate(p.createdAt)}</span></span></button><button aria-label={"Delete "+p.name} className="hudby-muted p-2" onClick={()=>removeProject(p.id)}><Trash2 size={14}/></button></article>)}</div></section>}
+        {(filter==="projects") && projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).length>0 && <section className="mb-5"><h2 className="mb-3 text-xs font-semibold hudby-text-bright">Saved creative projects</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 si-library-grid">{projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).map(p=><article key={p.id} className="hudby-surface hudby-border rounded-xl border p-3 flex items-center gap-3"><button className="flex items-center gap-3 min-w-0 flex-1 text-left" disabled={editorBusy} onClick={()=>launchProject(p.id)}><span className="hudby-surface-2 rounded-lg p-3">{p.kind==="image"?<ImageIcon size={20}/>:<Film size={20}/>}</span><span className="min-w-0"><span className="block truncate text-xs font-semibold">{p.name}</span><span className="block hudby-muted text-[10px] mt-1 capitalize">{p.kind} project · {formatDate(p.createdAt)}</span></span></button><button aria-label={"Delete "+p.name} className="hudby-muted p-2" onClick={()=>removeProject(p.id)}><Trash2 size={14}/></button></article>)}</div></section>}
         {filter==="elements" ? <ElementLibraryPanel search={search}/> : filter==="projects" ? (projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).length===0 && <div className="hudby-border hudby-surface rounded-xl border p-10 text-center text-xs hudby-muted">No saved creative projects match. Open an image or video to start editing.</div>) : loading ? (
           <div className="flex min-h-48 items-center justify-center gap-2 hudby-muted text-[12px]"><Loader2 size={16} className="animate-spin" />Loading your Library…</div>
         ) : visibleItems.length === 0 ? (
@@ -266,7 +251,7 @@ export default function Library() {
             <p className="hudby-muted mx-auto mt-1 max-w-sm text-[11.5px]">{expiredCount&&!showExpired?"Use Show expired to view older outputs.":search ? "Try a different search term." : "Files you save and media you create with HUDBY will appear here."}</p>
           </div>
         ) : (
-          <div className={"grid gap-3 sm:grid-cols-2 lg:grid-cols-3 si-library-grid cl-media-grid"+(view==="list"?" cl-list":"")}>
+          <div className="grid gap-3 si-library-grid cl-media-grid">
             {visibleItems.map((item) => {
               const Icon = item.kind === "image" || String(item.mime_type || "").toLowerCase().startsWith("image/") ? ImageIcon : item.kind === "video" ? Film : item.kind === "audio" ? AudioLines : FileText;
               const imageUrl = item.kind === "image" && !item.expired ? item.url : item.kind === "file" && String(item.mime_type || "").startsWith("image/") ? item.preview_url : "";
