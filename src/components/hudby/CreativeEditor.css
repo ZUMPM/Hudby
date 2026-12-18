@@ -58,3 +58,19 @@
 .ce-footer{padding:7px 14px}
 @media(max-width:680px){.ce-shell{height:100dvh;border-radius:0}.ce-shell .si-editor-ai-main{grid-template-columns:1fr}.ce-shell .ce-ai-choose{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}.ce-ai-choose label{grid-column:1/-1}.ce-shell .si-editor-ai{max-height:40%;padding:8px 10px}.ce-stage{padding:10px}}
 @media(prefers-reduced-motion:reduce){.ce-shell *{transition:none!important}}
+
+.ce-audio-library-menu{display:flex;flex-direction:column;gap:4px}
+.ce-audio-library-menu summary{padding:7px 8px;border-radius:7px;cursor:pointer;color:rgb(var(--hudby-text-rgb));font-size:11px}
+.ce-audio-library-menu[open] summary{margin-bottom:5px;background:var(--ce-fill)}
+.ce-audio-library-menu .ce-action+.ce-action{margin-top:4px}
+.ce-audio-library{display:flex;flex-direction:column;gap:8px;padding:9px;border:1px solid var(--ce-border);border-radius:9px;background:var(--ce-fill)}
+.ce-audio-library-header{display:flex;align-items:center;gap:6px;font-size:11px}
+.ce-audio-library-header button{display:grid;place-items:center;width:25px;height:25px;border-radius:5px;background:rgb(var(--hudby-surface-2-rgb))}
+.ce-audio-search{display:flex;align-items:center;gap:5px;padding:6px;border:1px solid var(--ce-border);border-radius:6px;color:rgb(var(--hudby-muted-rgb))}
+.ce-audio-search input{width:100%;min-width:0;background:transparent;font-size:11px;color:rgb(var(--hudby-text-rgb))}
+.ce-audio-library-list{display:flex;flex-direction:column;gap:3px;max-height:200px;overflow:auto}
+.ce-audio-library-list button{display:flex;align-items:center;gap:6px;padding:7px 5px;border:1px solid transparent;border-radius:6px;font-size:11px;text-align:left;min-width:0}
+.ce-audio-library-list button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ce-audio-library-list button svg{flex:none}
+.ce-audio-library-list button[aria-pressed=true]{border-color:rgb(var(--hudby-accent-rgb)/.45);background:rgb(var(--hudby-accent-rgb)/.12)}
+.ce-audio-library-list button:hover:not(:disabled){background:var(--ce-hover)}
