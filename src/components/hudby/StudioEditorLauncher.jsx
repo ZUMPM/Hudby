@@ -8,7 +8,7 @@ import StudioMediaPicker,{openStudioMedia} from "./StudioMediaPicker";
 const CreativeEditor=lazy(()=>import("./CreativeEditor"));
 
 export default function StudioEditorLauncher({kind,intent,current,track=null,onClose,onSaved,onLibrary,onAIEdit,aiTools=[],suspended=false,onResume,generatedResult}) {
-  const [project,setProject]=useState(null),[busy,setBusy]=useState(Boolean(intent.direct&&current?.url)),[error,setError]=useState(""),[browse,setBrowse]=useState(!!intent.browse),[results,setResults]=useState([]);
+  const [project,setProject]=useState(()=>intent.initialProject||null),[busy,setBusy]=useState(Boolean(intent.direct&&current?.url)),[error,setError]=useState(""),[browse,setBrowse]=useState(!!intent.browse),[results,setResults]=useState([]);
   const input=useRef(null),alive=useRef(true);
   const template=getCreativeTemplate(intent.template,kind);
   const options=editorStartOptions(kind,intent.edit,template);

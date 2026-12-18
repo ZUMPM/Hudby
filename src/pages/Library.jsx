@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
-import { useSearchParams } from "react-router-dom";
+import {stageEditorProject} from "@/lib/editorProjectTransfer";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { openStudioMedia } from "@/components/hudby/StudioMediaPicker";
 import "./CreativeLibrary.css";
 import { getCreativeTemplate, blankDesign, editorStartOptions } from "@/lib/creativeTemplates";
@@ -13,7 +14,6 @@ import {
   FileText, Download, Play, ExternalLink, Clock3, Loader2, AlertCircle, X, Folder, Pencil, Upload, Trash2,
 } from "lucide-react";
 
-const CreativeEditor=lazy(()=>import("@/components/hudby/CreativeEditor"));
 const FILTERS = [
   { id: "all", label: "All", icon: LibraryBig },
   { id: "elements", label: "Elements", icon: ImageIcon },
@@ -59,7 +59,8 @@ export default function Library() {
   const [previewError, setPreviewError] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
   const [projects,setProjects]=useState([]);
-  const [editor,setEditor]=useState(null);
+  const navigate=useNavigate();
+  const setEditor=async(project)=>{if(!project)return;try{const id=await stageEditorProject(project);navigate("/"+project.kind,{state:{editorProjectTransfer:id}});}catch(e){setEditorError(e.message||"Could not open editor.");}};
   const [editorBusy,setEditorBusy]=useState(false);
   const [editorError,setEditorError]=useState("");
   const [projectNotice,setProjectNotice]=useState("");
@@ -304,7 +305,7 @@ export default function Library() {
           </div>
         </div>
       )}
-      {editor && <Suspense fallback={<div className="cl-editor-loading" role="status"><Loader2 size={18} className="animate-spin"/> Opening editor…</div>}><CreativeEditor key={editor.id||editor.source.name} project={editor} onClose={()=>{setEditor(null);clearIntent();}} onSaved={(record)=>{clearIntent();setProjects(current=>[record,...current]);setProjectNotice("Saved a new private creative project.");setEditor(null);setFilter("projects");}}/></Suspense>}
+
     </div>
   );
 }

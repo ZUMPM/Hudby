@@ -1,3 +1,4 @@
+import {takeEditorProject} from "@/lib/editorProjectTransfer";
 import StudioWorkflowPanel, { StudioToolSwitcher } from "@/components/hudby/StudioWorkflowPanel";
 import StudioEditorLauncher from "@/components/hudby/StudioEditorLauncher";
 import { HelpTip, StoryBeats, SoundtrackInput, AudioAttachment } from "@/components/hudby/StudioCreativeControls";
@@ -153,6 +154,8 @@ export default function Video() {
   const [expiredOutput, setExpiredOutput] = useState(null);
   const [prompt, setPrompt] = useState("");
   const [editorIntent,setEditorIntent]=useState(null);
+  const transferSeen=useRef(null);
+  useEffect(()=>{const id=location.state?.editorProjectTransfer;if(!id||transferSeen.current===id)return;transferSeen.current=id;takeEditorProject(id,"video").then(project=>{if(project)setEditorIntent({initialProject:project});else toast.error("Editor session unavailable. Reopen from Library.");}).catch(err=>toast.error(err.message));},[location.state]);
   const [editorSuspended,setEditorSuspended]=useState(false);
   const openWorkspace=(options)=>{if(options.edit||options.template)setEditorIntent(options);else navigate("/library?"+new URLSearchParams(options).toString());};
   const [storyBeats,setStoryBeats]=useState(["","",""]);

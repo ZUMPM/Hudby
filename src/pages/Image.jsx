@@ -1,3 +1,4 @@
+import {takeEditorProject} from "@/lib/editorProjectTransfer";
 import StudioWorkflowPanel, { StudioToolSwitcher } from "@/components/hudby/StudioWorkflowPanel";
 import StudioEditorLauncher from "@/components/hudby/StudioEditorLauncher";
 import { HelpTip } from "@/components/hudby/StudioCreativeControls";
@@ -7,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import DotGrid from "@/components/DotGrid";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
   ImagePlus, Images, Loader2, Plus,
@@ -150,6 +151,7 @@ function defaultsFor(values = {}) {
 
 export default function ImageStudio() {
   const navigate = useNavigate();
+  const location=useLocation();
   const [models, setModels] = useState([]);
   const [modelId, setModelId] = useState("");
   const [endpoints, setEndpoints] = useState([]);
@@ -160,6 +162,8 @@ export default function ImageStudio() {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [prompt, setPrompt] = useState("");
   const [editorIntent,setEditorIntent]=useState(null);
+  const transferSeen=useRef(null);
+  useEffect(()=>{const id=location.state?.editorProjectTransfer;if(!id||transferSeen.current===id)return;transferSeen.current=id;takeEditorProject(id,"image").then(project=>{if(project)setEditorIntent({initialProject:project});else toast.error("Editor session unavailable. Reopen from Library.");}).catch(err=>toast.error(err.message));},[location.state]);
   const [editorSuspended,setEditorSuspended]=useState(false);
   const openWorkspace=(options)=>{if(options.edit||options.template)setEditorIntent(options);else navigate("/library?"+new URLSearchParams(options).toString());};
   const [imageStyle,setImageStyle]=useState("");
