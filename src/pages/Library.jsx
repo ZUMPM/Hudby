@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { useSearchParams } from "react-router-dom";
-import CreativeEditor from "@/components/hudby/CreativeEditor";
+import { openStudioMedia } from "@/components/hudby/StudioMediaPicker";
+import "./CreativeLibrary.css";
 import { getCreativeTemplate, blankDesign, editorStartOptions } from "@/lib/creativeTemplates";
 import "@/components/hudby/StudioWorkflowPanel.css";
 import "@/components/hudby/StudioIntuitiveWorkspace.css";
@@ -9,17 +10,18 @@ import { listCreativeProjects, openCreativeProject, deleteCreativeProject, fetch
 import { supabase } from "@/lib/supabaseClient";
 import {
   LibraryBig, Files, Image as ImageIcon, Film, AudioLines, Search, RefreshCw,
-  FileText, Download, Play, ExternalLink, Clock3, Loader2, AlertCircle, X, Folder, Pencil, Upload, Trash2,
+  FileText, Download, Play, ExternalLink, Clock3, Loader2, AlertCircle, X, Folder, Pencil, Upload, Trash2, Grid2X2, List,
 } from "lucide-react";
 
+const CreativeEditor=lazy(()=>import("@/components/hudby/CreativeEditor"));
 const FILTERS = [
-  { id: "all", label: "Show all", icon: LibraryBig },
+  { id: "all", label: "All", icon: LibraryBig },
   { id: "elements", label: "Elements", icon: ImageIcon },
   { id: "projects", label: "Projects", icon: Folder },
   { id: "files", label: "Files", icon: Files },
   { id: "images", label: "Images", icon: ImageIcon },
   { id: "videos", label: "Videos", icon: Film },
-  { id: "audio", label: "Voice & Audio", icon: AudioLines },
+  { id: "audio", label: "Audio", icon: AudioLines },
 ];
 
 const invokeStudio = async (name, body) => {
@@ -44,6 +46,7 @@ export default function Library() {
   const [filter, setFilter] = useState("all");
   const [now, setNow] = useState(Date.now());
   const [search, setSearch] = useState("");
+  const [view,setView]=useState("grid"),[showExpired,setShowExpired]=useState(false);
   const [files, setFiles] = useState([]);
   const [images, setImages] = useState([]);
   const [videos, setVideos] = useState([]);
@@ -195,12 +198,15 @@ export default function Library() {
   }, [files, images, videos, audio]);
 
   useEffect(()=>{if(!requestedAsset||loading||openedAsset.current===requestedAsset)return;openedAsset.current=requestedAsset;const item=items.find(entry=>entry.id===requestedAsset);if(item&&!isExpired(item,Date.now()))openPreview(item);else setEditorError("That output is not available. Choose another asset or import a file.");},[requestedAsset,loading,items]);
-  const visibleItems = items.filter((item) => {
+  const matchedItems = items.filter((item) => {
     const uploadedImage = item.kind === "file" && String(item.mime_type || "").toLowerCase().startsWith("image/");
     const categoryMatch = filter === "all" || filter === "files" && item.kind === "file" || filter === "images" && (item.kind === "image" || uploadedImage) || filter === "videos" && (item.kind === "video" || item.mime_type?.startsWith("video/")) || filter === "audio" && item.kind === "audio";
     return categoryMatch && (item.title + " " + item.subtitle).toLowerCase().includes(search.trim().toLowerCase());
   });
 
+  const expiredCount=matchedItems.filter(item=>isExpired(item,now)).length;
+  const visibleItems=showExpired?matchedItems:matchedItems.filter(item=>!isExpired(item,now));
+  const directEdit=async(item)=>{const kind=mediaKind(item);if(!kind||editorBusy||isExpired(item,Date.now()))return;setEditorBusy(true);setEditorError("");try{const result=await openStudioMedia(item.kind==="file"?{type:"upload",path:item.storage_path,title:item.title}:{type:"generated",url:item.url,generationId:item.generation?.id,title:item.title},kind);setEditor({kind,name:item.title.slice(0,100),source:result.source,...startOptions(kind)});setPreview(null);}catch(e){setEditorError(e.message||"Could not open editor.");}finally{setEditorBusy(false);}};
   const downloadPreview = () => {
     const url = preview?.url || preview?.preview_url || previewUrl;
     if (!url) return;
@@ -216,14 +222,14 @@ export default function Library() {
 
   return (
     <div className="hudby-scroll h-full overflow-y-auto si-library">
-      <div className="mx-auto max-w-6xl px-5 py-7 sm:px-6 lg:px-8">
+      <div className="cl-container mx-auto max-w-6xl px-5 py-7 sm:px-6 lg:px-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="hudby-muted mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.12em]"><LibraryBig size={13} /> Your workspace</div>
-            <h1 className="hudby-thinking-shimmer text-[25px] font-semibold tracking-tight" style={{ fontFamily: "var(--font-heading)" }}>Library</h1>
-            <p className="hudby-muted mt-1 text-[12px]">Your images, videos, audio, uploads and editable projects.</p>
+            
+            <h1 className="hudby-text-bright text-[25px] font-semibold tracking-tight" style={{ fontFamily: "var(--font-heading)" }}>Library</h1>
+            <p className="hudby-muted mt-1 text-[12px]">Your media and saved projects.</p>
           </div>
-          <div className="flex gap-2"><input ref={uploadRef} type="file" accept={requestedKind?requestedKind+"/*":"image/*,video/*"} hidden onChange={startUpload}/><button type="button" onClick={()=>uploadRef.current?.click()} className="hudby-glass-btn flex items-center gap-2 rounded-lg px-3 py-2 text-[11.5px]"><Upload size={13}/> Import to editor</button><button type="button" onClick={() => {loadLibrary(true);refreshProjects();}} disabled={refreshing} className="hudby-glass-btn-ghost flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] disabled:opacity-50">
+          <div className="flex gap-2"><input ref={uploadRef} type="file" accept={requestedKind?requestedKind+"/*":"image/*,video/*"} hidden onChange={startUpload}/><button type="button" onClick={()=>uploadRef.current?.click()} className="hudby-glass-btn flex items-center gap-2 rounded-lg px-3 py-2 text-[11.5px]"><Upload size={13}/> Import media</button><button type="button" onClick={() => {loadLibrary(true);refreshProjects();}} disabled={refreshing} className="hudby-glass-btn-ghost flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] disabled:opacity-50">
             {refreshing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} Refresh
           </button></div>
         </div>
@@ -241,10 +247,11 @@ export default function Library() {
           </div>
           <div className="hudby-popup-search min-w-0 flex-1 rounded-xl border hudby-border">
             <Search size={13} />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search your library…" className="hudby-search-input" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search library…" aria-label="Search library" className="hudby-search-input" />
           </div>
         </div>
 
+        {filter!=="elements"&&filter!=="projects"&&<div className="cl-viewbar"><span>{loading?"Loading…":visibleItems.length+" "+(visibleItems.length===1?"asset":"assets")}</span>{expiredCount>0&&<button type="button" className="cl-expired" aria-pressed={showExpired} onClick={()=>setShowExpired(v=>!v)}>{showExpired?"Hide expired":"Show expired ("+expiredCount+")"}</button>}<div className="cl-viewswitch" role="group" aria-label="Library view"><button type="button" aria-pressed={view==="grid"} aria-label="Grid view" onClick={()=>setView("grid")}><Grid2X2 size={15}/></button><button type="button" aria-pressed={view==="list"} aria-label="List view" onClick={()=>setView("list")}><List size={16}/></button></div></div>}
         {errors.length > 0 && <div role="status" className="mb-4 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[11px] hudby-border hudby-surface-2"><AlertCircle size={14} className="mt-0.5 shrink-0" /><div>{errors.join(" ")}</div></div>}
         {editorError && <div role="alert" className="mb-3 rounded-lg border hudby-border p-3 text-xs text-red-400">{editorError}</div>}
         {projectNotice && <div role="status" className="mb-3 rounded-lg border hudby-border p-3 text-xs">{projectNotice}</div>}
@@ -255,30 +262,30 @@ export default function Library() {
         ) : visibleItems.length === 0 ? (
           <div className="hudby-border hudby-surface rounded-2xl border px-5 py-14 text-center">
             <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl hudby-surface-2 hudby-muted"><LibraryBig size={19} /></div>
-            <p className="hudby-text-bright text-[13px] font-medium">{search ? "No matches found" : "Your Library is empty"}</p>
-            <p className="hudby-muted mx-auto mt-1 max-w-sm text-[11.5px]">{search ? "Try a different search term." : "Files you save and media you create with HUDBY will appear here."}</p>
+            <p className="hudby-text-bright text-[13px] font-medium">{expiredCount&&!showExpired?"No available assets":search ? "No matches found" : "Your Library is empty"}</p>
+            <p className="hudby-muted mx-auto mt-1 max-w-sm text-[11.5px]">{expiredCount&&!showExpired?"Use Show expired to view older outputs.":search ? "Try a different search term." : "Files you save and media you create with HUDBY will appear here."}</p>
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 si-library-grid">
+          <div className={"grid gap-3 sm:grid-cols-2 lg:grid-cols-3 si-library-grid cl-media-grid"+(view==="list"?" cl-list":"")}>
             {visibleItems.map((item) => {
               const Icon = item.kind === "image" || String(item.mime_type || "").toLowerCase().startsWith("image/") ? ImageIcon : item.kind === "video" ? Film : item.kind === "audio" ? AudioLines : FileText;
               const imageUrl = item.kind === "image" && !item.expired ? item.url : item.kind === "file" && String(item.mime_type || "").startsWith("image/") ? item.preview_url : "";
               return (
-                <article key={item.id} className="hudby-border hudby-surface group overflow-hidden rounded-xl border transition-colors hover:border-[rgba(139,92,246,0.28)]">
-                  <button type="button" onClick={() => openPreview(item)} className="block w-full text-left">
-                    <div className="flex h-36 items-center justify-center overflow-hidden hudby-surface-2">
-                      {imageUrl ? <img src={imageUrl} alt={item.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <Icon size={30} className="hudby-muted opacity-70" />}
+                <article key={item.id} className="cl-card hudby-border hudby-surface group overflow-hidden rounded-xl border transition-colors hover:border-[rgba(139,92,246,0.28)]">
+                  <button type="button" onClick={() => openPreview(item)} disabled={editorBusy} className="cl-card-preview block w-full text-left">
+                    <div className="cl-thumbnail flex h-36 items-center justify-center overflow-hidden hudby-surface-2">
+                      {imageUrl ? <img src={imageUrl} alt={item.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : <Icon size={30} className="hudby-muted opacity-70" />}
                     </div>
-                    <div className="p-3">
+                    <div className="cl-card-meta p-3">
                       <div className="hudby-text-bright truncate text-[12px] font-medium">{item.title}</div>
                       <div className="hudby-muted mt-1 flex items-center justify-between gap-2 text-[10.5px]"><span className="truncate">{item.subtitle}</span><span className="shrink-0">{formatDate(item.date)}</span></div>{item.kind === "file" ? <div className="mt-2"><span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] hudby-border hudby-muted">File</span></div> : <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px]"><span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${isExpired(item, now) ? "border-[rgba(239,68,68,0.22)] bg-[rgba(239,68,68,0.07)] text-[rgb(248,113,113)]" : "border-[rgba(34,197,94,0.22)] bg-[rgba(34,197,94,0.07)] text-[rgb(74,222,128)]"}`}><span className={`h-1.5 w-1.5 rounded-full ${isExpired(item, now) ? "bg-red-400" : "bg-green-400"}`} />{isExpired(item, now) ? "Expired" : "Available"}</span><span className="hudby-muted flex items-center gap-1"><Clock3 size={11} />{formatRemaining(item.expires_at || (item.kind === "image" ? item.generation?.expires_at : null), now)}</span></div>}
                     </div>
                   </button>
-                  <div className="flex items-center justify-between border-t px-3 py-2 hudby-border">
+                  <div className="cl-card-actions flex items-center justify-between border-t px-3 py-2 hudby-border">
                     <span className="hudby-muted flex items-center gap-1 text-[10px] capitalize"><Icon size={11} />{item.kind === "audio" ? "Voice & Audio" : item.kind === "file" && String(item.mime_type || "").startsWith("image/") ? "Uploaded image" : item.kind}</span>
-                    <button type="button" onClick={() => openPreview(item)} className="hudby-muted flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.1)] hover:hudby-text">
+                    <div className="cl-action-group">{mediaKind(item)&&!isExpired(item,now)&&(item.kind!=="file"||item.storage_path)&&<button type="button" disabled={editorBusy} onClick={()=>directEdit(item)} className="cl-edit"><Pencil size={12}/> Edit</button>}<button type="button" disabled={editorBusy} onClick={() => openPreview(item)} className="hudby-muted flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.1)] hover:hudby-text">
                       {item.kind === "video" || item.kind === "audio" ? <Play size={11} /> : <ExternalLink size={11} />} Open
-                    </button>
+                    </button></div>
                   </div>
                 </article>
               );
@@ -312,7 +319,7 @@ export default function Library() {
           </div>
         </div>
       )}
-      {editor && <CreativeEditor key={editor.id||editor.source.name} project={editor} onClose={()=>{setEditor(null);clearIntent();}} onSaved={(record)=>{clearIntent();setProjects(current=>[record,...current]);setProjectNotice("Saved a new private creative project.");setEditor(null);setFilter("projects");}}/>}
+      {editor && <Suspense fallback={<div className="cl-editor-loading" role="status"><Loader2 size={18} className="animate-spin"/> Opening editor…</div>}><CreativeEditor key={editor.id||editor.source.name} project={editor} onClose={()=>{setEditor(null);clearIntent();}} onSaved={(record)=>{clearIntent();setProjects(current=>[record,...current]);setProjectNotice("Saved a new private creative project.");setEditor(null);setFilter("projects");}}/></Suspense>}
     </div>
   );
 }
