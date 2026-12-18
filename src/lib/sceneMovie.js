@@ -37,7 +37,8 @@ export async function assembleSceneMovie({scenes,load,signal,onProgress}){
     const finish=err=>{if(settled)return;settled=true;clearInterval(watchdog);cancelAnimationFrame(raf);signal.removeEventListener("abort",abort);video.removeEventListener("ended",end);video.removeEventListener("error",fail);err?reject(err):resolve(null);};
     const abort=()=>finish(new Error("Assembly cancelled.")),end=()=>{paint();finish(null);},fail=()=>finish(new Error("Scene playback failed."));
     const watchdog=setInterval(()=>{if(video.currentTime>last+.01){last=video.currentTime;lastMove=performance.now();}if(document.hidden||performance.now()-lastMove>15000)finish(new Error("Keep this tab visible while assembling the video."));},1000);
-    const draw=()=>{if(settled)return;paint();onProgress("Assembling "+(i+1)+" / "+scenes.length+" · "+Math.round(video.currentTime/video.duration*100)+"%");raf=requestAnimationFrame(draw);};
+    let lastUiProgress=0;
+    const draw=()=>{if(settled)return;paint();const now=performance.now();if(now-lastUiProgress>250){onProgress("Joining scene "+(i+1)+" of "+scenes.length+" · "+Math.round(video.currentTime/video.duration*100)+"%");lastUiProgress=now;}raf=requestAnimationFrame(draw);};
     signal.addEventListener("abort",abort,{once:true});video.addEventListener("ended",end,{once:true});video.addEventListener("error",fail,{once:true});if(signal.aborted)abort();else if(video.ended)end();else draw();
    });
    const start=actual;actual+=video.duration;
@@ -53,7 +54,7 @@ export async function assembleSceneMovie({scenes,load,signal,onProgress}){
 
 // An assembled movie is one source media file, with actual scene boundaries kept
 // as editable timeline clips. Labels are saved with the private project.
-export function storyboardEditorProject(movie, name="Storyboard movie") {
+export function storyboardEditorProject(movie, name="Storyboard movie", selectedSceneIndex=0) {
  if(!movie?.blob?.size||!Array.isArray(movie.scenes)||!movie.scenes.length)throw new Error("Assemble the completed scenes before opening the storyboard editor.");
  const segments=movie.scenes.map((scene,index)=>{
    const start=Number(scene.start),end=Number(scene.end);
@@ -61,5 +62,5 @@ export function storyboardEditorProject(movie, name="Storyboard movie") {
    return {start,end,sceneId:scene.sceneId||null,generationId:scene.generationId||null,label:"Scene "+(index+1),prompt:String(scene.prompt||"").slice(0,4000)};
  });
  for(let i=1;i<segments.length;i++)if(Math.abs(segments[i].start-segments[i-1].end)>.07)throw new Error("Storyboard timeline is not continuous.");
- return {kind:"video",name,source:{name:"hudby-storyboard."+(movie.blob.type.includes("mp4")?"mp4":"webm"),blob:movie.blob},settings:{segments},initialTab:"Clip"};
+ return {kind:"video",name,source:{name:"hudby-storyboard."+(movie.blob.type.includes("mp4")?"mp4":"webm"),blob:movie.blob},settings:{segments},initialTab:"Clip",initialClipIndex:Math.max(0,Math.min(segments.length-1,Number(selectedSceneIndex)||0))};
 }

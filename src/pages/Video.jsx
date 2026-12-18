@@ -194,6 +194,9 @@ export default function Video() {
   const [visualStyle, setVisualStyle] = useState("");
   const [customStyle,setCustomStyle]=useState("");
   const [scenes,setScenes]=useState([]);
+  const storyboardIdRef=useRef(crypto.randomUUID());
+  const autoAssembleRef=useRef(false);
+  const [assemblyError,setAssemblyError]=useState("");
   const [selectedScene,setSelectedScene]=useState(null);
   const [viewingStoryClip,setViewingStoryClip]=useState(null);
   const [batchLabel,setBatchLabel]=useState(""),[batchError,setBatchError]=useState("");
@@ -991,6 +994,10 @@ export default function Video() {
       if (activeTool.modelPool === "avatar" && !activeTool.requiresAudioUpload && estimateScriptDurationSeconds(prompt) > 180) {
         return toast.error("Shorten the script to an estimated maximum of 180 seconds.");
       }
+      if (selectedScene && activeTool.id === "text-to-video") {
+        const sceneIndex=scenes.findIndex(scene=>scene.id===selectedScene);
+        if(sceneIndex>=0){request.storyboard_id=storyboardIdRef.current;request.storyboard_index=sceneIndex+1;request.storyboard_total=scenes.length;}
+      }
       const requestSignature = JSON.stringify(request);
       if (!requestIdRef.current || requestIdRef.current.signature !== requestSignature) {
         requestIdRef.current = { signature: requestSignature, id: crypto.randomUUID() };
@@ -1047,7 +1054,7 @@ export default function Video() {
       // Keep the exact scene as the action, with a bounded continuity brief.
       const prior=scenes[scenes.findIndex(row=>row.id===s.id)-1]?.prompt?.trim();
       const continuity=prior?"\n\nContinuity from preceding scene (context only, do not repeat its events): "+prior.slice(0,350):"";
-      const request={action:"create",tool:activeTool.id,model:modelId,prompt:composed.length+continuity.length<=5000?composed+continuity:composed,speech_script:"",duration:s.seconds,resolution:selectedResolution,aspect_ratio:aspectRatio||supportedRatios[0],generate_audio:Boolean(generateAudio),mode:"text",...(Object.keys(providerOptions).length?{provider_options:providerOptions}:{}),...(selectedQuality?{quality:selectedQuality}:{}),...(selectedModel.hudby_seed_enabled&&seed.trim()!==""?{seed:Number(seed)}:{})};
+      const request={action:"create",tool:activeTool.id,model:modelId,prompt:composed.length+continuity.length<=5000?composed+continuity:composed,speech_script:"",duration:s.seconds,resolution:selectedResolution,aspect_ratio:aspectRatio||supportedRatios[0],generate_audio:Boolean(generateAudio),mode:"text",storyboard_id:storyboardIdRef.current,storyboard_index:scenes.findIndex(row=>row.id===s.id)+1,storyboard_total:scenes.length,...(Object.keys(providerOptions).length?{provider_options:providerOptions}:{}),...(selectedQuality?{quality:selectedQuality}:{}),...(selectedModel.hudby_seed_enabled&&seed.trim()!==""?{seed:Number(seed)}:{})};
       return {scene:s,cost,request,signature:JSON.stringify(request)};
     });
     if(!providerOptionsValid||seed.trim()!==""&&(!Number.isSafeInteger(Number(seed))||Number(seed)<0)||prepared.some(p=>p.cost===null||!Number.isFinite(p.cost)||p.request.prompt.length>5000))return toast.error("Review the storyboard prompts and model settings before generating.");
@@ -1056,6 +1063,7 @@ export default function Video() {
     const approximateReserve=prepared.reduce((sum,p)=>sum+Math.ceil(p.cost*125)/100,0);
     if(!window.confirm("Generate "+prepared.length+" scenes for an estimated "+formatCredits(total)+" credits? Approximately "+formatCredits(approximateReserve)+" credits need to be available for temporary reservations. Each clip is billed independently; stopping prevents additional submissions, not existing jobs."))return;
     submittingRef.current=true;setSubmitting(true);setBatchError("");stopBatch.current=false;setBatchLabel("Preparing storyboard…");
+    autoAssembleRef.current=true;setAssemblyError("");
     let accepted=0,attemptSceneId=null;
     try{
       const {data:auth,error}=await supabase.auth.getUser();const uid=auth?.user?.id;if(error||!uid)throw new Error("Sign in again before generating.");
@@ -1090,10 +1098,10 @@ export default function Video() {
     finally{submittingRef.current=false;setSubmitting(false);setBatchLabel("");}
   };
 
-  const assembleStoryboard=async()=>{
+  const assembleStoryboard=async({openEditor=false,auto=false,sceneIndex=0}={})=>{
     if(assemblyController.current||!storyReady||submittingRef.current)return;
     const controller=new AbortController();assemblyController.current=controller;
-    setAssemblyProgress("Preparing video…");setSceneMovie(null);
+    setAssemblyProgress("Preparing full story…");setAssemblyError("");setSceneMovie(null);
     try{
       let uid=null;
       const snapshot=scenes.map(s=>({...s}));
@@ -1104,8 +1112,21 @@ export default function Video() {
         if(!response.ok)throw new Error("A scene is no longer available. Regenerate it before assembling.");
         return {blob:await response.blob()};
       }});
-      if(!controller.signal.aborted){setSceneMovie({url:URL.createObjectURL(result.blob),blob:result.blob,scenes:result.scenes,signature:storySignature});toast.success("Full video assembled. Download or open it in the editor.");}
-    }catch(error){if(!controller.signal.aborted)toast.error(error.message||"Could not assemble the video.");}
+      if(!controller.signal.aborted){
+        const movie={url:URL.createObjectURL(result.blob),blob:result.blob,scenes:result.scenes,signature:storySignature};
+        setSceneMovie(movie);
+        if(openEditor){
+          try{setEditorIntent({initialProject:storyboardEditorProject(movie,"Storyboard movie",sceneIndex),sceneMovie:true});}
+          catch(error){setAssemblyError(error.message||"Could not open the assembled movie.");}
+        }else if(!auto)toast.success("All scenes joined into one video. Open the editor to refine the full story.");
+      }
+    }catch(error){
+      if(!controller.signal.aborted){
+        const message=error?.message||"Could not combine the scenes.";
+        setAssemblyError(message);
+        if(!auto)toast.error(message);
+      }
+    }
     finally{if(assemblyController.current===controller){assemblyController.current=null;setAssemblyProgress("");}}
   };
 
@@ -1194,18 +1215,33 @@ export default function Video() {
   const storyReady=Boolean(scenes.length&&scenes.every(s=>{const g=generations.find(row=>row.id===s.generationId);return g&&["completed","completed_settlement_pending"].includes(g.status)&&!isVideoOutputExpired(g);}));
   const storySignature=scenes.map(s=>s.id+":"+s.generationId+":"+s.seconds).join("|");
   const assembledMovie=sceneMovie?.signature===storySignature?sceneMovie:null;
-  const openStoryboardEditor=()=>{
-    if(!assembledMovie?.blob||!assembledMovie.scenes?.length)return toast.error("Finish generating all scenes, then assemble the movie before editing the whole storyboard.");
-    try{setEditorIntent({initialProject:storyboardEditorProject(assembledMovie,"Storyboard movie"),sceneMovie:true});}
+  const openStoryboardEditor=(sceneIndex=0)=>{
+    if(!storyReady)return toast.error("All scenes must finish successfully before the whole story can be edited. Preview any completed scene while the others generate.");
+    if(!assembledMovie?.blob||!assembledMovie.scenes?.length){
+      void assembleStoryboard({openEditor:true,sceneIndex});
+      return;
+    }
+    try{setEditorIntent({initialProject:storyboardEditorProject(assembledMovie,"Storyboard movie",sceneIndex),sceneMovie:true});}
     catch(error){toast.error(error.message||"Could not open the complete storyboard.");}
   };
+  useEffect(()=>{
+    if(!storyReady||!autoAssembleRef.current||assembledMovie||assemblyController.current)return;
+    const tryAssemble=()=>{
+      if(document.visibilityState!=="visible"||!autoAssembleRef.current)return;
+      autoAssembleRef.current=false;
+      void assembleStoryboard({auto:true});
+    };
+    document.addEventListener("visibilitychange",tryAssemble);
+    tryAssemble();
+    return ()=>document.removeEventListener("visibilitychange",tryAssemble);
+  },[storyReady,storySignature,assembledMovie]);
   const storyPanel=sceneCapable&&inspector==="scenes"&&settingsTab==="settings"&&scenes.length>0&&!selectedScene&&!viewingStoryClip;
   const storyDrafts=scenes.filter(s=>!s.generationId),storyPrices=storyDrafts.map(s=>scenePrice(s.seconds));
   const storyEstimate=storyPrices.length&&storyPrices.every(Number.isFinite)?storyPrices.reduce((sum,value)=>sum+value,0):null;
   const storyCompleted=scenes.filter(s=>{const g=generations.find(row=>row.id===s.generationId);return g&&["completed","completed_settlement_pending"].includes(g.status)&&!isVideoOutputExpired(g);}).length;
   const storyCanGenerate=Boolean(storyPanel&&!batchReason&&!submitting&&!assemblyProgress&&!referenceBusy&&!imageUploading&&!audioUploading&&!videoUploading&&!modelRefreshing&&storyEstimate!==null&&storyDrafts.length&&storyDrafts.every(s=>s.prompt.trim()&&sceneDurations.includes(s.seconds)));
   const storyActionReady=Boolean(storyPanel&&!submitting&&!assemblyProgress&&(assembledMovie||storyReady||storyCanGenerate));
-  const storyAction=()=>{if(!storyActionReady)return;if(assembledMovie)downloadBlob(assembledMovie.blob,"hudby-story."+(assembledMovie.blob.type.includes("mp4")?"mp4":"webm"));else if(storyReady)void assembleStoryboard();else void submitStoryboard(storyDrafts);};
+  const storyAction=()=>{if(!storyActionReady)return;if(assembledMovie)downloadBlob(assembledMovie.blob,"hudby-story."+(assembledMovie.blob.type.includes("mp4")?"mp4":"webm"));else if(storyReady)void assembleStoryboard({openEditor:true});else void submitStoryboard(storyDrafts);};
   const referenceCapable=Boolean(selectedModel&&(activeTool.mode==="frames"||activeTool.mode==="references"||activeTool.modelPool==="avatar")&&imageInputLimit>images.length);
   const inspectorOptions=[{id:"characters",label:"Characters",description:"Your reusable portraits"},...(avatarMode?[{id:"voice",label:"Voice track",description:audioUpload?"Narration attached":"Generate or upload narration"},{id:"performance",label:"Performance",description:"Expression and motion"}]:[]),...(referenceCapable?[{id:"references",label:"Reference library",description:"Choose an existing image",disabled:referenceBusy||submitting}]:[]),...(sceneCapable?[{id:"scenes",label:"Scenes",description:scenes.length?plannedSeconds+"s · "+scenes.length+" clips":"Plan a longer video"},{id:"direction",label:"Creative direction",description:"Camera, lighting and action"}]:[]),...(sceneCapable||activeTool.requiresParent?[{id:"sound",label:"Voice & sound",description:"Native audio, narration and music"}]:[]),...(selectedModel?.hudby_allowed_passthrough_parameters?.length||durationControlActive&&(supportedQualities.length>1||selectedModel?.hudby_seed_enabled)?[{id:"advanced",label:"Advanced",description:"Model-specific options"}]:[])];
   const canSubmit = !storyPanel && !viewingStoryClip && !assemblyProgress && !referenceBusy && !imageUploading && !sceneDurationMismatch && !loading && !submitting && Boolean(selectedModel) &&
@@ -1335,7 +1371,7 @@ export default function Video() {
                   ? { ...row, settings: { ...(row.settings || {}), output_status: "expired", output_expired: true, output_expired_at: row.settings?.output_expired_at || new Date().toISOString() } }
                   : row));
               }} />}
-              <div className="studio-output-actions"><button type="button" className="studio-output-action" title="Open timeline editor" disabled={!previewUrl || activeOutputExpired} onClick={() => assembledMovie?openStoryboardEditor():setEditorIntent({media:"video",edit:"Clip",direct:true})}><Film size={14}/><span>{assembledMovie?"Edit full storyboard":scenes.some(scene=>scene.generationId===activeGeneration.id)?"Edit scene":"Edit timeline"}</span></button>
+              <div className="studio-output-actions"><button type="button" className="studio-output-action" title="Open timeline editor" disabled={!previewUrl || activeOutputExpired} onClick={() => scenes.some(scene=>scene.generationId===activeGeneration?.id)&&storyReady?openStoryboardEditor(Math.max(0,scenes.findIndex(scene=>scene.generationId===activeGeneration?.id))):setEditorIntent({media:"video",edit:"Clip",direct:true})}><Film size={14}/><span>{assembledMovie?"Edit full storyboard":scenes.some(scene=>scene.generationId===activeGeneration.id)?"Edit scene":"Edit timeline"}</span></button>
                 <button type="button" className="studio-output-action" title="Copy prompt" aria-label="Copy prompt" disabled={!activeGeneration.prompt} onClick={async () => { try { await navigator.clipboard.writeText(activeGeneration.prompt || ""); toast.success("Prompt copied."); } catch { toast.error("Could not copy the prompt."); } }}><Copy size={14} /><span>Copy prompt</span></button>
                 <button type="button" className="studio-output-action studio-output-action--primary" title="Download video" aria-label="Download video" onClick={downloadVideo} disabled={!previewUrl || activeOutputExpired}><ArrowDownToLine size={14} /><span>Download</span></button>
               </div>
@@ -1474,7 +1510,7 @@ export default function Video() {
                 <section className="sec" data-sec="model">
                   <div className="lab">Model <span>{availableModels.length} via OpenRouter</span></div>
                   <ModelPicker models={availableModels} value={modelId} onChange={setModelId} disabled={submitting||modelRefreshing} loading={loading||modelRefreshing} error={modelLoadError} onRetry={() => loadModels().catch((error) => toast.error(error.message || "Could not reload video models."))} />
-                  {!availableModels.length&&!loading&&!modelRefreshing&&<div className="scc-model-empty"><span>{modelLoadError?"Model catalog could not load.":"No compatible priced model for this workflow."}</span><button type="button" className="scc-add" disabled={submitting} onClick={()=>loadModels().catch(e=>toast.error(e.message))}>Refresh models</button></div>}
+                  {!availableModels.length&&!loading&&!modelRefreshing&&<div className="scc-model-empty"><span>{modelLoadError?"Model catalog could not load.":activeTool.modelPool==="avatar"?"No verified portrait + audio model is supported by the connected video service. The secure audio-reference update must be released before this tool can generate; no credits will be charged.":"No compatible priced model for this workflow."}</span><button type="button" className="scc-add" disabled={submitting} onClick={()=>loadModels().catch(e=>toast.error(e.message))}>Refresh models</button></div>}
                 </section>
                 {activeTool.requiresVideoUpload && <section className="sec" data-sec="source-video">
                   <div className="lab">Source video <span>MP4 · up to {Math.round(uploadMaxBytes / (1024 * 1024))} MB{uploadMaxSeconds ? " · " + uploadMaxSeconds + "s max" : ""}</span></div>
@@ -1613,7 +1649,7 @@ export default function Video() {
 
                 </section>}
 
-                {sceneCapable&&<section hidden={inspector!=="scenes"} className="sec si-scenes-panel" data-sec="scene-plan"><ScenePlanner forceOpen supported={sceneDurations} currentDuration={duration} requestedLength={null} priceForScene={scenePrice} onGenerateAll={submitStoryboard} batchBusy={Boolean(batchLabel)} batchLabel={batchLabel} batchReason={batchReason} batchError={batchError} onStop={()=>{stopBatch.current=true;}} onAssemble={storyReady?assembleStoryboard:null} assembling={Boolean(assemblyProgress)} assemblyProgress={assemblyProgress} onCancelAssembly={()=>assemblyController.current?.abort()} onDownload={assembledMovie?()=>downloadBlob(assembledMovie.blob,"hudby-story."+(assembledMovie.blob.type.includes("mp4")?"mp4":"webm")):null} onEditMovie={assembledMovie?()=>openStoryboardEditor():null} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setViewingStoryClip(scene.id);setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{if(batchRequests.current.size){toast.error("Resolve the unconfirmed storyboard submission before changing the plan.");return;}const previous=scenes.find(s=>s.id===selectedScene),updated=next.find(s=>s.id===selectedScene);setScenes(next);if(viewingStoryClip&&!next.some(s=>s.id===viewingStoryClip))setViewingStoryClip(null);if(!updated)setSelectedScene(null);else if(previous){if(updated.seconds!==previous.seconds){setDuration(String(updated.seconds));setDurationDraft(String(updated.seconds));}if(updated.prompt!==previous.prompt)setPrompt(updated.prompt);}}} selected={selectedScene} disabled={submitting||modelRefreshing||Boolean(assemblyProgress)} generations={generations} onSelect={scene=>{if(batchRequests.current.has(scene.id)){toast.error('Retry the unconfirmed scene through Generate story to reuse its request ID.');return;}setViewingStoryClip(null);setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/></section>}
+                {sceneCapable&&<section hidden={inspector!=="scenes"} className="sec si-scenes-panel" data-sec="scene-plan"><ScenePlanner forceOpen supported={sceneDurations} currentDuration={duration} requestedLength={null} priceForScene={scenePrice} onGenerateAll={submitStoryboard} batchBusy={Boolean(batchLabel)} batchLabel={batchLabel} batchReason={batchReason} batchError={batchError} onStop={()=>{stopBatch.current=true;}} onAssemble={storyReady?()=>assembleStoryboard({openEditor:true}):null} onEditStory={index=>openStoryboardEditor(index)} assemblyError={assemblyError} assembling={Boolean(assemblyProgress)} assemblyProgress={assemblyProgress} onCancelAssembly={()=>assemblyController.current?.abort()} onDownload={assembledMovie?()=>downloadBlob(assembledMovie.blob,"hudby-story."+(assembledMovie.blob.type.includes("mp4")?"mp4":"webm")):null} onEditMovie={assembledMovie?()=>openStoryboardEditor():null} onView={scene=>{const item=generations.find(g=>g.id===scene.generationId);if(!item)return;setViewingStoryClip(scene.id);setSelectedScene(null);setActiveId(item.id);setPreviewUrl("");setAnalysisResult("");setComposerExpanded(false);setExpiredOutput(isVideoOutputExpired(item)?item:null);}} scenes={scenes} onScenes={next=>{if(batchRequests.current.size){toast.error("Resolve the unconfirmed storyboard submission before changing the plan.");return;}if(!scenes.length&&next.length)storyboardIdRef.current=crypto.randomUUID();autoAssembleRef.current=false;setAssemblyError("");const previous=scenes.find(s=>s.id===selectedScene),updated=next.find(s=>s.id===selectedScene);setScenes(next);if(viewingStoryClip&&!next.some(s=>s.id===viewingStoryClip))setViewingStoryClip(null);if(!updated)setSelectedScene(null);else if(previous){if(updated.seconds!==previous.seconds){setDuration(String(updated.seconds));setDurationDraft(String(updated.seconds));}if(updated.prompt!==previous.prompt)setPrompt(updated.prompt);}}} selected={selectedScene} disabled={submitting||modelRefreshing||Boolean(assemblyProgress)} generations={generations} onSelect={scene=>{if(batchRequests.current.has(scene.id)){toast.error('Retry the unconfirmed scene through Generate story to reuse its request ID.');return;}setViewingStoryClip(null);setSelectedScene(scene.id);setDuration(String(scene.seconds));setDurationDraft(String(scene.seconds));setPrompt(scene.prompt);setActiveId("new");setPreviewUrl("");setAnalysisResult("");setExpiredOutput(null);setComposerExpanded(true);requestIdRef.current=null;}}/></section>}
                 {activeTool.modelPool === "generation" && <details open={inspector==="direction"} className="sec video-studio__creative-settings" data-sec="creative-direction">
                   <summary className="lab">Camera & direction <span>Optional</span></summary>
                   <label className="hint" htmlFor="video-shot-composition">Shot composition</label>
@@ -1658,7 +1694,7 @@ export default function Video() {
                 {loading && <div className="empty2">Loading your library…</div>}
                 {!loading && generations.length === 0 && <div className="empty2"><b>Nothing here yet</b>Everything you create appears here for 24 hours.</div>}
                 <div className="hg">{generations.map((item) => <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setViewingStoryClip(null);setSelectedScene(null); setActiveId(item.id); setPreviewUrl(""); setAnalysisResult(""); setPrompt(item.prompt || ""); setComposerExpanded(false); setExpiredOutput(item.status === "expired" || isVideoOutputExpired(item) ? item : null); }} title={item.prompt || item.model}>
-                  <span className="history-tile__icon"><Film size={18} /></span><b>{item.prompt || VIDEO_STUDIO_TOOL_MAP[item.settings?.tool]?.label || "Untitled video"}</b><small>{item.model}</small><em>{statusLabels[item.status] || item.status}</em>
+                  <span className="history-tile__icon"><Film size={18} /></span><b>{item.settings?.storyboard?.index ? "Scene "+item.settings.storyboard.index+" of "+item.settings.storyboard.total+" · " : ""}{item.prompt || VIDEO_STUDIO_TOOL_MAP[item.settings?.tool]?.label || "Untitled video"}</b><small>{item.model}</small><em>{statusLabels[item.status] || item.status}</em>
                 </button>)}</div>
               </>}
             </div>

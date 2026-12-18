@@ -1,4 +1,5 @@
 import {stageEditorProject} from "@/lib/editorProjectTransfer";
+import {openStoryboardFromLibrary} from "@/lib/storyboardLibraryEditor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { openStudioMedia } from "@/components/hudby/StudioMediaPicker";
@@ -62,6 +63,9 @@ export default function Library() {
   const navigate=useNavigate();
   const setEditor=async(project)=>{if(!project)return;try{const id=await stageEditorProject(project);navigate("/"+project.kind,{state:{editorProjectTransfer:id}});}catch(e){setEditorError(e.message||"Could not open editor.");}};
   const [editorBusy,setEditorBusy]=useState(false);
+  const editorAbort=useRef(null);
+  const [storyProgress,setStoryProgress]=useState("");
+  useEffect(()=>()=>editorAbort.current?.abort(),[]);
   const [editorError,setEditorError]=useState("");
   const [projectNotice,setProjectNotice]=useState("");
   const [searchParams,setSearchParams]=useSearchParams();
@@ -196,8 +200,10 @@ export default function Library() {
       generation,
     })));
     const videoItems = videos.filter((generation) => generation.mode !== "analysis" && ["completed", "completed_settlement_pending"].includes(generation.status)).map((generation) => ({
-      id: "video:" + generation.id, kind: "video", title: generation.prompt || generation.settings?.tool || "Generated video",
-      subtitle: generation.actual_model || generation.model || "HUDBY Video", date: generation.created_at,
+      id: "video:" + generation.id, kind: "video", title: Number.isInteger(generation.settings?.storyboard?.index) && Number.isInteger(generation.settings?.storyboard?.total)
+        ? "Scene "+generation.settings.storyboard.index+" of "+generation.settings.storyboard.total+" · "+(generation.prompt || "Generated clip")
+        : generation.prompt || generation.settings?.tool || "Generated video",
+      subtitle: generation.settings?.storyboard?.id ? "Story scene · "+(generation.actual_model || generation.model || "HUDBY Video") : generation.actual_model || generation.model || "HUDBY Video", date: generation.created_at,
       status: generation.status, expires_at: generation.expires_at || generation.settings?.expires_at, generation,
     }));
     const audioItems = audio.filter((generation) => Number(generation.output_bytes) > 0 && ["completed", "completed_settlement_pending"].includes(generation.status)).map((generation) => ({
@@ -218,7 +224,14 @@ export default function Library() {
   const expiredCount=matchedItems.filter(item=>isExpired(item,now)).length;
   const visibleItems=showExpired?matchedItems:matchedItems.filter(item=>!isExpired(item,now));
   const visibleProjects=projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase()));
-  const directEdit=async(item)=>{const kind=mediaKind(item);if(!kind||editorBusy||isExpired(item,Date.now()))return;setEditorBusy(true);setEditorError("");try{const result=await openStudioMedia(item.kind==="file"?{type:"upload",path:item.storage_path,title:item.title}:{type:"generated",url:item.url,generationId:item.generation?.id,title:item.title},kind);await setEditor({kind,name:item.title.slice(0,100),source:result.source,...startOptions(kind)});setPreview(null);}catch(e){setEditorError(e.message||"Could not open editor.");}finally{setEditorBusy(false);}};
+  const directEdit=async(item)=>{const kind=mediaKind(item);if(!kind||editorBusy||isExpired(item,Date.now()))return;setEditorBusy(true);setEditorError("");try{
+    if(item.kind==="video"&&item.generation?.settings?.storyboard?.id){
+      const controller=new AbortController();editorAbort.current=controller;
+      const project=await openStoryboardFromLibrary(item.generation,videos,{signal:controller.signal,onProgress:setStoryProgress});
+      if(!controller.signal.aborted){await setEditor(project);setPreview(null);}
+      return;
+    }
+    const result=await openStudioMedia(item.kind==="file"?{type:"upload",path:item.storage_path,title:item.title}:{type:"generated",url:item.url,generationId:item.generation?.id,title:item.title},kind);await setEditor({kind,name:item.title.slice(0,100),source:result.source,...startOptions(kind)});setPreview(null);}catch(e){if(e.name!=="AbortError")setEditorError(e.message||"Could not open editor.");}finally{editorAbort.current=null;setStoryProgress("");setEditorBusy(false);}};
   const downloadPreview = () => {
     const url = preview?.url || preview?.preview_url || previewUrl;
     if (!url) return;
@@ -243,7 +256,7 @@ export default function Library() {
         {errors.length > 0 && <div role="status" className="mb-4 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[11px] hudby-border hudby-surface-2"><AlertCircle size={14} className="mt-0.5 shrink-0" /><div>{errors.join(" ")}</div></div>}
         {editorError && <div role="alert" className="mb-3 rounded-lg border hudby-border p-3 text-xs text-red-400">{editorError}</div>}
         {projectNotice && <div role="status" className="mb-3 rounded-lg border hudby-border p-3 text-xs">{projectNotice}</div>}
-        {editorBusy && !preview && <div role="status" className="mb-3 flex items-center gap-2 text-xs hudby-muted"><Loader2 size={14} className="animate-spin"/> Opening project…</div>}
+        {editorBusy && <div role="status" className="mb-3 flex items-center gap-2 text-xs hudby-muted"><Loader2 size={14} className="animate-spin"/> {storyProgress||"Opening project…"}</div>}
         {(filter==="projects"||filter==="all")&&visibleProjects.length>0&&<section className="cl-projects-section"><div className="cl-section-heading"><div><h2>{filter==="projects"?"Saved projects":"Continue editing"}</h2><p>Your private editable projects</p></div>{filter==="all"&&visibleProjects.length>3&&<button type="button" onClick={()=>setFilter("projects")}>View all projects</button>}</div><div className="cl-projects-grid">{visibleProjects.slice(0,filter==="all"?3:undefined).map(p=><article key={p.id} className="cl-project-card"><button type="button" className="cl-project-open" disabled={editorBusy} onClick={()=>launchProject(p.id)}><span className="cl-project-icon">{p.kind==="image"?<ImageIcon size={21}/>:<Film size={21}/>}</span><span className="cl-project-details"><strong title={p.name}>{p.name}</strong><small>{p.kind==="image"?"Image project":"Video project"} · {formatDate(p.createdAt)}</small></span><span className="cl-project-continue">Continue</span></button><button type="button" className="cl-project-delete" title={"Delete "+p.name} aria-label={"Delete "+p.name} disabled={editorBusy} onClick={()=>removeProject(p.id)}><Trash2 size={14}/></button></article>)}</div></section>}
         {!["elements","projects"].includes(filter)&&<div className="cl-media-bar"><div><h2>Media</h2><small>{loading?"Loading media…":visibleItems.length+" "+(visibleItems.length===1?"item":"items")}</small></div><div className="cl-media-filters">{expiredCount>0&&<button type="button" aria-pressed={showExpired} onClick={()=>setShowExpired(v=>!v)}>{showExpired?"Hide expired":"Show expired ("+expiredCount+")"}</button>}<select aria-label="Media type" value={filter} onChange={e=>setFilter(e.target.value)}>{FILTERS.filter(t=>!["projects","elements"].includes(t.id)).map(t=><option key={t.id} value={t.id}>{t.id==="all"?"All media":t.label}</option>)}</select></div></div>}
         {filter==="elements" ? <ElementLibraryPanel search={search}/> : filter==="projects" ? (visibleProjects.length===0 && <div className="hudby-border hudby-surface rounded-xl border p-10 text-center text-xs hudby-muted">No saved creative projects match. Open an image or video to start editing.</div>) : loading ? (
