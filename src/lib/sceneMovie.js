@@ -15,6 +15,7 @@ export async function assembleSceneMovie({scenes,load,signal,onProgress}){
  const audio=new AudioContext(),video=document.createElement("video"),canvas=document.createElement("canvas");
  video.playsInline=true;video.preload="auto";
  let url="",stream,recorder,recording,raf=0,actual=0;
+ const sceneRanges=[];
  const chunks=[];
  try{
   await audio.resume();if(audio.state!=="running")throw new Error("Enable audio playback in your browser and try again.");
@@ -39,11 +40,26 @@ export async function assembleSceneMovie({scenes,load,signal,onProgress}){
     const draw=()=>{if(settled)return;paint();onProgress("Assembling "+(i+1)+" / "+scenes.length+" · "+Math.round(video.currentTime/video.duration*100)+"%");raf=requestAnimationFrame(draw);};
     signal.addEventListener("abort",abort,{once:true});video.addEventListener("ended",end,{once:true});video.addEventListener("error",fail,{once:true});if(signal.aborted)abort();else if(video.ended)end();else draw();
    });
-   actual+=video.duration;video.pause();
+   const start=actual;actual+=video.duration;
+   sceneRanges.push({sceneId:scenes[i].id,generationId:scenes[i].generationId,prompt:String(scenes[i].prompt||"").slice(0,4000),label:"Scene "+(i+1),start,end:actual});
+   video.pause();
    if(i<scenes.length-1){const paused=waitEvent(recorder,"pause",signal);recorder.pause();await paused;}
    video.removeAttribute("src");video.load();URL.revokeObjectURL(url);url="";
   }
   recorder.stop();const blob=await recording;if(!blob?.size)throw new Error("The assembled video was empty.");
-  return {blob,duration:actual};
+  return {blob,duration:actual,scenes:sceneRanges};
  }finally{cancelAnimationFrame(raf);video.pause();video.removeAttribute("src");video.load();if(url)URL.revokeObjectURL(url);if(recorder&&recorder.state!=="inactive")recorder.stop();stream?.getTracks().forEach(t=>t.stop());await audio.close().catch(()=>{});}
+}
+
+// An assembled movie is one source media file, with actual scene boundaries kept
+// as editable timeline clips. Labels are saved with the private project.
+export function storyboardEditorProject(movie, name="Storyboard movie") {
+ if(!movie?.blob?.size||!Array.isArray(movie.scenes)||!movie.scenes.length)throw new Error("Assemble the completed scenes before opening the storyboard editor.");
+ const segments=movie.scenes.map((scene,index)=>{
+   const start=Number(scene.start),end=Number(scene.end);
+   if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start)throw new Error("Storyboard scene "+(index+1)+" has an invalid range.");
+   return {start,end,sceneId:scene.sceneId||null,generationId:scene.generationId||null,label:"Scene "+(index+1),prompt:String(scene.prompt||"").slice(0,4000)};
+ });
+ for(let i=1;i<segments.length;i++)if(Math.abs(segments[i].start-segments[i-1].end)>.07)throw new Error("Storyboard timeline is not continuous.");
+ return {kind:"video",name,source:{name:"hudby-storyboard."+(movie.blob.type.includes("mp4")?"mp4":"webm"),blob:movie.blob},settings:{segments},initialTab:"Clip"};
 }
