@@ -1,0 +1,242 @@
+/* Final visual layer for Image and Video Studio only. No shared page overrides. */
+:is(.image-studio--reference,.video-studio--reference) .studio {
+  --si-gutter:16px; --si-gap:10px; --si-radius:10px;
+}
+:is(.image-studio--reference,.video-studio--reference) .studio>.body>:is(.tools,.canvas,.side){min-width:0!important;min-height:0!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow{padding:18px 12px 12px!important;gap:10px!important}
+:is(.image-studio--reference,.video-studio--reference) .si-panel-heading{padding:0 5px 5px;min-height:32px;gap:10px}
+:is(.image-studio--reference,.video-studio--reference) :is(.si-panel-heading,.si-inspector-heading) strong{font-size:14px;line-height:1.35;letter-spacing:-.015em}
+:is(.image-studio--reference,.video-studio--reference) .si-workflow .swp-scroll{gap:7px}
+:is(.image-studio--reference,.video-studio--reference) .si-workflow .si-group-label{padding:8px 7px 2px;font-size:10px;letter-spacing:.035em;text-transform:none}
+:is(.image-studio--reference,.video-studio--reference) .si-workflow :is(.si-nav-list,.si-tool-list,.si-tool-list section){gap:3px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow :is(.si-nav-row,.si-tool){padding:9px 7px!important;min-height:48px!important;gap:9px!important}
+:is(.image-studio--reference,.video-studio--reference) .si-workflow :is(.si-nav-row,.si-tool,.si-current) strong{font-size:12px;line-height:1.35}
+:is(.image-studio--reference,.video-studio--reference) .si-workflow :is(.si-nav-row,.si-tool,.si-current) small{font-size:10.5px;line-height:1.4}
+:is(.image-studio--reference,.video-studio--reference) .si-nav-icon{width:30px;height:30px;flex-basis:30px;border-radius:8px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-current{margin:3px 0 1px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.tabs{margin:10px 12px!important;padding:3px!important;gap:3px!important;border-radius:10px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.tabs button{min-height:32px!important;border-radius:7px!important;font-weight:550!important;font-size:12px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.sb{scrollbar-gutter:stable;scroll-padding-block:12px;overscroll-behavior:contain}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec:not([hidden]){padding:14px var(--si-gutter)!important;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec .lab{gap:6px;min-width:0;line-height:1.4;font-size:12px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec .lab>span{font-size:10px;line-height:1.35;white-space:normal;text-align:right;overflow-wrap:anywhere}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec :is(.hint,.scc-label){line-height:1.5}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links{padding:14px var(--si-gutter)!important;gap:7px!important;border-bottom:0;border-top:1px solid rgb(var(--hudby-border-rgb)/.55)}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links>.si-group-label{padding:0 0 3px;font-size:12px;letter-spacing:0;text-transform:none;color:rgb(var(--hudby-text-bright-rgb))}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links>.si-inspector-link{min-height:51px!important;padding:9px 8px!important;gap:7px!important;border-radius:9px!important;background:rgb(var(--hudby-surface-2-rgb)/.4)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-link strong{font-size:11.5px;line-height:1.35}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-link small{font-size:10px;line-height:1.35}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-heading{padding:12px var(--si-gutter)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb[data-studio-inspector="advanced"] details>summary,
+.video-studio--reference .studio .body .side .sb[data-studio-inspector="direction"] details>summary{font-size:12px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .costbox{margin:8px 12px 0!important;padding:11px 12px!important;border-radius:10px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .costbox>span{font-size:10px;line-height:1.4}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.note{padding:10px 14px!important;font-size:10px!important;line-height:1.4;align-items:flex-start}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.note svg{flex:none}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-content .composer__body{border-radius:14px!important;overflow:visible!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-actions{padding:11px 12px 5px!important;gap:6px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-actions button{min-height:31px!important;padding:5px 9px!important;white-space:nowrap;line-height:1.25!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-actions .si-settings-shortcut{background:transparent!important;border-color:transparent!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer textarea.pr{padding:12px 14px!important;min-height:78px!important;font-size:13px!important;line-height:1.6!important;resize:vertical}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .slots{padding:8px 12px!important;gap:8px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .scc-composer-assets{padding-inline:12px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .crow{padding:9px 12px!important;gap:7px!important;min-height:52px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .gen{min-height:36px!important;padding:0 12px!important;border-radius:9px!important;white-space:nowrap;flex:none}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .cnt{font-variant-numeric:tabular-nums;font-size:10px!important;white-space:nowrap}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .sum{gap:4px!important;flex:1 1 100px;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .sum .sc{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-prompt-suggestions{order:3;min-width:0;border-top:1px solid rgb(var(--hudby-border-rgb)/.42)}
+:is(.image-studio--reference,.video-studio--reference) .si-prompt-suggestions>summary{display:flex;align-items:center;gap:7px;cursor:pointer;list-style:none;padding:9px 14px;font-size:11px;font-weight:500;color:rgb(var(--hudby-muted-rgb))}
+:is(.image-studio--reference,.video-studio--reference) .si-prompt-suggestions>summary::-webkit-details-marker{display:none}
+:is(.image-studio--reference,.video-studio--reference) .si-prompt-suggestions>summary::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-left:auto;margin-right:2px}
+:is(.image-studio--reference,.video-studio--reference) .si-prompt-suggestions[open]>summary::after{transform:rotate(225deg)}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-prompt-suggestions .pre{padding:0 12px 10px!important;flex-wrap:wrap!important;overflow:visible!important;border:0!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-prompt-suggestions:not([open])>.pre{display:none!important}
+.image-studio--reference .studio .body .canvas .composer .si-prompt-improve{display:flex;justify-content:flex-end;padding:0 12px 7px}
+.image-studio--reference .studio .body .canvas .composer .si-prompt-improve button{display:inline-flex!important;gap:5px!important;align-items:center!important;min-height:28px!important;padding:5px 8px!important;border-radius:7px!important;border:1px solid rgb(var(--hudby-border-rgb))!important;background:transparent!important;color:rgb(var(--hudby-muted-rgb))!important;font-size:11px!important}
+.image-studio--reference .studio .body .canvas .composer .si-prompt-improve button:hover{color:rgb(var(--hudby-accent-bright-rgb))!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-empty-state__content{max-width:min(440px,calc(100% - 32px))!important;padding:24px 22px!important;border-radius:14px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-empty-state__content h3{font-size:clamp(19px,2vw,26px)!important;line-height:1.2!important;letter-spacing:-.035em!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-empty-state__content p{font-size:12px!important;line-height:1.6!important;max-width:34ch;margin-inline:auto}
+.video-studio--reference .studio .body .side .scp-story .scp-body{gap:12px!important}
+.video-studio--reference .studio .body .side .scp-story .scp-scene{padding:12px!important;border-radius:10px!important}
+.video-studio--reference .studio .body .side .scp-story .scp-scene-title{min-width:0;gap:6px}
+.video-studio--reference .studio .body .side .scp-story .scp-preview{white-space:normal;overflow-wrap:anywhere;line-height:1.45;text-align:left}
+.video-studio--reference .studio .body .side .scp-story .si-story-overview{padding:12px!important}
+.video-studio--reference .studio .body:has(.studio-prompt-content:not([hidden]) .composer[data-story-overview="true"]) .side .si-story-generate[data-batch-active="false"]>.scp-primary{display:none!important}
+.video-studio--reference .studio .body:has(.studio-prompt-content:not([hidden]) .composer[data-story-overview="true"]) .side .si-story-generate[data-batch-active="false"]>.scp-scene-actions{display:none!important}
+.video-studio--reference .studio .body .side .si-story-generate{gap:6px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio button:focus-visible,
+:is(.image-studio--reference,.video-studio--reference) .studio summary:focus-visible{outline:2px solid rgb(var(--hudby-accent-bright-rgb));outline-offset:2px}
+@media(max-width:1200px){:is(.image-studio--reference,.video-studio--reference) .studio{--si-gutter:12px}}
+@media(max-width:700px){
+ :is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-actions{padding:9px 10px 4px!important;gap:4px!important}
+ :is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-actions button{padding:5px 7px!important;font-size:11px!important}
+ :is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .crow{padding:8px 10px!important}
+ :is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .gen{min-height:38px!important}
+}
+
+/* Component finish: restrained, theme-aware surfaces and consistent interaction states. */
+:is(.image-studio--reference,.video-studio--reference) .studio .body{--si-control-border:rgb(var(--hudby-border-rgb)/.9);--si-subtle-border:rgb(var(--hudby-border-rgb)/.55);--si-control-fill:rgb(var(--hudby-bg-rgb)/.55);--si-hover-fill:rgb(var(--hudby-surface-3-rgb)/.65);--si-selected-fill:rgb(var(--hudby-accent-rgb)/.10);--si-selected-border:rgb(var(--hudby-accent-rgb)/.4);--si-focus-ring:rgb(var(--hudby-accent-rgb)/.18);--si-control-radius:8px;--si-card-radius:10px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow :is(.si-nav-row,.si-tool,.si-current),:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-link{transition:background-color 120ms ease,border-color 120ms ease,color 120ms ease}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .si-nav-icon{background:rgb(var(--hudby-surface-2-rgb)/.78);border:1px solid var(--si-subtle-border);color:rgb(var(--hudby-muted-rgb));box-sizing:border-box}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .si-nav-row:hover .si-nav-icon{color:rgb(var(--hudby-text-bright-rgb));border-color:var(--si-control-border)}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .si-tool.active{background:var(--si-selected-fill)!important;border-color:var(--si-selected-border)!important;box-shadow:none!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .si-current{border-color:var(--si-control-border)!important;background:rgb(var(--hudby-surface-2-rgb)/.6)!important;box-shadow:none!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .swp-search{border:1px solid var(--si-control-border)!important;border-radius:var(--si-control-radius)!important;background:var(--si-control-fill)!important;box-shadow:none!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .swp-search:focus-within{border-color:var(--si-selected-border)!important;box-shadow:0 0 0 3px var(--si-focus-ring)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .swp-footer button{border:1px solid var(--si-subtle-border)!important;border-radius:var(--si-control-radius)!important;background:transparent!important;min-height:36px!important;padding:8px 10px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .swp-footer button:hover:not(:disabled){background:var(--si-hover-fill)!important;border-color:var(--si-control-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.tabs,:is(.image-studio--reference,.video-studio--reference) .studio .body .side .seg,:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-video-mode{background:var(--si-control-fill)!important;border:1px solid var(--si-control-border)!important;box-shadow:none!important;border-radius:var(--si-card-radius)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.tabs button.on,:is(.image-studio--reference,.video-studio--reference) .studio .body .side .seg button.on,:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-video-mode button[aria-pressed="true"]{background:rgb(var(--hudby-surface-3-rgb)/.78)!important;border-color:var(--si-control-border)!important;box-shadow:0 1px 2px rgb(0 0 0/.08)!important;color:rgb(var(--hudby-text-bright-rgb))!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.tabs button:not(.on):hover:not(:disabled),:is(.image-studio--reference,.video-studio--reference) .studio .body .side .seg button:not(.on):hover:not(:disabled){background:var(--si-hover-fill)!important;color:rgb(var(--hudby-text-bright-rgb))!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec .lab{align-items:center!important;color:rgb(var(--hudby-text-bright-rgb))!important;font-size:12px!important;font-weight:600!important;letter-spacing:-.005em}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec .lab>span:not(.scc-help){font-size:10.5px!important;font-weight:450!important;font-variant-numeric:tabular-nums}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec .lab>b{font-variant-numeric:tabular-nums;font-size:11px!important;font-weight:600!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec:not([hidden]){border-bottom-color:var(--si-subtle-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec[data-sec="model"] .hudby-studio-model-picker button{border-radius:var(--si-control-radius)!important;box-shadow:none!important;font-size:12px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb :is(.fld,.fi,.si-character-search,.si-scene-duration),:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb .si-element-form :is(input:not([type="file"]),select,textarea),:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story textarea{border-color:var(--si-control-border)!important;border-radius:var(--si-control-radius)!important;background-color:var(--si-control-fill)!important;box-shadow:none!important;transition:border-color 120ms ease,box-shadow 120ms ease}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb :is(.fld,.fi,.si-character-search,.si-scene-duration):focus-visible,:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb .si-element-form :is(input:not([type="file"]),select,textarea):focus-visible,:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story textarea:focus-visible{border-color:var(--si-selected-border)!important;box-shadow:0 0 0 3px var(--si-focus-ring)!important;outline:none}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb :is(.image-studio__ratio-option,.rg>button){border-radius:var(--si-control-radius)!important;box-shadow:none!important;transition:border-color 120ms ease,background-color 120ms ease}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb :is(.image-studio__ratio-option,.rg>button)[aria-pressed="true"],:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb :is(.image-studio__ratio-option,.rg>button).on{border-color:var(--si-selected-border)!important;background:var(--si-selected-fill)!important;box-shadow:none!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links>.si-inspector-link{border:1px solid var(--si-control-border)!important;background:rgb(var(--hudby-surface-2-rgb)/.32)!important;box-shadow:none!important;border-radius:var(--si-card-radius)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links>.si-inspector-link:hover:not(:disabled){background:var(--si-hover-fill)!important;border-color:rgb(var(--hudby-muted-rgb)/.45)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-link>svg:first-child{color:rgb(var(--hudby-muted-rgb))!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-link:hover:not(:disabled)>svg:first-child{color:rgb(var(--hudby-accent-bright-rgb))!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .costbox{background:rgb(var(--hudby-surface-2-rgb)/.38)!important;border-color:var(--si-control-border)!important;box-shadow:none!important;border-radius:var(--si-card-radius)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .costbox b{font-variant-numeric:tabular-nums;font-weight:650!important;letter-spacing:-.015em}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .chead{border-bottom-color:var(--si-subtle-border)!important;box-shadow:none!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .chead .hic{border-radius:var(--si-card-radius)!important;border:1px solid var(--si-subtle-border)!important;background:rgb(var(--hudby-surface-2-rgb)/.7)!important;box-shadow:none!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-output-actions{gap:6px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas :is(.studio-output-action,.chead .ab){border-radius:var(--si-control-radius)!important;box-shadow:none!important;transition:background-color 120ms ease,border-color 120ms ease}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-output-action:not(.studio-output-action--primary):not(:disabled):hover{background:var(--si-hover-fill)!important;border-color:var(--si-control-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-content .composer__body{border-color:var(--si-control-border)!important;box-shadow:0 2px 8px rgb(0 0 0/.055)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-content .composer__body:focus-within{border-color:var(--si-selected-border)!important;box-shadow:0 0 0 3px var(--si-focus-ring)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-actions button{border-color:var(--si-subtle-border)!important;background:rgb(var(--hudby-surface-2-rgb)/.45)!important;box-shadow:none!important;border-radius:var(--si-control-radius)!important;font-weight:550!important;transition:background-color 120ms ease,border-color 120ms ease,color 120ms ease}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-actions button:not(:disabled):hover{background:var(--si-hover-fill)!important;border-color:var(--si-control-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-actions button[aria-pressed="true"]{background:var(--si-selected-fill)!important;border-color:var(--si-selected-border)!important;color:rgb(var(--hudby-accent-bright-rgb))!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-actions .si-settings-shortcut:not(:hover){background:transparent!important;border-color:transparent!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .gen{background:linear-gradient(180deg,#8b5cf6,#7549dc)!important;border:1px solid rgb(255 255 255/.12)!important;box-shadow:0 1px 2px rgb(0 0 0/.14)!important;color:#fff!important;font-weight:600!important;transition:filter 120ms ease,background-color 120ms ease}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .gen:hover:not(:disabled){filter:brightness(1.07)}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .gen:disabled{background:rgb(var(--hudby-surface-3-rgb))!important;color:rgb(var(--hudby-muted-rgb))!important;border-color:var(--si-subtle-border)!important;box-shadow:none!important;opacity:.82!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .slot{border-radius:var(--si-card-radius)!important;box-shadow:none!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .slot:not(.has){background:rgb(var(--hudby-surface-2-rgb)/.3)!important;border-color:var(--si-control-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .slot:not(.has):hover{background:var(--si-hover-fill)!important;border-color:var(--si-selected-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .slot .sx{box-shadow:0 1px 3px rgb(0 0 0/.15)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .pp{box-shadow:none!important;border-radius:var(--si-control-radius)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side :is(.si-character-card,.smp-card,.history-tile){border-radius:var(--si-card-radius)!important;border-color:var(--si-control-border)!important;box-shadow:none!important;transition:border-color 120ms ease,background-color 120ms ease}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side :is(.si-character-card,.smp-card,.history-tile):hover{border-color:rgb(var(--hudby-muted-rgb)/.5)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side :is(.si-character-card.active,.smp-card.active,.history-tile.on){border-color:var(--si-selected-border)!important;box-shadow:0 0 0 1px var(--si-selected-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-reference-panel{padding:12px var(--si-gutter)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-reference-panel .smp-search{border-radius:var(--si-control-radius)!important;border-color:var(--si-control-border)!important;background:var(--si-control-fill)!important;padding:0 9px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-reference-panel .smp-search input{border:0!important;background:transparent!important;box-shadow:none!important;padding:8px 0!important;min-height:34px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-reference-panel .smp-search:focus-within{border-color:var(--si-selected-border)!important;box-shadow:0 0 0 3px var(--si-focus-ring)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-reference-panel .smp-tabs button{border-radius:7px!important;padding:6px 8px!important;min-height:28px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-reference-panel .smp-card{padding:6px!important;gap:6px!important;text-align:left!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-reference-panel .smp-art{border-radius:6px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-character-gallery :is(.si-element-primary,.si-element-secondary),:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-element-form button{border-radius:var(--si-control-radius)!important;box-shadow:none!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story :is(.scp-scene,.si-story-overview,.scp-setup){border-radius:var(--si-card-radius)!important;box-shadow:none!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .scp-scene{border-color:var(--si-control-border)!important;background:rgb(var(--hudby-surface-2-rgb)/.32)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .scp-scene.active{border-color:var(--si-selected-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .scp-action{border-radius:var(--si-control-radius)!important;box-shadow:none!important;font-weight:550!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .scp-primary:not(:disabled),:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-reference-panel .smp footer button:not(:disabled){background:linear-gradient(180deg,#8b5cf6,#7549dc)!important;color:#fff!important;border:1px solid rgb(255 255 255/.12)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .scp-icon:hover:not(:disabled){background:var(--si-hover-fill)!important;border-color:var(--si-control-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .si-story-overview{border-color:var(--si-control-border)!important;background:rgb(var(--hudby-surface-2-rgb)/.55)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .scp-meter button{box-shadow:none!important;border-radius:5px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-empty-state__content{box-shadow:0 8px 32px rgb(0 0 0/.14)!important;border-color:rgb(192 132 252/.18)!important}
+@media(prefers-reduced-motion:reduce){:is(.image-studio--reference,.video-studio--reference) .studio .body :is(.si-nav-row,.si-tool,.si-current,.si-inspector-link,.studio-output-action,.si-composer-actions button,.gen,.si-character-card,.smp-card,.history-tile,.fld,.fi){transition:none!important}}
+@media(forced-colors:active){:is(.image-studio--reference,.video-studio--reference) .studio .body :is(.si-nav-row,.si-tool,.si-inspector-link,.gen,.fld,.fi):focus-visible{outline:2px solid Highlight!important;outline-offset:2px!important}}
+
+/* Compact workspace treatment. All controls and generation handlers are preserved. */
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow{padding:12px 12px 10px!important;gap:10px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .si-panel-heading{min-height:32px;padding:0 3px 2px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .swp-search{min-height:34px!important;flex:none!important;padding:7px 9px!important;margin:0!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .swp-scroll{gap:5px!important;padding:0 1px 4px!important;min-height:0;scrollbar-width:thin;scrollbar-color:rgb(var(--hudby-border-rgb)) transparent}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .si-nav-list{gap:2px!important;flex:none}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-current{padding:7px 9px!important;min-height:43px!important;margin:0 0 3px!important;background:rgb(var(--hudby-surface-2-rgb)/.4)!important;border-color:var(--si-subtle-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-current small{font-size:9.5px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-nav-row{padding:6px 7px!important;min-height:40px!important;gap:9px!important;border-radius:7px!important;flex:none}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-nav-icon{width:24px;height:24px;flex:0 0 24px;border:0!important;background:transparent!important;border-radius:6px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-nav-icon svg{width:17px;height:17px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-nav-row>span:nth-child(2){gap:1px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-nav-row strong{font-size:12px!important;font-weight:550!important;line-height:1.35}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-nav-row small{font-size:10px!important;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-nav-row[data-current="true"]{background:var(--si-selected-fill)!important;border-color:var(--si-selected-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-nav-row[data-current="true"] .si-nav-icon{color:rgb(var(--hudby-accent-bright-rgb))}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .si-group-label{padding:9px 5px 3px!important;font-size:10px!important;letter-spacing:0;font-weight:550}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .si-divider{margin:7px 4px 2px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .swp-footer{padding-top:8px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .swp-footer button{min-height:34px!important;font-size:11px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.sb{padding:0 4px 8px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec:not([hidden]){padding:12px 12px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec .lab{margin-bottom:7px!important;min-height:17px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .studio-setting-heading{margin-bottom:10px!important;font-size:10px!important;letter-spacing:.025em}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec .seg button{min-height:28px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-video-mode{margin-bottom:11px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .rg>button,:is(.image-studio--reference,.video-studio--reference) .studio .body .side .image-studio__ratio-option{min-height:44px!important;padding:7px 5px!important;gap:5px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links.si-inspector-list{display:flex!important;flex-direction:column!important;gap:2px!important;padding:11px 12px!important;border-top:0!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-group-label{padding:0 0 5px!important;font-size:12px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link{min-height:38px!important;padding:7px 7px!important;gap:9px!important;background:transparent!important;border:1px solid transparent!important;border-radius:7px!important;align-items:center!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link:hover:not(:disabled){background:var(--si-hover-fill)!important;border-color:var(--si-subtle-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link>span{gap:2px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link>svg:last-child{display:block!important;width:13px;height:13px;color:rgb(var(--hudby-muted-rgb))}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link>svg:first-child{width:16px;height:16px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link small{display:block!important;white-space:normal;line-height:1.3!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.costbox{padding:9px 11px!important;margin:6px 12px 0!important;text-align:left!important;display:flex!important;flex-direction:column!important;gap:4px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.costbox>div{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;flex-wrap:wrap}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.costbox>div small{font-size:10.5px!important;text-align:left}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.costbox>div b{font-size:13px!important;gap:4px!important;justify-content:flex-end!important;white-space:nowrap}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.costbox>span{text-align:left!important;font-size:10px!important;line-height:1.4!important;max-width:none!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side>.note{padding:8px 13px 10px!important;font-size:10px!important;gap:6px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-wrap{padding:0 12px 12px!important;max-width:52rem!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-toggle-row{min-height:20px!important;margin:0 0 4px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-toggle{min-height:22px!important;padding:0 7px!important;background:transparent!important;border-color:transparent!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-content .composer__body{border-radius:16px!important;box-shadow:0 2px 10px rgb(0 0 0/.08)!important;padding:0!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-content .composer textarea.pr{height:auto!important;min-height:57px!important;max-height:168px!important;padding:13px 14px 8px!important;font-size:13px!important;line-height:1.55!important;resize:vertical!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip{display:flex!important;align-items:center!important;gap:5px;flex-wrap:wrap;position:relative;padding:3px 10px 6px!important;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-composer-actions{display:flex!important;align-items:center!important;gap:3px!important;padding:0!important;margin:0!important;flex:0 1 auto!important;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-composer-actions button,:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-inline-improve,:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-prompt-suggestions>summary{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:5px!important;min-height:29px!important;padding:5px 7px!important;border:1px solid transparent!important;border-radius:7px!important;background:transparent!important;box-shadow:none!important;color:rgb(var(--hudby-muted-rgb))!important;font-size:11px!important;font-weight:550!important;white-space:nowrap;line-height:1.25!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip button:not(:disabled):hover,:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-prompt-suggestions>summary:hover{background:var(--si-hover-fill)!important;color:rgb(var(--hudby-text-bright-rgb))!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-composer-actions button[aria-pressed="true"]{background:var(--si-selected-fill)!important;border-color:var(--si-selected-border)!important;color:rgb(var(--hudby-accent-bright-rgb))!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-settings-shortcut{margin-left:0!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-prompt-suggestions{position:static!important;border:0!important;order:0!important;margin:0!important;flex:none!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-prompt-suggestions>summary::after{width:5px;height:5px;margin:0 0 3px 1px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-prompt-suggestions[open]>.pre{position:absolute!important;bottom:calc(100% + 5px);left:8px;right:8px;max-height:160px;overflow:auto!important;z-index:25;border:1px solid var(--si-control-border)!important;border-radius:11px;background:rgb(var(--hudby-surface-rgb));padding:10px!important;box-shadow:0 8px 25px rgb(0 0 0/.22)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .crow{min-height:44px!important;padding:6px 10px 8px!important;gap:6px!important;border-top-color:var(--si-subtle-border)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .crow .gen{min-height:34px!important;border-radius:8px!important;font-size:11.5px!important;padding:0 10px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .crow .cnt{font-size:10px!important;color:rgb(var(--hudby-muted-rgb))!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .crow .sum .why{font-size:11px!important;line-height:1.4!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .scc-composer-assets{padding:7px 12px 0!important;gap:6px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .scc-composer-assets .scc-add{min-height:28px!important;padding:5px 8px!important;font-size:11px!important;border-radius:7px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .slots{padding:9px 12px 0!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-empty-state__content{max-width:min(400px,calc(100% - 32px))!important;padding:22px 24px!important;gap:9px!important;background:rgb(10 8 17/.62)!important;box-shadow:0 6px 20px rgb(0 0 0/.12)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-empty-state__content p{max-width:40ch!important;font-size:12px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-empty-state__content h3{font-size:clamp(19px,2vw,25px)!important}
+@media(max-width:700px){:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-wrap{padding:0 8px 8px!important}:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip{padding-inline:7px!important;gap:2px}:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-composer-actions{gap:2px!important}:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-composer-actions button{padding:5px 6px!important}:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-settings-shortcut span{display:none}:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .crow{padding-inline:8px!important}:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-links.si-inspector-list{padding-inline:10px!important}}
+
+/* Detail pass: context help, readable states, no layout redesign. */
+:is(.image-studio--reference,.video-studio--reference) .studio .body .si-help-heading{display:flex;align-items:center;gap:6px;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .si-help-heading>.scc-help{margin-left:auto}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-heading>.scc-help{margin-left:auto}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .si-inline-help{display:flex;align-items:center;gap:5px;color:rgb(var(--hudby-muted-rgb));font-size:10.5px;line-height:1.5;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .si-cost-label{display:inline-flex!important;align-items:center;gap:5px;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .note>span:not(.scc-help){flex:1;min-width:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .scc-help{width:20px;height:20px;min-width:20px;border-radius:6px;cursor:help;flex:none;color:rgb(var(--hudby-muted-rgb));transition:color 100ms ease}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .scc-help:hover,:is(.image-studio--reference,.video-studio--reference) .studio .body .scc-help:focus-visible{color:rgb(var(--hudby-accent-bright-rgb))}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .scc-help:focus-visible{outline:2px solid rgb(var(--hudby-accent-bright-rgb));outline-offset:1px}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow[data-view="home"] .si-nav-row{min-height:38px!important;padding-block:6px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-workflow .si-panel-heading{min-height:29px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link{min-height:36px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link strong{font-weight:550!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-element-intro{font-size:12px;color:rgb(var(--hudby-text-bright-rgb))}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .si-story-setup .si-help-heading label{font-size:12px;font-weight:600}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .si-story-length .si-help-heading{flex:1}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .scp-story .si-story-length .si-help-heading>.scc-help{margin-left:0}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .costbox{gap:3px!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .costbox .si-cost-label{white-space:normal}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip button,:is(.image-studio--reference,.video-studio--reference) .studio .body .side .si-inspector-list>.si-inspector-link,:is(.image-studio--reference,.video-studio--reference) .studio .body .tools .si-nav-row{transition-property:background-color,color,border-color!important;transition-duration:100ms!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-content .composer__body{box-shadow:0 1px 4px rgb(0 0 0/.08)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .studio-prompt-content .composer__body:focus-within{box-shadow:0 0 0 2px var(--si-focus-ring)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .canvas .composer .si-composer-toolstrip .si-prompt-suggestions[open]>.pre{box-shadow:0 4px 16px rgb(0 0 0/.18)!important}
+:is(.image-studio--reference,.video-studio--reference) .studio .body .side .sb>.sec .lab>span.scc-help{padding:0!important;line-height:1!important;flex:none}
+@media(prefers-reduced-motion:reduce){:is(.image-studio--reference,.video-studio--reference) .studio .body :is(.scc-help,.si-nav-row,.si-inspector-link,.si-composer-toolstrip button){transition:none!important}}

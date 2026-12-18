@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import CreativeEditor from "@/components/hudby/CreativeEditor";
 import { getCreativeTemplate, blankDesign, editorStartOptions } from "@/lib/creativeTemplates";
 import "@/components/hudby/StudioWorkflowPanel.css";
+import "@/components/hudby/StudioIntuitiveWorkspace.css";
+import ElementLibraryPanel from "@/components/hudby/StudioElements";
 import { listCreativeProjects, openCreativeProject, deleteCreativeProject, fetchCreativeMedia } from "@/lib/creativeProjects";
 import { supabase } from "@/lib/supabaseClient";
 import {
@@ -12,6 +14,7 @@ import {
 
 const FILTERS = [
   { id: "all", label: "Show all", icon: LibraryBig },
+  { id: "elements", label: "Elements", icon: ImageIcon },
   { id: "projects", label: "Projects", icon: Folder },
   { id: "files", label: "Files", icon: Files },
   { id: "images", label: "Images", icon: ImageIcon },
@@ -65,7 +68,7 @@ export default function Library() {
   const requestedAsset=searchParams.get("asset");
   const editorIntent=Boolean(requestedTool||requestedTemplate);
   const startOptions=(kind)=>editorStartOptions(kind,requestedTool,getCreativeTemplate(searchParams.get("template"),kind));
-  useEffect(()=>{if(searchParams.get("view")==="projects")setFilter("projects");else if(requestedKind)setFilter(requestedKind==="image"?"images":"videos");},[requestedKind,searchParams]);
+  useEffect(()=>{if(searchParams.get("view")==="projects")setFilter("projects");else if(searchParams.get("view")==="elements")setFilter("elements");else if(requestedKind)setFilter(requestedKind==="image"?"images":"videos");},[requestedKind,searchParams]);
   const clearIntent=()=>setSearchParams({}, {replace:true});
   const startBlank=async()=>{setEditorBusy(true);setEditorError("");try{setEditor(await blankDesign(requestedTemplate));}catch(e){setEditorError(e.message||"Could not start template.");}finally{setEditorBusy(false);}};
   const refreshProjects=useCallback(async()=>{try{setProjects(await listCreativeProjects());}catch(e){setEditorError(e.message||"Saved projects could not be loaded.");}},[]);
@@ -212,15 +215,15 @@ export default function Library() {
   };
 
   return (
-    <div className="hudby-scroll h-full overflow-y-auto">
+    <div className="hudby-scroll h-full overflow-y-auto si-library">
       <div className="mx-auto max-w-6xl px-5 py-7 sm:px-6 lg:px-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="hudby-muted mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.12em]"><LibraryBig size={13} /> Your workspace</div>
             <h1 className="hudby-thinking-shimmer text-[25px] font-semibold tracking-tight" style={{ fontFamily: "var(--font-heading)" }}>Library</h1>
-            <p className="hudby-muted mt-1 text-[12px]">Your uploaded files and HUDBY creations, all in one place.</p>
+            <p className="hudby-muted mt-1 text-[12px]">Your images, videos, audio, uploads and editable projects.</p>
           </div>
-          <div className="flex gap-2"><input ref={uploadRef} type="file" accept={requestedKind?requestedKind+"/*":"image/*,video/*"} hidden onChange={startUpload}/><button type="button" onClick={()=>uploadRef.current?.click()} className="hudby-glass-btn flex items-center gap-2 rounded-lg px-3 py-2 text-[11.5px]"><Upload size={13}/> Edit media</button><button type="button" onClick={() => {loadLibrary(true);refreshProjects();}} disabled={refreshing} className="hudby-glass-btn-ghost flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] disabled:opacity-50">
+          <div className="flex gap-2"><input ref={uploadRef} type="file" accept={requestedKind?requestedKind+"/*":"image/*,video/*"} hidden onChange={startUpload}/><button type="button" onClick={()=>uploadRef.current?.click()} className="hudby-glass-btn flex items-center gap-2 rounded-lg px-3 py-2 text-[11.5px]"><Upload size={13}/> Import to editor</button><button type="button" onClick={() => {loadLibrary(true);refreshProjects();}} disabled={refreshing} className="hudby-glass-btn-ghost flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] disabled:opacity-50">
             {refreshing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} Refresh
           </button></div>
         </div>
@@ -246,8 +249,8 @@ export default function Library() {
         {editorError && <div role="alert" className="mb-3 rounded-lg border hudby-border p-3 text-xs text-red-400">{editorError}</div>}
         {projectNotice && <div role="status" className="mb-3 rounded-lg border hudby-border p-3 text-xs">{projectNotice}</div>}
         {editorBusy && !preview && <div role="status" className="mb-3 flex items-center gap-2 text-xs hudby-muted"><Loader2 size={14} className="animate-spin"/> Opening project…</div>}
-        {(filter==="all"||filter==="projects") && projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).length>0 && <section className="mb-5"><h2 className="mb-3 text-xs font-semibold hudby-text-bright">Saved creative projects</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).map(p=><article key={p.id} className="hudby-surface hudby-border rounded-xl border p-3 flex items-center gap-3"><button className="flex items-center gap-3 min-w-0 flex-1 text-left" disabled={editorBusy} onClick={()=>launchProject(p.id)}><span className="hudby-surface-2 rounded-lg p-3">{p.kind==="image"?<ImageIcon size={20}/>:<Film size={20}/>}</span><span className="min-w-0"><span className="block truncate text-xs font-semibold">{p.name}</span><span className="block hudby-muted text-[10px] mt-1 capitalize">{p.kind} project · {formatDate(p.createdAt)}</span></span></button><button aria-label={"Delete "+p.name} className="hudby-muted p-2" onClick={()=>removeProject(p.id)}><Trash2 size={14}/></button></article>)}</div></section>}
-        {filter==="projects" ? (projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).length===0 && <div className="hudby-border hudby-surface rounded-xl border p-10 text-center text-xs hudby-muted">No saved creative projects match. Open an image or video to start editing.</div>) : loading ? (
+        {(filter==="all"||filter==="projects") && projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).length>0 && <section className="mb-5"><h2 className="mb-3 text-xs font-semibold hudby-text-bright">Saved creative projects</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 si-library-grid">{projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).map(p=><article key={p.id} className="hudby-surface hudby-border rounded-xl border p-3 flex items-center gap-3"><button className="flex items-center gap-3 min-w-0 flex-1 text-left" disabled={editorBusy} onClick={()=>launchProject(p.id)}><span className="hudby-surface-2 rounded-lg p-3">{p.kind==="image"?<ImageIcon size={20}/>:<Film size={20}/>}</span><span className="min-w-0"><span className="block truncate text-xs font-semibold">{p.name}</span><span className="block hudby-muted text-[10px] mt-1 capitalize">{p.kind} project · {formatDate(p.createdAt)}</span></span></button><button aria-label={"Delete "+p.name} className="hudby-muted p-2" onClick={()=>removeProject(p.id)}><Trash2 size={14}/></button></article>)}</div></section>}
+        {filter==="elements" ? <ElementLibraryPanel search={search}/> : filter==="projects" ? (projects.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())).length===0 && <div className="hudby-border hudby-surface rounded-xl border p-10 text-center text-xs hudby-muted">No saved creative projects match. Open an image or video to start editing.</div>) : loading ? (
           <div className="flex min-h-48 items-center justify-center gap-2 hudby-muted text-[12px]"><Loader2 size={16} className="animate-spin" />Loading your Library…</div>
         ) : visibleItems.length === 0 ? (
           <div className="hudby-border hudby-surface rounded-2xl border px-5 py-14 text-center">
@@ -256,7 +259,7 @@ export default function Library() {
             <p className="hudby-muted mx-auto mt-1 max-w-sm text-[11.5px]">{search ? "Try a different search term." : "Files you save and media you create with HUDBY will appear here."}</p>
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 si-library-grid">
             {visibleItems.map((item) => {
               const Icon = item.kind === "image" || String(item.mime_type || "").toLowerCase().startsWith("image/") ? ImageIcon : item.kind === "video" ? Film : item.kind === "audio" ? AudioLines : FileText;
               const imageUrl = item.kind === "image" && !item.expired ? item.url : item.kind === "file" && String(item.mime_type || "").startsWith("image/") ? item.preview_url : "";
