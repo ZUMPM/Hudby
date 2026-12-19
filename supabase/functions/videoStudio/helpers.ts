@@ -139,6 +139,22 @@ export function sanitizeVideoProviderOptions(model: any, supplied: unknown) {
   return JSON.parse(serialized);
 }
 
+export function buildAvatarVideoPayload(
+  modelId: string, prompt: string,
+  portrait: { type: string; image_url?: { url: string } } | null,
+  audio: { type: string; audio_url?: { url: string } } | null,
+) {
+  if (!modelId || portrait?.type !== "image_url" || !portrait.image_url?.url?.startsWith("https://") ||
+    audio?.type !== "audio_url" || !audio.audio_url?.url?.startsWith("https://")) {
+    throw new Error("Avatar generation requires a verified HTTPS portrait and audio reference.");
+  }
+  return {
+    model: modelId,
+    ...(prompt ? { prompt } : {}),
+    input_references: [portrait, audio],
+  };
+}
+
 export function buildVideoProviderOptions(model: any, options: Record<string, unknown>) {
   const providerSlugValue = model?.hudby_provider_slug || getVideoProviderSlug(model?.id || "");
   if (typeof providerSlugValue !== "string" || !providerSlugValue) return null;

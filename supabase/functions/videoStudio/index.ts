@@ -15,6 +15,7 @@ import {
   buildVideoProviderOptions,
   getStoredAudioMetadata,
   getStoredVideoImageMetadata,
+  buildAvatarVideoPayload,
   VIDEO_REFERENCE_IMAGES_MAX_TOTAL_BYTES,
 } from "./helpers.ts";
 
@@ -687,7 +688,7 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
     // Avatar IV derives speech duration from the script (or supplied audio).
     // Its documented request example omits the generic video duration/audio flags.
     if (!avatarAudioReference) throw new Error("Avatar generation requires a validated audio reference.");
-    payload.input_references = [avatarImageReference, avatarAudioReference];
+    Object.assign(payload, buildAvatarVideoPayload(modelId, finalPrompt, avatarImageReference, avatarAudioReference));
   } else if (isContinuation && parent) {
     payload.previous_job_id = parent.openrouter_job_id;
     if (model.hudby_supported_tasks?.includes("extend")) payload.task = "extend";

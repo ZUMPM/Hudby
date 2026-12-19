@@ -6,6 +6,12 @@ const bucket = () => supabase.storage.from("chat-attachments");
 const MAX = 20 * 1024 * 1024;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const roles = ["source", "music", "voice"];
+const MAX_OVERLAYS = 8;
+const MAX_OVERLAY_BYTES = 20 * 1024 * 1024;
+function overlayAssetPath(uid, projectId, layerId) {
+  if (!ID.test(layerId)) throw new Error("Invalid image layer identifier.");
+  return uid + "/creative-project-assets/" + projectId + "/overlays/" + layerId;
+}
 async function owner() {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data?.user?.id) throw new Error("Sign in again to access creative projects.");
@@ -38,12 +44,19 @@ export async function listCreativeProjects() {
   }
   return projects.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
-export async function saveCreativeProject({ name, kind, settings, source, music, voice }) {
+export async function saveCreativeProject({ name, kind, settings, source, music, voice, overlays=[] }) {
   if (!["image", "video"].includes(kind) || !source?.blob) throw new Error("A source asset is required.");
   const uid = await owner(), id = crypto.randomUUID();
   const input = { source, music, voice };
   const uploaded = [];
   const assets = {};
+  const visibleIds = new Set((settings?.layers||[]).filter(layer=>layer.type==="image").map(layer=>layer.id));
+  const savedOverlays = kind==="image" ? overlays.filter(asset=>visibleIds.has(asset.id)) : [];
+  if(savedOverlays.length>MAX_OVERLAYS || new Set(savedOverlays.map(asset=>asset.id)).size!==savedOverlays.length ||
+    savedOverlays.reduce((bytes,asset)=>bytes+Number(asset.blob?.size||0),0)>MAX_OVERLAY_BYTES ||
+    savedOverlays.some(asset=>!ID.test(asset.id)||!["image/png","image/jpeg","image/webp"].includes(asset.blob?.type)||!asset.blob.size))
+    throw new Error("Choose up to eight PNG, JPEG or WebP image layers, 20 MB total.");
+  if(visibleIds.size!==savedOverlays.length)throw new Error("A photo layer is not available. Re-add the image before saving.");
   // Validate all files before creating any object. The bucket limit is enforced
   // again by Storage. Save is deliberately immutable: every save creates a copy.
   for (const role of roles) {
@@ -65,6 +78,16 @@ export async function saveCreativeProject({ name, kind, settings, source, music,
       uploaded.push(path);
       assets[role] = { name: String(asset.name || role).slice(0, 180), type: asset.blob.type };
     }
+    if (savedOverlays.length) {
+      assets.overlays = {};
+      for (const asset of savedOverlays) {
+        const path = overlayAssetPath(uid,id,asset.id);
+        const {error} = await bucket().upload(path,asset.blob,{contentType:asset.blob.type,upsert:false});
+        if(error)throw error;
+        uploaded.push(path);
+        assets.overlays[asset.id] = {name:String(asset.name||"Image layer").slice(0,180),type:asset.blob.type};
+      }
+    }
     const { error } = await bucket().upload(manifestPath(uid, id), new Blob([JSON.stringify(record)], { type: "application/json" }), { contentType: "application/json", upsert: false });
     if (error) throw error;
     return record;
@@ -82,12 +105,22 @@ export async function openCreativeProject(id) {
     if (error || !data) throw new Error("A saved project asset could not be loaded.");
     assets[role] = { name: project.assets[role].name, blob: new Blob([data], { type: project.assets[role].type }) };
   }
-  return { ...project, ...assets };
+  const overlays = [];
+  const expected = (project.settings?.layers||[]).filter(layer=>layer.type==="image").map(layer=>layer.id);
+  if(expected.length>MAX_OVERLAYS)throw new Error("Too many saved image layers.");
+  for(const layerId of expected){
+    const metadata=project.assets?.overlays?.[layerId];
+    if(!metadata||!ID.test(layerId)||!["image/png","image/jpeg","image/webp"].includes(metadata.type))throw new Error("Saved image layer is unavailable.");
+    const {data,error}=await bucket().download(overlayAssetPath(uid,id,layerId));
+    if(error||!data)throw new Error("Saved image layer could not be loaded.");
+    overlays.push({id:layerId,name:metadata.name,blob:new Blob([data],{type:metadata.type})});
+  }
+  return { ...project, ...assets, overlays };
 }
 export async function deleteCreativeProject(id) {
   const uid = await owner();
   const record = await readManifest(uid, id);
-  const { error } = await bucket().remove([manifestPath(uid, id), ...roles.filter((role) => record.assets[role]).map((role) => assetPath(uid, id, role))]);
+  const { error } = await bucket().remove([manifestPath(uid, id), ...roles.filter((role) => record.assets[role]).map((role) => assetPath(uid, id, role)), ...Object.keys(record.assets?.overlays||{}).filter(key=>ID.test(key)).map(key=>overlayAssetPath(uid,id,key))]);
   if (error) throw error;
 }
 export async function fetchCreativeMedia(url, name, kind) {
