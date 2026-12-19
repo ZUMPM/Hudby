@@ -23,7 +23,7 @@ export function formatTime(value) {
   const tenths = Number.isFinite(Number(value)) ? Math.max(0, Math.round(Number(value)*10)) : 0;
   return String(Math.floor(tenths/600)).padStart(2,"0")+":"+String(Math.floor(tenths%600/10)).padStart(2,"0")+"."+String(tenths%10);
 }
-export function drawImageEdit(canvas, image, s, limit = 4096) {
+export function drawImageEdit(canvas, image, s, limit = 4096, overlayImages = {}) {
   const sideways = s.rotation % 180 !== 0;
   const iw = sideways ? image.naturalHeight : image.naturalWidth;
   const ih = sideways ? image.naturalWidth : image.naturalHeight;
@@ -42,7 +42,14 @@ export function drawImageEdit(canvas, image, s, limit = 4096) {
     if (layer.hidden) continue;
     const x = layer.x/100*canvas.width, y = layer.y/100*canvas.height;
     ctx.save(); ctx.fillStyle = layer.color; ctx.globalAlpha = layer.opacity/100;
-    if (layer.type === "text") { ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "600 " + Math.max(10, layer.size/100*canvas.width) + "px " + (layer.font || "sans-serif"); ctx.fillText(layer.text,x,y,canvas.width*.95); }
+    if (layer.type === "image") {
+      const overlay=overlayImages[layer.id];
+      if(overlay?.naturalWidth && overlay?.naturalHeight) {
+        const width=clamp(Number(layer.size)||25,2,100)/100*canvas.width;
+        const height=width*overlay.naturalHeight/overlay.naturalWidth;
+        ctx.drawImage(overlay,x-width/2,y-height/2,width,height);
+      }
+    } else if (layer.type === "text") { ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "600 " + Math.max(10, layer.size/100*canvas.width) + "px " + (layer.font || "sans-serif"); ctx.fillText(layer.text,x,y,canvas.width*.95); }
     else { const lw = layer.size/100*canvas.width, lh = Number.isFinite(layer.height) ? layer.height/100*canvas.height : lw * .65; if (layer.type === "circle") { ctx.beginPath();ctx.arc(x,y,lw/2,0,Math.PI*2);ctx.fill(); } else ctx.fillRect(x-lw/2,y-lh/2,lw,lh); }
     ctx.restore();
   }

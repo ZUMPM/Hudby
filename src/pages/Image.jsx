@@ -1,5 +1,7 @@
+import {takeEditorProject} from "@/lib/editorProjectTransfer";
 import StudioWorkflowPanel, { StudioToolSwitcher } from "@/components/hudby/StudioWorkflowPanel";
 import StudioEditorLauncher from "@/components/hudby/StudioEditorLauncher";
+import EditorGenerationSettings from "@/components/hudby/EditorGenerationSettings";
 import { HelpTip } from "@/components/hudby/StudioCreativeControls";
 import { SelectedStyle } from "@/components/hudby/GenerationStyleGallery";
 import { styleDirection } from "@/lib/generationStyles";
@@ -7,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import GradientASCIIBackground from "@/components/GradientASCIIBackground";
 import DotGrid from "@/components/DotGrid";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
   ImagePlus, Images, Loader2, Plus,
@@ -150,6 +152,7 @@ function defaultsFor(values = {}) {
 
 export default function ImageStudio() {
   const navigate = useNavigate();
+  const location=useLocation();
   const [models, setModels] = useState([]);
   const [modelId, setModelId] = useState("");
   const [endpoints, setEndpoints] = useState([]);
@@ -160,7 +163,11 @@ export default function ImageStudio() {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [prompt, setPrompt] = useState("");
   const [editorIntent,setEditorIntent]=useState(null);
+  const transferSeen=useRef(null);
+  useEffect(()=>{const id=location.state?.editorProjectTransfer;if(!id||transferSeen.current===id)return;transferSeen.current=id;takeEditorProject(id,"image").then(project=>{if(project)setEditorIntent({initialProject:project});else toast.error("Editor session unavailable. Reopen from Library.");}).catch(err=>toast.error(err.message));},[location.state]);
   const [editorSuspended,setEditorSuspended]=useState(false);
+  const [editorAiToolId,setEditorAiToolId]=useState(null);
+  const [editorAiJobId,setEditorAiJobId]=useState(null);
   const openWorkspace=(options)=>{if(options.edit||options.template)setEditorIntent(options);else navigate("/library?"+new URLSearchParams(options).toString());};
   const [imageStyle,setImageStyle]=useState("");
   const [customStyle,setCustomStyle]=useState("");
@@ -510,7 +517,7 @@ export default function ImageStudio() {
       previewUrlsRef.current.push(preview_url);replaceReferences([{file,name:file.name,type:file.type,preview_url}]);
     }else replaceReferences([]);
     if(markupReference?.preview_url){URL.revokeObjectURL(markupReference.preview_url);previewUrlsRef.current=previewUrlsRef.current.filter(url=>url!==markupReference.preview_url);}setMarkupReference(null);
-    setActiveWorkspace(workspace);setSelectedTool(toolId);setActiveId(null);setActiveImageIndex(0);setPrompt(instruction||"");setAnalysisResult(null);openInspector("main");setComposerExpanded(true);setEditorSuspended(true);
+    setActiveWorkspace(workspace);setSelectedTool(toolId);setActiveId(null);setActiveImageIndex(0);setPrompt(instruction||"");setAnalysisResult(null);openInspector("main");setComposerExpanded(true);setEditorAiToolId(toolId);setEditorAiJobId(null);
   };
   const removeReference = (reference) => {
     replaceReferences(references.filter((item) => item !== reference));
@@ -582,6 +589,7 @@ export default function ImageStudio() {
       } else {
         toast.success(created.status === "completed_settlement_pending" ? "Image ready. Billing reconciliation is pending." : "Image generation complete.");
       }
+      return created;
     } catch (error) {
       toast.error(error.message || "Could not generate image.");
       if (error.code === "submission_unknown" || (requestSubmitted && (!error.status || error.status >= 500))) {
@@ -594,6 +602,14 @@ export default function ImageStudio() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const submitEditorImage=async()=>{
+    if(!editorAiToolId||editorAiToolId!==selectedTool||submitting||pendingRequestId)return;
+    if(!selectedModel||!selectedEndpoint||!prompt.trim())return;
+    if(!window.confirm("Generate using "+selectedModel.name+"? This model uses provider-usage-based credits. The final charge is calculated by HUDBY."))return;
+    const created=await createImage();
+    if(created?.id)setEditorAiJobId(created.id);
   };
 
   const runAnalysis = async () => {
@@ -928,6 +944,27 @@ export default function ImageStudio() {
       ? ["Preserve the subject", "Change the visual mood", "Replace the background", "Improve lighting and detail"]
       : ["Photorealistic", "Cinematic lighting", "Editorial composition", "Premium product photography", "Minimalist design"];
 
+  const editorAiGeneration=editorAiJobId?generations.find(item=>item.id===editorAiJobId):null;
+  const editorImageResult=editorAiJobId&&activeGeneration?.id===editorAiJobId&&activeImage?.url&&!activeImageExpired&&!submitting?
+    {id:editorAiJobId,url:activeImage.url,name:activeGeneration.prompt||"Generated image"}:null;
+  const editorImageControls=editorAiToolId===selectedTool&&editorIntent?(
+    <EditorGenerationSettings toolLabel={selectedToolConfig?.label||"Image generation"}
+      models={availableImageModels} modelId={modelId} onModelChange={setModelId}
+      onRetry={()=>loadModels().catch(e=>toast.error(e.message))} loading={loading||loadingEndpoints}
+      busy={submitting||Boolean(pendingRequestId)} sourceLabel={references[0]?.name||""}
+      estimate={null} estimateNote="Provider-usage-based credits. HUDBY calculates and charges actual usage through Image Studio."
+      actionLabel={selectedToolConfig?.requiresReference?"Generate edited image":"Generate image"}
+      onGenerate={submitEditorImage} canGenerate={canSubmit}
+      issue={!availableImageModels.length?"No compatible image model.":!prompt.trim()?"Describe your image or edit above.":selectedToolConfig?.requiresReference&&!references.length?"The edited canvas reference must be prepared first.":loadingEndpoints?"Loading model capabilities…":""}
+      status={editorAiGeneration?statusLabels[editorAiGeneration.status]||editorAiGeneration.status:pendingRequestId?"Checking whether a previous request reached the provider.":""}
+      statusError={editorAiGeneration?.status==="failed"?editorAiGeneration.error_message||"Generation failed.":""}
+    >
+      {["aspect_ratio","resolution","quality","output_format"].some(key=>enumValues(supported,key).length>0)&&<div className="ce-inline-row">{["aspect_ratio","resolution","quality","output_format"].filter(key=>enumValues(supported,key).length>0).map(key=><label className="ce-inline-field" key={key}><span>{{aspect_ratio:"Aspect ratio",resolution:"Resolution",quality:"Quality",output_format:"Format"}[key]}</span>
+        <select aria-label={"Image "+key.replace("_"," ")} value={enumValues(supported,key).includes(settings[key])?settings[key]:enumValues(supported,key)[0]} disabled={submitting} onChange={ev=>updateSetting(key,ev.target.value)}>{enumValues(supported,key).map(value=><option key={value} value={value}>{value}</option>)}</select>
+      </label>)}</div>}
+    </EditorGenerationSettings>
+  ):null;
+
   return (
     <div className="image-studio image-studio--reference" data-workspace={activeWorkspace.toLowerCase()} data-tool-id={selectedTool}>
       <div className="studio" data-component="ImageStudio">
@@ -1260,7 +1297,7 @@ export default function ImageStudio() {
 
       </div>
 
-      {editorIntent && <StudioEditorLauncher kind="image" intent={editorIntent} suspended={editorSuspended} onResume={()=>setEditorSuspended(false)} generatedResult={activeGeneration&&activeImage?.url&&!activeImageExpired&&!submitting?{url:activeImage.url,name:activeGeneration.prompt||"Generated image"}:null} onAIEdit={editWithAI} aiTools={[TOOL_CATALOG.CREATE[0],...TOOL_CATALOG.EDIT].map(t=>({...t,available:t.requiresReference?models.some(m=>m.supported_parameters?.input_references?.type==="range"):models.length>0}))} current={activeImage?.url&&!activeImageExpired?{url:activeImage.url,name:activeGeneration?.prompt||"Generated image"}:null} onClose={()=>{setEditorSuspended(false);setEditorIntent(null);}} onSaved={()=>{setEditorSuspended(false);setEditorIntent(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"image",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
+      {editorIntent && <StudioEditorLauncher aiWorkspace={editorImageControls} selectedAIAction={editorAiToolId} onAIPromptChange={setPrompt} onResultOpen={()=>{setEditorAiToolId(null);setEditorAiJobId(null);}} kind="image" intent={editorIntent} suspended={editorSuspended} onResume={()=>setEditorSuspended(false)} generatedResult={editorImageResult} onAIEdit={editWithAI} aiTools={[TOOL_CATALOG.CREATE[0],...TOOL_CATALOG.EDIT].map(t=>({...t,available:t.requiresReference?models.some(m=>m.supported_parameters?.input_references?.type==="range"):models.length>0}))} current={activeImage?.url&&!activeImageExpired?{url:activeImage.url,name:activeGeneration?.prompt||"Generated image"}:null} onClose={()=>{setEditorSuspended(false);setEditorIntent(null);setEditorAiToolId(null);setEditorAiJobId(null);}} onSaved={()=>{setEditorSuspended(false);setEditorIntent(null);setEditorAiToolId(null);setEditorAiJobId(null);toast.success("Saved a new private creative project.");}} onLibrary={()=>navigate("/library?"+new URLSearchParams({media:"image",...(editorIntent.edit?{edit:editorIntent.edit}:{}),...(editorIntent.template?{template:editorIntent.template}:{})}).toString())}/>}
     </div>
   );
 }

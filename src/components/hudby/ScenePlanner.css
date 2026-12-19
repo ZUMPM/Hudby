@@ -13,3 +13,4 @@
 .video-studio--reference .side .scp .scp-icon{position:static!important;width:26px!important;padding:4px!important}
 .video-studio--reference .side .scp .scp-preview{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;text-align:left!important;padding:2px 0!important;font-size:11px!important}
 .video-studio--reference .side .scp .scp-index{flex:none!important;width:21px!important;height:21px!important}
+.scp-reserve-note{font-size:10.5px;line-height:1.45;color:rgb(var(--hudby-muted-rgb));margin:3px 0 8px}

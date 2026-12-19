@@ -15,6 +15,7 @@ import {
   buildVideoProviderOptions,
   getStoredAudioMetadata,
   getStoredVideoImageMetadata,
+  buildAvatarVideoPayload,
   VIDEO_REFERENCE_IMAGES_MAX_TOTAL_BYTES,
 } from "./helpers.ts";
 
@@ -687,7 +688,7 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
     // Avatar IV derives speech duration from the script (or supplied audio).
     // Its documented request example omits the generic video duration/audio flags.
     if (!avatarAudioReference) throw new Error("Avatar generation requires a validated audio reference.");
-    payload.input_references = [avatarImageReference, avatarAudioReference];
+    Object.assign(payload, buildAvatarVideoPayload(modelId, finalPrompt, avatarImageReference, avatarAudioReference));
   } else if (isContinuation && parent) {
     payload.previous_job_id = parent.openrouter_job_id;
     if (model.hudby_supported_tasks?.includes("extend")) payload.task = "extend";
@@ -1110,6 +1111,18 @@ Deno.serve(async (req: Request) => {
 
       const suppliedRequestId = String(body.request_id || "");
       const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(suppliedRequestId) ? suppliedRequestId : crypto.randomUUID();
+      // Scene numbers are descriptive user-owned metadata only. They never
+      // change provider parameters, price calculation, reservations, or RLS.
+      const hasStoryboard = body.storyboard_id !== undefined || body.storyboard_index !== undefined || body.storyboard_total !== undefined;
+      const storyboardId = String(body.storyboard_id || "");
+      const storyboardIndex = Number(body.storyboard_index);
+      const storyboardTotal = Number(body.storyboard_total);
+      if (hasStoryboard && (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storyboardId) ||
+          !Number.isInteger(storyboardIndex) || !Number.isInteger(storyboardTotal) ||
+          storyboardTotal < 1 || storyboardTotal > 12 || storyboardIndex < 1 || storyboardIndex > storyboardTotal)) {
+        return json({ error: "Storyboard scene identification is invalid." }, 400);
+      }
+      const storyboard = hasStoryboard ? { id: storyboardId, index: storyboardIndex, total: storyboardTotal } : null;
       const { data: existingGeneration, error: existingGenerationError } = await db.from("video_generations").select("*")
         .eq("user_id", user.id).eq("request_id", requestId).maybeSingle();
       if (existingGenerationError) throw existingGenerationError;
@@ -1120,6 +1133,7 @@ Deno.serve(async (req: Request) => {
           String(existingGeneration.settings?.aspect_ratio || "") === aspectRatio &&
           String(existingGeneration.settings?.quality || "") === quality &&
           JSON.stringify(existingGeneration.settings?.provider_options || {}) === JSON.stringify(normalizedProviderOptions) &&
+          JSON.stringify(existingGeneration.settings?.storyboard || null) === JSON.stringify(storyboard) &&
           String(existingGeneration.settings?.tool || "text-to-video") === String(body.tool || "text-to-video") &&
           Boolean(existingGeneration.settings?.generate_audio) === Boolean(model.generate_audio === true && body.generate_audio === true) &&
           Number(existingGeneration.settings?.seed ?? null) === Number(requestedSeed ?? null) &&
@@ -1190,6 +1204,7 @@ Deno.serve(async (req: Request) => {
 
       const settings = {
         tool, duration, resolution, aspect_ratio: aspectRatio, generate_audio: requestedAudio,
+        ...(storyboard ? { storyboard } : {}),
         ...(quality ? { quality } : {}),
         ...(requestedSeed !== null ? { seed: requestedSeed } : {}),
         provider_options: normalizedProviderOptions,
@@ -1214,6 +1229,7 @@ Deno.serve(async (req: Request) => {
         if (racedGeneration) {
           const sameRequest = racedGeneration.model === modelId && racedGeneration.prompt === prompt &&
             racedGeneration.mode === mode &&
+            JSON.stringify(racedGeneration.settings?.storyboard || null) === JSON.stringify(storyboard) &&
             JSON.stringify(racedGeneration.settings?.request_input_storage_paths || []) === JSON.stringify(inputStoragePaths) && (racedGeneration.settings?.request_native_voice_path||null)===nativeVoicePath;
           return sameRequest
             ? json({ generation: racedGeneration }, 200)
